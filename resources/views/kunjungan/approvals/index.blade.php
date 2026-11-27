@@ -1,190 +1,175 @@
-<x-layouts.app title="Persetujuan Kunjungan">
-    <x-page-header
-        title="Persetujuan Kunjungan"
-        description="Periksa rencana dan laporan kunjungan, lalu berikan keputusan sesuai hasil verifikasi."
-    />
+<x-kunjungan.layout title="Persetujuan Kunjungan">
+    <x-page-header title="Persetujuan Kunjungan" description="Periksa rencana sebelum kunjungan dan laporan setelah pelaksanaan." />
 
-    <div class="stats-grid stats-grid-4">
-        <x-stat-card label="Menunggu Persetujuan" :value="$stats['pending']" tone="warning" />
-        <x-stat-card label="Laporan Menunggu Persetujuan" :value="$stats['reports_pending']" tone="info" />
-        <x-stat-card label="Disetujui Bulan Ini" :value="$stats['approved']" tone="success" />
-        <x-stat-card label="Ditolak Bulan Ini" :value="$stats['rejected']" tone="danger" />
+    <div class="stats-grid">
+        <x-stat-card label="Rencana menunggu persetujuan" :value="$stats['pending']" tone="warning" href="#antrean-rencana" />
+        <x-stat-card label="Laporan menunggu persetujuan" :value="$stats['reports_pending']" tone="info" href="#antrean-laporan" />
+        <x-stat-card label="Rencana disetujui bulan ini" :value="$stats['approved']" tone="success" />
+        <x-stat-card label="Rencana ditolak bulan ini" :value="$stats['rejected']" tone="danger" />
     </div>
 
-    <section class="card table-card">
+    <section class="card table-card approval-queue" id="antrean-rencana" aria-labelledby="visit-queue-title">
         <div class="table-header">
-            <div>
-                <h2>Antrean Rencana Kunjungan</h2>
-                <p>Pengajuan diurutkan dari waktu pengiriman paling awal.</p>
-            </div>
+            <h2 id="visit-queue-title">Antrean Rencana Kunjungan</h2>
+            <p>{{ $visits->total() }} pengajuan menunggu pemeriksaan, diurutkan dari yang paling awal dikirim.</p>
         </div>
 
-        <div class="table-scroll">
-            <table class="data-table approval-table">
-                <thead>
-                    <tr>
-                        <th>Pengajuan</th>
-                        <th>Unit Tujuan</th>
-                        <th>Jadwal</th>
-                        <th>PIC Unit & Peserta</th>
-                        <th>Putaran</th>
-                        <th>Aksi</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse($visits as $visit)
+        @if ($visits->isNotEmpty())
+            <div class="table-scroll" role="region" aria-labelledby="visit-queue-title" tabindex="0">
+                <table class="data-table approval-table">
+                    <thead>
                         <tr>
-                            <td>
-                                <div class="visit-identity">
-                                    <strong>{{ $visit->visit_number }}</strong>
-                                    <div class="cell-title">{{ $visit->title }}</div>
-                                    <div class="cell-sub">Dikirim {{ $visit->submitted_at->diffForHumans() }}</div>
-                                </div>
-                            </td>
-                            <td>
-                                <strong>{{ $visit->destination_list->first()?->nama_unit_kerja }}</strong>
-                                <div class="cell-sub">
-                                    {{ $visit->destination_list->first()?->kab_kota }}
-                                    @if($visit->destination_list->count() > 1)
-                                        · +{{ $visit->destination_list->count() - 1 }} lokasi lain
-                                    @endif
-                                </div>
-                            </td>
-                            <td>
-                                <strong>{{ $visit->start_at->translatedFormat('d M Y') }}</strong>
-                                @unless($visit->start_at->isSameDay($visit->end_at))<div class="cell-sub">s.d. {{ $visit->end_at->translatedFormat('d M Y') }}</div>@endunless
-                            </td>
-                            <td>
-                                <strong>{{ $visit->picUnitKerja?->kode_unit }} - {{ $visit->picUnitKerja?->nama_unit }}</strong>
-                                <div class="cell-sub">{{ $visit->participants_count }} peserta</div>
-                            </td>
-                            <td><span class="badge badge-warning">Putaran {{ $visit->approval_round }}</span></td>
-                            <td>
-                                <div class="approval-actions">
-                                    <a class="btn btn-light btn-sm" href="{{ route('kunjungan.visits.show', $visit) }}">Detail</a>
-                                    <form method="POST" action="{{ route('kunjungan.approvals.approve', $visit) }}" data-confirm="Setujui {{ $visit->visit_number }}?">
-                                        @csrf
-                                        <button class="btn btn-success btn-sm">Setujui</button>
-                                    </form>
-                                    <button class="btn btn-danger btn-sm" type="button" data-modal-open="reject-{{ $visit->id }}">Tolak</button>
-                                </div>
-                            </td>
+                            <th scope="col">Pengajuan</th>
+                            <th scope="col">Unit Tujuan</th>
+                            <th scope="col">Jadwal</th>
+                            <th scope="col">PIC Unit &amp; Peserta</th>
+                            <th scope="col">Putaran</th>
+                            <th scope="col">Aksi</th>
                         </tr>
-                    @empty
-                        <tr><td colspan="6"><x-empty-state title="Tidak ada pengajuan yang menunggu." description="Semua pengajuan pegawai telah diperiksa." /></td></tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-
-        {{ $visits->links() }}
+                    </thead>
+                    <tbody>
+                        @foreach ($visits as $visit)
+                            <tr>
+                                <td>
+                                    <span class="visit-number">{{ $visit->visit_number }}</span>
+                                    <a class="cell-title" href="{{ route('kunjungan.visits.show', $visit) }}">{{ $visit->title }}</a>
+                                    <div class="cell-sub">Dikirim {{ $visit->submitted_at?->diffForHumans() ?? 'pada waktu yang tidak tercatat' }}</div>
+                                </td>
+                                <td>
+                                    <div class="cell-title">{{ $visit->destination_list->first()?->nama_unit_kerja }}</div>
+                                    <div class="cell-sub">
+                                        {{ $visit->destination_list->first()?->kab_kota }}
+                                        @if ($visit->destination_list->count() > 1)
+                                            · +{{ $visit->destination_list->count() - 1 }} lokasi
+                                        @endif
+                                    </div>
+                                </td>
+                                <td>
+                                    <div class="cell-title">{{ $visit->start_at->translatedFormat('d M Y') }}</div>
+                                    @unless ($visit->start_at->isSameDay($visit->end_at))
+                                        <div class="cell-sub">s.d. {{ $visit->end_at->translatedFormat('d M Y') }}</div>
+                                    @endunless
+                                </td>
+                                <td>
+                                    <div class="cell-title">{{ $visit->picUnitKerja?->kode_unit }} · {{ $visit->picUnitKerja?->nama_unit }}</div>
+                                    <div class="cell-sub">{{ $visit->participants_count }} peserta</div>
+                                </td>
+                                <td><span class="badge badge-warning">Putaran {{ $visit->approval_round }}</span></td>
+                                <td>
+                                    <div class="actions">
+                                        <a class="btn btn-light btn-sm" href="{{ route('kunjungan.visits.show', $visit) }}">Detail</a>
+                                        <form method="POST" action="{{ route('kunjungan.approvals.approve', $visit) }}" data-confirm="Setujui {{ $visit->visit_number }}?">
+                                            @csrf
+                                            <button type="submit" class="btn btn-success btn-sm">Setujui</button>
+                                        </form>
+                                        <button class="btn btn-danger btn-sm" type="button" data-dialog-open="reject-{{ $visit->id }}" aria-haspopup="dialog">Tolak</button>
+                                    </div>
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+            {{ $visits->withQueryString()->fragment('antrean-rencana')->onEachSide(1)->links('components.pagination') }}
+        @else
+            <x-empty-state title="Tidak ada rencana yang menunggu pemeriksaan." />
+        @endif
     </section>
 
-    <section class="card table-card" style="margin-top:20px">
+    <section class="card table-card approval-queue" id="antrean-laporan" aria-labelledby="report-queue-title">
         <div class="table-header">
-            <div>
-                <h2>Antrean Laporan Kunjungan</h2>
-                <p>Laporan yang diunggah peserta dan menunggu keputusan moderator.</p>
-            </div>
+            <h2 id="report-queue-title">Antrean Laporan Kunjungan</h2>
+            <p>{{ $reports->total() }} laporan PDF menunggu keputusan moderator.</p>
         </div>
 
-        <div class="table-scroll">
-            <table class="data-table approval-table">
-                <thead>
-                    <tr>
-                        <th>Laporan</th>
-                        <th>Kunjungan</th>
-                        <th>Unit Tujuan</th>
-                        <th>Waktu Upload</th>
-                        <th>Status</th>
-                        <th>Aksi</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse($reports as $report)
+        @if ($reports->isNotEmpty())
+            <div class="table-scroll" role="region" aria-labelledby="report-queue-title" tabindex="0">
+                <table class="data-table approval-table">
+                    <thead>
                         <tr>
-                            <td>
-                                <div class="visit-identity">
-                                    <strong>Versi {{ $report->version }}</strong>
+                            <th scope="col">Laporan</th>
+                            <th scope="col">Kunjungan</th>
+                            <th scope="col">Unit Tujuan</th>
+                            <th scope="col">Waktu Unggah</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($reports as $report)
+                            <tr>
+                                <td>
+                                    <span class="visit-number">Versi {{ $report->version }}</span>
                                     <div class="cell-title">{{ $report->original_filename }}</div>
                                     <div class="cell-sub">{{ number_format($report->file_size / 1024, 1) }} KB</div>
-                                </div>
-                            </td>
-                            <td>
-                                <strong>{{ $report->visit->visit_number }}</strong>
-                                <div class="cell-sub">{{ $report->visit->title }}</div>
-                            </td>
-                            <td>
-                                <strong>{{ $report->visit->destination_list->first()?->nama_unit_kerja }}</strong>
-                                <div class="cell-sub">{{ $report->visit->destination_list->first()?->kab_kota }}</div>
-                            </td>
-                            <td>
-                                <strong>{{ $report->uploaded_at->translatedFormat('d M Y') }}</strong>
-                                <div class="cell-sub">{{ $report->uploaded_at->format('H:i') }} WIB</div>
-                            </td>
-                            <td><span class="badge badge-{{ $report->status->color() }}">{{ $report->status->label() }}</span></td>
-                            <td>
-                                <div class="approval-actions">
-                                    <a target="_blank" class="btn btn-light btn-sm" href="{{ route('kunjungan.reports.show', [$report->visit, $report]) }}">Lihat PDF</a>
-                                    <form method="POST" action="{{ route('kunjungan.reports.approve', [$report->visit, $report]) }}" data-confirm="Setujui laporan {{ $report->visit->visit_number }}?">
-                                        @csrf
-                                        <button class="btn btn-success btn-sm">Setujui</button>
-                                    </form>
-                                    <button class="btn btn-danger btn-sm" type="button" data-modal-open="reject-report-{{ $report->id }}">Tolak</button>
-                                    <a class="btn btn-light btn-sm" href="{{ route('kunjungan.visits.show', $report->visit) }}">Detail</a>
-                                </div>
-                            </td>
-                        </tr>
-                    @empty
-                        <tr><td colspan="6"><x-empty-state title="Tidak ada laporan yang menunggu." description="Semua laporan kunjungan telah diperiksa." /></td></tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-
-        {{ $reports->links() }}
+                                </td>
+                                <td>
+                                    <a class="cell-title" href="{{ route('kunjungan.visits.show', $report->visit) }}">{{ $report->visit->visit_number }}</a>
+                                    <div class="cell-sub">{{ $report->visit->title }}</div>
+                                </td>
+                                <td>
+                                    <div class="cell-title">{{ $report->visit->destination_list->first()?->nama_unit_kerja }}</div>
+                                    <div class="cell-sub">{{ $report->visit->destination_list->first()?->kab_kota }}</div>
+                                </td>
+                                <td>
+                                    <div class="cell-title">{{ $report->uploaded_at->translatedFormat('d M Y') }}</div>
+                                    <div class="cell-sub">{{ $report->uploaded_at->format('H:i') }} WIB</div>
+                                </td>
+                                <td><x-status-badge :status="$report->status" /></td>
+                                <td>
+                                    <div class="actions">
+                                        <a target="_blank" rel="noopener" class="btn btn-light btn-sm" href="{{ route('kunjungan.reports.show', [$report->visit, $report]) }}">Lihat PDF</a>
+                                        <a class="btn btn-light btn-sm" href="{{ route('kunjungan.visits.show', $report->visit) }}">Detail</a>
+                                        <form method="POST" action="{{ route('kunjungan.reports.approve', [$report->visit, $report]) }}" data-confirm="Setujui laporan {{ $report->visit->visit_number }}?">
+                                            @csrf
+                                            <button type="submit" class="btn btn-success btn-sm">Setujui</button>
+                                        </form>
+                                        <button class="btn btn-danger btn-sm" type="button" data-dialog-open="reject-report-{{ $report->id }}" aria-haspopup="dialog">Tolak</button>
+                                    </div>
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+            {{ $reports->withQueryString()->fragment('antrean-laporan')->onEachSide(1)->links('components.pagination') }}
+        @else
+            <x-empty-state title="Tidak ada laporan yang menunggu pemeriksaan." />
+        @endif
     </section>
 
     @push('modals')
-        @foreach($visits as $visit)
-            <div class="modal-backdrop" id="reject-{{ $visit->id }}">
-                <div class="modal">
-                    <h3>Tolak {{ $visit->visit_number }}</h3>
-                    <p>{{ $visit->title }}</p>
-
-                    <form method="POST" action="{{ route('kunjungan.approvals.reject', $visit) }}">
-                        @csrf
-                        <div class="field">
-                            <label>Alasan Penolakan *</label>
-                            <textarea class="textarea" name="notes" minlength="5" maxlength="2000" required></textarea>
-                        </div>
-                        <div class="modal-actions">
-                            <button class="btn btn-light" type="button" data-modal-close>Batal</button>
-                            <button class="btn btn-danger">Tolak Pengajuan</button>
-                        </div>
-                    </form>
-                </div>
-            </div>
+        @foreach ($visits as $visit)
+            <x-kunjungan.action-dialog :id="'reject-'.$visit->id" :title="'Tolak '.$visit->visit_number" :description="$visit->title">
+                <form method="POST" action="{{ route('kunjungan.approvals.reject', $visit) }}">
+                    @csrf
+                    <div class="field">
+                        <label for="reject-notes-{{ $visit->id }}">Alasan penolakan *</label>
+                        <textarea class="textarea" id="reject-notes-{{ $visit->id }}" name="notes" minlength="5" maxlength="2000" required></textarea>
+                    </div>
+                    <div class="form-actions">
+                        <button class="btn btn-light" type="button" data-dialog-close>Batal</button>
+                        <button class="btn btn-danger" type="submit">Tolak Pengajuan</button>
+                    </div>
+                </form>
+            </x-kunjungan.action-dialog>
         @endforeach
-        @foreach($reports as $report)
-            <div class="modal-backdrop" id="reject-report-{{ $report->id }}">
-                <div class="modal">
-                    <h3>Tolak Laporan {{ $report->visit->visit_number }}</h3>
-                    <p>Alasan penolakan akan ditampilkan kepada peserta sebagai dasar perbaikan laporan.</p>
 
-                    <form method="POST" action="{{ route('kunjungan.reports.reject', [$report->visit, $report]) }}">
-                        @csrf
-                        <div class="field">
-                            <label>Alasan Penolakan *</label>
-                            <textarea class="textarea" name="notes" minlength="5" maxlength="2000" required></textarea>
-                        </div>
-                        <div class="modal-actions">
-                            <button class="btn btn-light" type="button" data-modal-close>Batal</button>
-                            <button class="btn btn-danger">Tolak Laporan</button>
-                        </div>
-                    </form>
-                </div>
-            </div>
+        @foreach ($reports as $report)
+            <x-kunjungan.action-dialog :id="'reject-report-'.$report->id" :title="'Tolak Laporan '.$report->visit->visit_number"
+                description="Alasan penolakan akan ditampilkan kepada peserta sebagai dasar perbaikan laporan.">
+                <form method="POST" action="{{ route('kunjungan.reports.reject', [$report->visit, $report]) }}">
+                    @csrf
+                    <div class="field">
+                        <label for="reject-report-notes-{{ $report->id }}">Alasan penolakan *</label>
+                        <textarea class="textarea" id="reject-report-notes-{{ $report->id }}" name="notes" minlength="5" maxlength="2000" required></textarea>
+                    </div>
+                    <div class="form-actions">
+                        <button class="btn btn-light" type="button" data-dialog-close>Batal</button>
+                        <button class="btn btn-danger" type="submit">Tolak Laporan</button>
+                    </div>
+                </form>
+            </x-kunjungan.action-dialog>
         @endforeach
     @endpush
-</x-layouts.app>
+</x-kunjungan.layout>

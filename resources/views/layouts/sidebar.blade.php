@@ -1,11 +1,22 @@
-<aside
+<aside @if ($overlayNavigation ?? false)
+    class="workspace-sidebar"
+@else
     class="fixed inset-y-0 left-0 z-40 flex w-72 flex-col bg-[#F3F4F6] text-slate-700 shadow-lg border-r border-slate-200 transition-transform duration-300"
-    :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full'">
-    {{-- Logo --}}
-    <div class="px-6 py-6 border-b border-slate-200">
-        <img src="{{ asset('storage/images/logo-sidewas-baru.png') }}" alt="Logo SIDEWAS"
-            class="mx-auto w-57 h-auto object-contain drop-shadow-md transition duration-300 hover:scale-105">
-    </div>
+    :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full'"
+@endif>
+    @if ($overlayNavigation ?? false)
+        <div class="workspace-sidebar-heading">
+            <h2 id="workspace-drawer-title">Integrated Workspace</h2>
+            <button type="button" class="workspace-close" data-dialog-close aria-label="Tutup Integrated Workspace">
+                <span aria-hidden="true">&times;</span>
+            </button>
+        </div>
+    @else
+        <div class="px-6 py-6 border-b border-slate-200">
+            <img src="{{ asset('storage/images/logo-sidewas-baru.png') }}" alt="Logo SIDEWAS"
+                class="mx-auto w-57 h-auto object-contain drop-shadow-md transition duration-300 hover:scale-105">
+        </div>
+    @endif
 
     {{-- Menu --}}
     <nav class="flex-1 overflow-y-auto pb-6">
@@ -627,71 +638,18 @@
 
         {{-- Kunjungan Kerja --}}
         @if ($authUser?->canAccessKunjungan())
-            @php
-                $canCreateKunjungan = $authUser->canCreateKunjungan();
-                $canApproveKunjungan = $authUser->canModerateKunjungan();
-            @endphp
-            <div x-data="{ open: @js(request()->routeIs('kunjungan.*')) }">
-                <button type="button" @click="open = !open"
-                    class="flex w-full items-center justify-between px-6 py-4 text-sm font-medium transition hover:bg-white hover:text-sidewas-blue border-b border-slate-300/70
-                        {{ request()->routeIs('kunjungan.*') ? 'bg-white text-sidewas-blue font-semibold is-active' : 'text-slate-600' }}">
-                    <span class="flex items-center gap-3">
-                        <span
-                            class="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-50 ring-1 ring-slate-200">
-                            <svg class="h-6 w-6 text-slate-500" viewBox="0 0 24 24" fill="none"
-                                stroke="currentColor" stroke-width="1.8">
-                                <path d="M3 11l9-7 9 7v9H3z" stroke-linejoin="round" />
-                                <path d="M8 20v-6h8v6M8 11h8" stroke-linecap="round" />
-                            </svg>
-                        </span>
-                        <span>Kunjungan Kerja</span>
-                    </span>
-
-                    <svg class="h-4 w-4 transition-transform" :class="{ 'rotate-180': open }" fill="none"
-                        stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="m19 9-7 7-7-7" />
+            <a href="{{ route('kunjungan.dashboard') }}"
+                @if (request()->routeIs('kunjungan.*')) aria-current="location" @endif
+                class="workspace-sidebar-link flex w-full items-center gap-3 border-b border-slate-300/70 px-6 py-4 text-sm font-medium transition hover:bg-white hover:text-sidewas-blue
+                    {{ request()->routeIs('kunjungan.*') ? 'bg-white text-sidewas-blue font-semibold is-active' : 'text-slate-600' }}">
+                <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-50 ring-1 ring-slate-200">
+                    <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                        <path d="M20 10c0 5-8 10-8 10S4 15 4 10a8 8 0 1 1 16 0Z" stroke-linejoin="round"/>
+                        <circle cx="12" cy="10" r="2.5"/>
                     </svg>
-                </button>
-
-                <div x-show="open" x-transition
-                    class="mx-4 overflow-hidden rounded-xl bg-white border border-slate-200 shadow-sm"
-                    style="display: none;">
-                    <a href="{{ route('kunjungan.dashboard') }}"
-                        class="block border-b border-slate-200 px-10 py-3 text-sm transition
-                            {{ request()->routeIs('kunjungan.dashboard') ? 'bg-blue-50 text-sidewas-blue font-semibold' : 'text-slate-600 hover:bg-blue-50 hover:text-sidewas-blue' }}">
-                        Dashboard
-                    </a>
-                    <a href="{{ route('kunjungan.visits.index') }}"
-                        class="block border-b border-slate-200 px-10 py-3 text-sm transition
-                            {{ request()->routeIs('kunjungan.visits.index', 'kunjungan.visits.show', 'kunjungan.visits.edit') ? 'bg-blue-50 text-sidewas-blue font-semibold' : 'text-slate-600 hover:bg-blue-50 hover:text-sidewas-blue' }}">
-                        Daftar
-                    </a>
-                    @if ($canCreateKunjungan)
-                        <a href="{{ route('kunjungan.visits.create') }}"
-                            class="block border-b border-slate-200 px-10 py-3 text-sm transition
-                                {{ request()->routeIs('kunjungan.visits.create') ? 'bg-blue-50 text-sidewas-blue font-semibold' : 'text-slate-600 hover:bg-blue-50 hover:text-sidewas-blue' }}">
-                            Ajukan
-                        </a>
-                    @endif
-                    <a href="{{ route('kunjungan.calendar') }}"
-                        class="block border-b border-slate-200 px-10 py-3 text-sm transition
-                            {{ request()->routeIs('kunjungan.calendar') ? 'bg-blue-50 text-sidewas-blue font-semibold' : 'text-slate-600 hover:bg-blue-50 hover:text-sidewas-blue' }}">
-                        Kalender
-                    </a>
-                    <a href="{{ route('kunjungan.map') }}"
-                        class="block border-b border-slate-200 px-10 py-3 text-sm transition
-                            {{ request()->routeIs('kunjungan.map') ? 'bg-blue-50 text-sidewas-blue font-semibold' : 'text-slate-600 hover:bg-blue-50 hover:text-sidewas-blue' }}">
-                        Peta
-                    </a>
-                    @if ($canApproveKunjungan)
-                        <a href="{{ route('kunjungan.approvals.index') }}"
-                            class="block border-b border-slate-200 px-10 py-3 text-sm transition
-                                {{ request()->routeIs('kunjungan.approvals.*') ? 'bg-blue-50 text-sidewas-blue font-semibold' : 'text-slate-600 hover:bg-blue-50 hover:text-sidewas-blue' }}">
-                            Persetujuan
-                        </a>
-                    @endif
-                </div>
-            </div>
+                </span>
+                <span>Kunjungan Kerja</span>
+            </a>
         @endif
 
         {{-- Produk Hukum --}}

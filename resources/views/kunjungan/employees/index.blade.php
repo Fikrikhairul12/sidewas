@@ -1,8 +1,8 @@
-<x-layouts.app title="Direktori Pegawai">
+<x-kunjungan.layout title="Direktori Pegawai">
     <x-page-header title="Direktori Pegawai" description="Data pegawai, unit, peran, dan status disinkronkan dari master user SIDEWASI." />
 
     <form class="card filter-card" method="GET">
-        <div class="filter-grid">
+        <div class="filter-primary">
             <div class="field">
                 <label for="search">Pencarian</label>
                 <input class="input" id="search" name="search" value="{{ request('search') }}" placeholder="ID, nama, email, unit, atau direktorat...">
@@ -15,7 +15,7 @@
                     <option value="inactive" @selected(request('status') === 'inactive')>Nonaktif</option>
                 </select>
             </div>
-            <div style="display:flex;align-items:flex-end;gap:8px">
+            <div class="filter-actions">
                 <button class="btn btn-primary">Terapkan</button>
                 <a class="btn btn-light" href="{{ route('kunjungan.employees.index') }}">Reset</a>
             </div>
@@ -32,8 +32,8 @@
                         <tr>
                             <td><div class="visit-identity"><strong>ID {{ $employee->sidewas_user_id }}</strong><div class="cell-title">{{ $employee->name }}</div></div></td>
                             <td>{{ $employee->email }}</td>
-                            <td>{{ $employee->role_label ?: '—' }}</td>
-                            <td>{{ $employee->organizational_unit ?: '—' }}<div class="cell-sub">{{ $employee->directorate }}</div></td>
+                            <td>{{ $employee->role_label ?: '-' }}</td>
+                            <td>{{ $employee->organizational_unit ?: '-' }}<div class="cell-sub">{{ $employee->directorate }}</div></td>
                             <td><span class="badge {{ $employee->is_active ? 'badge-success' : 'badge-muted' }}">{{ $employee->is_active ? 'Aktif' : 'Nonaktif' }}</span></td>
                         </tr>
                     @empty
@@ -42,7 +42,7 @@
                 </tbody>
             </table>
         </div>
-        {{ $employees->links() }}
+        {{ $employees->onEachSide(1)->links('components.pagination') }}
     </section>
-</x-layouts.app>
+</x-kunjungan.layout>
 

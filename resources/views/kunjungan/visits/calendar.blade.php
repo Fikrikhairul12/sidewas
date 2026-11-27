@@ -1,4 +1,4 @@
-<x-layouts.app title="Kalender Kunjungan">
+<x-kunjungan.layout title="Kalender Kunjungan">
     <x-page-header
         title="Kalender Kunjungan"
         :description="auth()->user()->canViewAllVisits()
@@ -10,43 +10,42 @@
         </x-slot:actions>
     </x-page-header>
 
-    <section class="card calendar-toolbar">
-        <div class="calendar-navigation">
-            <a class="calendar-nav-button" aria-label="Bulan sebelumnya" href="{{ route('kunjungan.calendar', ['month' => $month->subMonth()->format('Y-m'), 'employee_id' => $selectedEmployee?->id]) }}">&larr;</a>
-            <div>
-                <span class="calendar-kicker">PERIODE AGENDA</span>
-                <h2>{{ $month->translatedFormat('F Y') }}</h2>
+    <section class="card calendar-card" aria-labelledby="calendar-month">
+        <div class="calendar-toolbar">
+            <div class="calendar-navigation">
+                <a class="calendar-nav-button" aria-label="Bulan sebelumnya" href="{{ route('kunjungan.calendar', ['month' => $month->subMonth()->format('Y-m'), 'employee_id' => $selectedEmployee?->id]) }}">&larr;</a>
+                <div>
+                    <h2 id="calendar-month">{{ $month->translatedFormat('F Y') }}</h2>
+                </div>
+                <a class="calendar-nav-button" aria-label="Bulan berikutnya" href="{{ route('kunjungan.calendar', ['month' => $month->addMonth()->format('Y-m'), 'employee_id' => $selectedEmployee?->id]) }}">&rarr;</a>
             </div>
-            <a class="calendar-nav-button" aria-label="Bulan berikutnya" href="{{ route('kunjungan.calendar', ['month' => $month->addMonth()->format('Y-m'), 'employee_id' => $selectedEmployee?->id]) }}">&rarr;</a>
+
+            @if(auth()->user()->canViewAllVisits())
+                <form class="calendar-filter" method="GET" action="{{ route('kunjungan.calendar') }}">
+                    <input type="hidden" name="month" value="{{ $month->format('Y-m') }}">
+                    <label for="employee_id">Tampilkan agenda</label>
+                    <select class="select" id="employee_id" name="employee_id" onchange="this.form.submit()">
+                        <option value="">Semua pegawai</option>
+                        @foreach($employees as $employee)
+                            <option value="{{ $employee->id }}" @selected($selectedEmployee?->id === $employee->id)>{{ $employee->name }} · {{ $employee->organizational_unit ?: 'Unit belum tersedia' }}</option>
+                        @endforeach
+                    </select>
+                </form>
+            @else
+                <div class="calendar-scope">
+                    <span class="calendar-scope-icon" aria-hidden="true">✓</span>
+                    <span><strong>Agenda pribadi</strong><small>Hanya kunjungan Anda yang ditampilkan</small></span>
+                </div>
+            @endif
         </div>
 
-        @if(auth()->user()->canViewAllVisits())
-            <form class="calendar-filter" method="GET" action="{{ route('kunjungan.calendar') }}">
-                <input type="hidden" name="month" value="{{ $month->format('Y-m') }}">
-                <label for="employee_id">Tampilkan agenda</label>
-                <select class="select" id="employee_id" name="employee_id" onchange="this.form.submit()">
-                    <option value="">Semua pegawai</option>
-                    @foreach($employees as $employee)
-                        <option value="{{ $employee->id }}" @selected($selectedEmployee?->id === $employee->id)>{{ $employee->name }} — {{ $employee->organizational_unit ?: 'Unit belum tersedia' }}</option>
-                    @endforeach
-                </select>
-            </form>
-        @else
-            <div class="calendar-scope">
-                <span class="calendar-scope-icon">✓</span>
-                <span><strong>Agenda pribadi</strong><small>Hanya kunjungan Anda yang ditampilkan</small></span>
-            </div>
-        @endif
-    </section>
-
-    <section class="card calendar-card">
         <div class="calendar-legend">
             <span><i class="legend-status upcoming"></i>Mendatang</span>
             <span><i class="legend-status active"></i>Berlangsung</span>
             <span><i class="legend-status past"></i>Sudah berlalu</span>
             <span><i class="legend-status pending"></i>Menunggu persetujuan</span>
         </div>
-        <div class="calendar-scroll">
+        <div class="calendar-scroll" role="region" aria-label="Jadwal per hari" tabindex="0">
             <div class="calendar-grid">
                 @foreach(['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'] as $weekday)
                     <div class="calendar-weekday">{{ $weekday }}</div>
@@ -119,5 +118,5 @@
             <div><strong>{{ $visits->count() }}</strong><span>Total agenda pada tampilan kalender</span></div>
         </div>
     </section>
-</x-layouts.app>
+</x-kunjungan.layout>
 

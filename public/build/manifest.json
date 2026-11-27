@@ -1,8 +1,4 @@
 {
-  "_auto-gxYKIjES.js": {
-    "file": "assets/auto-gxYKIjES.js",
-    "name": "auto"
-  },
   "node_modules/leaflet/dist/images/layers-2x.png": {
     "file": "assets/layers-2x-Bpkbi35X.png",
     "src": "node_modules/leaflet/dist/images/layers-2x.png"
@@ -25,7 +21,7 @@
     ]
   },
   "resources/css/kunjungan.css": {
-    "file": "assets/kunjungan-BITKxUua.css",
+    "file": "assets/kunjungan-CsUsRQah.css",
     "src": "resources/css/kunjungan.css",
     "isEntry": true,
     "name": "kunjungan",
@@ -34,34 +30,27 @@
     ]
   },
   "resources/js/app.js": {
-    "file": "assets/app-hywokszQ.js",
+    "file": "assets/app-VK3reiOH.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,
-    "imports": [
-      "_auto-gxYKIjES.js"
-    ],
     "dynamicImports": [
       "resources/js/snp-butir-editor.js"
     ]
   },
   "resources/js/kunjungan.js": {
-    "file": "assets/kunjungan-DORjOx5s.js",
+    "file": "assets/kunjungan-CSReiAMp.js",
     "name": "kunjungan",
     "src": "resources/js/kunjungan.js",
-    "isEntry": true,
-    "imports": [
-      "_auto-gxYKIjES.js"
-    ]
+    "isEntry": true
   },
   "resources/js/snp-butir-editor.js": {
-    "file": "assets/snp-butir-editor-BDIHUUWx.js",
+    "file": "assets/snp-butir-editor-CrVbERlG.js",
     "name": "snp-butir-editor",
     "src": "resources/js/snp-butir-editor.js",
     "isDynamicEntry": true,
     "imports": [
-      "resources/js/app.js",
-      "_auto-gxYKIjES.js"
+      "resources/js/app.js"
     ]
   }
 }

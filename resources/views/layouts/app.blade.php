@@ -15,9 +15,6 @@
 
     <!-- Scripts -->
     @vite(['resources/css/app.css', 'resources/js/app.js'])
-    @if (request()->routeIs('kunjungan.*'))
-        @vite(['resources/css/kunjungan.css', 'resources/js/kunjungan.js'])
-    @endif
 </head>
 
 <body class="font-sans antialiased">
@@ -128,15 +125,6 @@
             <main class="flex-1 p-8">
                 {{ $slot }}
             </main>
-
-            @if (request()->routeIs('kunjungan.*'))
-                @if (session('success'))
-                    <div class="toast" role="status">{{ session('success') }}</div>
-                @endif
-                @if ($errors->any())
-                    <div class="toast error" role="alert">{{ $errors->first() }}</div>
-                @endif
-            @endif
 
             {{-- Footer --}}
             <footer class="border-t border-gray-200 bg-white px-8 py-4">
