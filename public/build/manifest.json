@@ -21,7 +21,7 @@
     ]
   },
   "resources/css/kunjungan.css": {
-    "file": "assets/kunjungan-CsUsRQah.css",
+    "file": "assets/kunjungan-DL6gDJlH.css",
     "src": "resources/css/kunjungan.css",
     "isEntry": true,
     "name": "kunjungan",
@@ -39,10 +39,22 @@
     ]
   },
   "resources/js/kunjungan.js": {
-    "file": "assets/kunjungan-CSReiAMp.js",
+    "file": "assets/kunjungan-c81HfEoK.js",
     "name": "kunjungan",
     "src": "resources/js/kunjungan.js",
-    "isEntry": true
+    "isEntry": true,
+    "assets": [
+      "assets/logo-pepd-DKK6WJHq.png",
+      "assets/indonesia-CuuyYjxX.geojson"
+    ]
+  },
+  "resources/js/kunjungan/indonesia.geojson": {
+    "file": "assets/indonesia-CuuyYjxX.geojson",
+    "src": "resources/js/kunjungan/indonesia.geojson"
+  },
+  "resources/js/kunjungan/logo-pepd.png": {
+    "file": "assets/logo-pepd-DKK6WJHq.png",
+    "src": "resources/js/kunjungan/logo-pepd.png"
   },
   "resources/js/snp-butir-editor.js": {
     "file": "assets/snp-butir-editor-CrVbERlG.js",

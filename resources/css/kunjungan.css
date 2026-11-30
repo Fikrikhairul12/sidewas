@@ -9,28 +9,30 @@ html:has(.workspace-drawer[open], .workflow-drawer[open]) {
 }
 
 .kunjungan-workspace {
-    --ink: #15364d;
-    --navy: #134867;
+    --ink: #163650;
+    --navy: #174e78;
     --muted: #526b7d;
-    --brand: #155f87;
-    --teal: #087a76;
+    --brand: #156d9f;
+    --teal: #117d82;
     --line: #d6e5ed;
     --line-soft: #e6eef2;
     --wash: #f0f7fa;
     --mint: #e5f3ef;
     --panel: #fff;
-    --gradient: linear-gradient(110deg, #155e8d, #087a76);
+    --gradient: linear-gradient(112deg, #11688b, #176ba3);
     --shadow: 0 9px 25px rgba(30, 75, 98, 0.075);
-    --radius: 19px;
+    --radius: 21px;
     --gutter: clamp(16px, 3.8vw, 54px);
+    --active-gradient: linear-gradient(110deg, #157e8a, #247f73);
+    --motion-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 
     display: flex;
     min-height: 100vh;
     flex-direction: column;
     color: var(--ink);
     background:
-        radial-gradient(ellipse at 2% 6%, #deedf9 0%, transparent 42%),
-        radial-gradient(ellipse at 96% 12%, #e1f2e7 0%, transparent 41%),
+        radial-gradient(ellipse at 0% 8%, #e0edf9 0%, transparent 49%),
+        radial-gradient(ellipse at 100% 12%, #e4f2e6 0%, transparent 46%),
         #f1f7fa;
     font: 14px/1.55 'Plus Jakarta Sans', 'Figtree', system-ui, sans-serif;
 }
@@ -43,7 +45,7 @@ html:has(.workspace-drawer[open], .workflow-drawer[open]) {
 .kunjungan-workspace [hidden] { display: none !important; }
 
 .workspace-container {
-    width: min(1320px, calc(100% - var(--gutter) - var(--gutter)));
+    width: min(1260px, calc(100% - var(--gutter) - var(--gutter)));
     margin-inline: auto;
 }
 
@@ -57,7 +59,6 @@ html:has(.workspace-drawer[open], .workflow-drawer[open]) {
     box-shadow: 0 4px 18px rgba(27, 71, 94, 0.07);
 }
 
-.workspace-masthead,
 .workspace-header-actions,
 .workspace-brand,
 .workspace-navbar ul,
@@ -69,35 +70,43 @@ html:has(.workspace-drawer[open], .workflow-drawer[open]) {
 }
 
 .workspace-masthead {
-    min-height: 66px;
-    justify-content: space-between;
-    gap: 12px;
+    display: grid;
+    min-height: 98px;
+    align-items: center;
+    column-gap: 15px;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: 'brand navigation actions';
 }
 
 .workspace-brand {
     min-width: 0;
-    gap: 14px;
-    line-height: 1.2;
+    gap: 13px;
+    line-height: 1.15;
+    grid-area: brand;
 }
 
 .workspace-wordmark {
-    color: var(--teal);
-    font-size: 22px;
+    color: #17679c;
+    font-size: 11px;
     font-weight: 800;
-    letter-spacing: 0.035em;
+    letter-spacing: 0.065em;
 }
 
 .workspace-name {
     border-left: 1px solid var(--line);
-    padding-left: 14px;
+    padding-left: 13px;
     color: var(--navy);
     font-size: 16px;
     font-weight: 800;
+    display: grid;
+    gap: 3px;
+    white-space: nowrap;
 }
 
 .workspace-header-actions {
-    flex-shrink: 0;
-    gap: 12px;
+    gap: 11px;
+    grid-area: actions;
+    justify-content: flex-end;
 }
 
 .workspace-menu-button,
@@ -133,13 +142,13 @@ html:has(.workspace-drawer[open], .workflow-drawer[open]) {
     flex: none;
     place-items: center;
     border-radius: 50%;
-    background: #e0f2eb;
-    color: #086854;
+    background: #e0f0ee;
+    color: #166e68;
     object-fit: cover;
 }
 
 .workspace-account-name {
-    max-width: 170px;
+    max-width: 100px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -174,8 +183,10 @@ html:has(.workspace-drawer[open], .workflow-drawer[open]) {
 
 .workspace-navbar {
     overflow-x: auto;
-    padding: 2px 2px 9px;
+    padding: 6px 4px;
     scrollbar-width: thin;
+    grid-area: navigation;
+    min-width: 0;
 }
 
 .workspace-navbar ul,
@@ -206,7 +217,6 @@ html:has(.workspace-drawer[open], .workflow-drawer[open]) {
     color: var(--brand);
 }
 
-.workspace-navbar a[aria-current="page"],
 .segmented button[aria-pressed="true"] {
     background: var(--gradient);
     color: #fff;
@@ -231,7 +241,7 @@ html:has(.workspace-drawer[open], .workflow-drawer[open]) {
 .workspace-content {
     min-width: 0;
     flex: 1;
-    padding-block: 29px 48px;
+    padding-block: 27px 48px;
     scroll-margin-top: 132px;
 }
 
@@ -420,9 +430,9 @@ html:has(.workspace-drawer[open], .workflow-drawer[open]) {
 
 .page-title {
     color: var(--navy);
-    font-size: clamp(25px, 3.1vw, 37px);
+    font-size: clamp(23px, 2.35vw, 31px);
     font-weight: 800;
-    letter-spacing: -0.045em;
+    letter-spacing: -0.036em;
     line-height: 1.2;
     overflow-wrap: anywhere;
 }
@@ -611,19 +621,19 @@ html:has(.workspace-drawer[open], .workflow-drawer[open]) {
 .overview-card {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding: 17px 18px;
+    gap: 9px;
+    padding: 19px 21px;
 }
 
 .overview-trend {
-    border-top: 2px solid #52aeb1;
-    background: linear-gradient(154deg, #f1f9fc, #fff 76%);
+    border-top: 3px solid #6cbacd;
+    background: linear-gradient(142deg, #f1f8fe, #fff 80%);
 }
 
 .overview-heading { align-items: center; }
 .overview-heading h2 {
     color: var(--navy);
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 800;
 }
 
@@ -671,7 +681,7 @@ html:has(.workspace-drawer[open], .workflow-drawer[open]) {
 
 .month-track {
     display: flex;
-    height: 47px;
+    height: 56px;
     align-items: flex-end;
     border-bottom: 1px solid #dbe9ef;
     padding-inline: 1px;
@@ -703,7 +713,7 @@ html:has(.workspace-drawer[open], .workflow-drawer[open]) {
 
 .overview-links a {
     display: flex;
-    min-height: 31px;
+    min-height: 33px;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
@@ -719,6 +729,9 @@ html:has(.workspace-drawer[open], .workflow-drawer[open]) {
 .overview-links a > span {
     flex: none;
     color: var(--brand);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
 }
 .overview-links a strong {
     margin-right: 3px;
@@ -867,7 +880,6 @@ html:has(.workspace-drawer[open], .workflow-drawer[open]) {
 .map-layout {
     display: grid;
     grid-template-columns: minmax(0, 2.4fr) minmax(0, 1fr);
-    border-block: 1px solid var(--line-soft);
 }
 
 .map-canvas {
@@ -886,12 +898,12 @@ html:has(.workspace-drawer[open], .workflow-drawer[open]) {
 .map-index {
     display: flex;
     min-width: 0;
-    max-height: clamp(300px, 30vw, 440px);
+    max-height: calc(clamp(300px, 30vw, 440px) + 103px);
     flex-direction: column;
     gap: 3px;
     overflow: hidden;
     border-left: 1px solid var(--line);
-    padding: 13px 13px 10px;
+    padding: 17px 16px 13px;
 }
 
 .map-index h3 {
@@ -1735,25 +1747,12 @@ a.stat-card:hover {
 }
 
 @media (max-width: 500px) {
-    .workspace-masthead { min-height: 59px; }
-    .workspace-brand {
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 2px;
-    }
-    .workspace-wordmark { font-size: 16px; }
-    .workspace-name {
-        border: 0;
-        padding: 0;
-        font-size: 12px;
-    }
     .workspace-header-actions { gap: 5px; }
     .workspace-menu-button {
         min-height: 38px;
         padding-inline: 9px;
         font-size: 11px;
     }
-    .workspace-navbar a { padding-inline: 10px; }
     .workspace-content { padding-block: 22px 30px; }
 
     .form-grid, .info-grid, .destination-detail-list, .calendar-summary-grid {
@@ -1773,6 +1772,264 @@ a.stat-card:hover {
     .input, .select, .textarea, .check-picker-search input { font-size: 16px; }
 }
 
+#kunjungan-app {
+    display: flex;
+    min-height: 100vh;
+    min-width: 0;
+    flex: 1;
+    flex-direction: column;
+}
+
+.workspace-emblem {
+    display: block;
+    width: clamp(86px, 8.8vw, 123px);
+    height: auto;
+    mix-blend-mode: multiply;
+}
+
+.workspace-name strong { font-weight: 800; }
+.workspace-navbar a { position: relative; isolation: isolate; }
+.workspace-navbar a[aria-current="page"] { color: #fff; }
+
+.workspace-nav-indicator {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    overflow: hidden;
+    border-radius: inherit;
+    background: var(--active-gradient);
+    box-shadow: 0 4px 11px rgba(15, 111, 119, 0.24);
+}
+
+.overview-headline {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.overview-headline .text-link { font-size: 11px; }
+.map-visual { min-width: 0; }
+
+.map-preview .map-visual {
+    background: linear-gradient(136deg, #f0f7fc 0%, #e5f3f1 100%);
+}
+
+.map-preview .map-canvas {
+    background: radial-gradient(circle, rgba(37, 125, 155, 0.14) 0.7px, transparent 0.9px) 0 0 / 11px 11px;
+}
+
+.map-source {
+    margin-left: auto;
+    color: var(--muted);
+    font-size: 10px;
+    text-decoration: underline;
+}
+
+.map-region-name {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.map-region-name::before {
+    width: 7px;
+    height: 7px;
+    flex: none;
+    border-radius: 50%;
+    background: #1993a1;
+    content: '';
+}
+
+@media (max-width: 1199px) {
+    .workspace-masthead {
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas: 'brand actions' 'navigation navigation';
+        row-gap: 2px;
+        padding-block: 9px 0;
+    }
+}
+
+@media (max-width: 640px) {
+    .workspace-navbar { padding-bottom: 8px; }
+
+    .workspace-navbar ul {
+        display: grid;
+        width: min(100%, 460px);
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        border-radius: 18px;
+    }
+
+    .workspace-navbar a {
+        padding-inline: 4px;
+        text-align: center;
+    }
+}
+
+@media (max-width: 500px) {
+    .workspace-masthead { column-gap: 8px; padding-block: 8px 2px; }
+    .workspace-brand { gap: 7px; }
+    .workspace-emblem { width: clamp(54px, 17vw, 65px); flex: none; }
+    .workspace-wordmark { font-size: 9px; }
+
+    .workspace-name {
+        min-width: 0;
+        gap: 2px;
+        padding-left: 7px;
+        font-size: 11px;
+        white-space: normal;
+    }
+
+    .workspace-navbar a { font-size: 12px; }
+}
+
+@media (max-width: 440px) {
+    .workspace-menu-button {
+        min-width: 40px;
+        min-height: 40px;
+        justify-content: center;
+    }
+
+    .workspace-menu-button span,
+    .workspace-account-button > svg { display: none; }
+
+    .workspace-account-button { padding-inline: 3px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    @view-transition { navigation: auto; }
+
+    .workspace-header { view-transition-name: kunjungan-header; }
+    .workspace-nav-indicator { view-transition-name: kunjungan-active-tab; }
+    .workspace-content { view-transition-name: kunjungan-content; }
+
+    ::view-transition-group(kunjungan-header),
+    ::view-transition-group(kunjungan-active-tab),
+    ::view-transition-group(kunjungan-content),
+    ::view-transition-group(root) {
+        animation-duration: 290ms;
+        animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+
+    ::view-transition-old(kunjungan-header),
+    ::view-transition-new(kunjungan-header) { animation-duration: 160ms; }
+    ::view-transition-new(kunjungan-content) {
+        animation: content-enter 290ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    }
+
+    .workspace-menu-button,
+    .btn,
+    .visit-mini,
+    .map-region-button,
+    .overview-links a {
+        transition: background-color 175ms ease, color 175ms ease, border-color 175ms ease, box-shadow 175ms ease, transform 175ms ease;
+    }
+
+    .workspace-menu-button:hover,
+    .btn:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 6px 13px rgba(15, 97, 136, 0.18);
+    }
+
+    .workspace-nav-indicator::before {
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(112deg, transparent 25%, rgba(255, 255, 255, 0.24) 52%, transparent 73%);
+        content: '';
+        animation: nav-sheen 6s ease-in-out infinite;
+    }
+
+    .workspace-account-menu:not([hidden]) { animation: content-enter 180ms var(--motion-ease) both; }
+    .overview-card { animation: content-enter 460ms var(--motion-ease) both; }
+    .overview-card:nth-child(2) { animation-delay: 48ms; }
+    .overview-card:nth-child(3) { animation-delay: 96ms; }
+    .report-progress span { animation: grow-horizontal 540ms var(--motion-ease) both; transform-origin: left; }
+
+    .month-bar:not(.empty) {
+        transform-origin: bottom;
+        animation: grow-vertical 560ms var(--motion-ease) var(--bar-delay) both;
+    }
+
+    .visit-map-point {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: map-point-enter 400ms var(--motion-ease) both;
+    }
+
+    .visit-map-point:hover { stroke-width: 3px; }
+    .map-region-button { animation: content-enter 260ms var(--motion-ease) var(--region-delay) both; }
+    .map-region-meter > span { animation: grow-horizontal 460ms var(--motion-ease) both; transform-origin: left; }
+}
+
+@keyframes nav-sheen {
+    0%, 72% { transform: translateX(-110%); }
+    100% { transform: translateX(110%); }
+}
+
+@keyframes content-enter {
+    from { opacity: 0; transform: translateY(7px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes grow-vertical {
+    from { transform: scaleY(0); }
+    to { transform: scaleY(1); }
+}
+
+@keyframes grow-horizontal {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(1); }
+}
+
+@keyframes map-point-enter {
+    from { opacity: 0; transform: scale(0.5); }
+    to { opacity: 1; transform: scale(1); }
+}
+
+@supports (transition-behavior: allow-discrete) {
+    .workspace-drawer,
+    .workflow-drawer {
+        opacity: 0;
+        transform: translateX(var(--slide-from));
+        transition: opacity 210ms var(--motion-ease), transform 260ms var(--motion-ease),
+            display 260ms allow-discrete, overlay 260ms allow-discrete;
+    }
+
+    .workspace-drawer[open],
+    .workflow-drawer[open] {
+        opacity: 1;
+        transform: translateX(0);
+        animation: none;
+    }
+
+    @starting-style {
+        .workspace-drawer[open],
+        .workflow-drawer[open] {
+            opacity: 0;
+            transform: translateX(var(--slide-from));
+        }
+    }
+
+    .workspace-drawer::backdrop,
+    .workflow-drawer::backdrop {
+        opacity: 0;
+        transition: opacity 210ms ease, display 260ms allow-discrete, overlay 260ms allow-discrete;
+    }
+
+    .workspace-drawer[open]::backdrop,
+    .workflow-drawer[open]::backdrop { opacity: 1; }
+
+    @starting-style {
+        .workspace-drawer[open]::backdrop,
+        .workflow-drawer[open]::backdrop { opacity: 0; }
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
+    .workspace-drawer,
+    .workflow-drawer,
+    .workspace-drawer::backdrop,
+    .workflow-drawer::backdrop { transition: none; animation: none; }
+
     .workspace-drawer[open], .workflow-drawer[open] { animation: none; }
 }
