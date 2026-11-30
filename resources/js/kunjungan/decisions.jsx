@@ -1,6 +1,6 @@
 import React from 'react';
 import { Badge, DateRange, DecisionButton, Destination, Empty, PageHeader, Pagination, PostForm, ReportActions, SectionHeading, StatCard, Table } from './ui.jsx';
-import { MonevReportBadge, MonevReportContent } from './monev.jsx';
+import { MonevReportBadge, MonevReportContent } from './monev-ui.jsx';
 
 export function Approvals({ data }) {
     const { stats, plans, reports, planPagination, reportPagination } = data;

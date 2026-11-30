@@ -2,6 +2,7 @@ import React, { createContext, useContext, useId, useLayoutEffect, useRef, useSt
 
 const iconPaths = {
     menu: 'M4 6h16M4 12h16M4 18h16',
+    grid: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
     close: 'm6 6 12 12M18 6 6 18',
     chevron: 'm9 5 7 7-7 7',
     down: 'm6 9 6 6 6-6',

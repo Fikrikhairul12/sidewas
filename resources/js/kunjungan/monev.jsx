@@ -1,240 +1,297 @@
-import React, { useId, useLayoutEffect, useRef, useState } from 'react';
-import { Badge, Empty, Icon, SectionHeading } from './ui.jsx';
-import { summarizeMonev, summarizeMonevMember } from './monev-summary.js';
+import React, { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Empty } from './ui.jsx';
+import { MonevDrawer } from './monev-drawer.jsx';
+import { MonevMap } from './monev-map.jsx';
+import { indexVisitedOffices, normalizeMonevName, summarizeMonev, summarizeMonevMember } from './monev-summary.js';
+import {
+    datedPeriod, monthNames, MonevAvatars, MonevCommittee, MonevDate, MonevIcon,
+    MonevPortrait, MonevReportBadge, MonevSegments, MonevTitle, periodLabel,
+} from './monev-ui.jsx';
 
-const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-const monthTitle = new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+const hourInJakarta = new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', hour: 'numeric', hourCycle: 'h23' });
 
-export function MonevOverview({ archive }) {
+function greeting() {
+    const hour = Number(hourInJakarta.format(new Date()));
+    if (hour < 11) return 'Selamat pagi,';
+    if (hour < 15) return 'Selamat siang,';
+    return hour < 18 ? 'Selamat sore,' : 'Selamat malam,';
+}
+
+export default function MonevOverview({ archive, dashboardUrl }) {
     const [semester, setSemester] = useState(0);
-    const [selection, setSelection] = useState(null);
-    const [memberSemester, setMemberSemester] = useState(0);
+    const [panels, setPanels] = useState([]);
     const dialog = useRef(null);
     const trigger = useRef(null);
     const dialogTitle = useId();
     const { year, members } = archive;
-    const summary = summarizeMonev(archive, semester);
-    const member = selection?.member;
-    const memberHistory = member ? summarizeMonevMember(archive, member.id, memberSemester) : null;
-    const offices = new Map(archive.offices.map(office => [office.id, office]));
-    const names = new Map(members.map(person => [person.id, person.name]));
-    const reports = new Map(archive.reports.map(report => [report.id, report]));
+    const indexes = useMemo(() => ({
+        offices: new Map(archive.offices.map(office => [office.id, office])),
+        members: new Map(archive.members.map(member => [member.id, member])),
+        reports: new Map(archive.reports.map(report => [report.id, report])),
+    }), [archive]);
+    const summary = useMemo(() => summarizeMonev(archive, semester), [archive, semester]);
+    const visited = useMemo(() => indexVisitedOffices(summary.trips, indexes.offices), [summary, indexes]);
+    const panel = panels.at(-1);
 
     useLayoutEffect(() => {
-        if (selection && !dialog.current.open) dialog.current.showModal();
-    }, [selection]);
+        if (panel && !dialog.current.open) dialog.current.showModal();
+    }, [panel]);
 
-    function open(event, next) {
-        trigger.current = event.currentTarget;
-        setMemberSemester(semester);
-        setSelection(next);
+    function open(event, next, returnFocus = event.currentTarget) {
+        trigger.current = returnFocus;
+        setPanels([next]);
     }
 
     function restoreFocus() {
-        setSelection(null);
+        setPanels([]);
         trigger.current?.focus({ preventScroll: true });
     }
 
     return (
-        <>
-            <MonevPeriod year={year} semester={semester} onChange={setSemester} />
-
-            <section className="overview-grid" aria-label={'Ringkasan Monev ' + year}>
-                <article className="card overview-card overview-trend">
-                    <div className="overview-heading">
-                        <h2>Total Perjalanan Dinas Monev</h2>
-                        <span className="period-label">{semester ? 'Semester ' + semester : 'Tahun ' + year}</span>
+        <div className="monev-dashboard">
+            <header className="monev-intro">
+                <h1>{greeting()} <strong>Bagian Perencanaan dan Evaluasi Pengawasan Dewan Pengawas</strong></h1>
+                <div className="monev-toolbar">
+                    <div className="monev-toolbar-control">
+                        <span className="monev-period-label">Periode</span>
+                        <span className="monev-year">{year}</span>
+                        <MonevSegments year={year} semester={semester} onChange={setSemester} />
                     </div>
-                    <p className="overview-number">{summary.trips.length}</p>
-                    <MonevMonthlyChart year={year} tripsByMonth={summary.months} semester={semester} open={open} />
-                </article>
-                <article className="card overview-card">
-                    <div className="overview-heading"><h2>Kantor Daerah Dikunjungi</h2></div>
-                    <p className="overview-number">{summary.offices.regional + summary.offices.branch}</p>
-                    <dl className="monev-stats">
-                        <div><dt>Kantor Wilayah</dt><dd>{summary.offices.regional}</dd></div>
-                        <div><dt>Kantor Cabang</dt><dd>{summary.offices.branch}</dd></div>
-                    </dl>
-                </article>
-                <article className="card overview-card overview-reports">
-                    <div className="overview-heading"><h2>Laporan Monev Lengkap</h2></div>
-                    <p className="overview-number">{summary.percentage}<small>%</small></p>
-                    <div className="report-progress" role="progressbar" aria-label="Persentase laporan Monev lengkap"
-                        aria-valuenow={summary.percentage} aria-valuemin={0} aria-valuemax={100}>
-                        <span style={{ width: summary.percentage + '%' }} />
+                    <div className="monev-toolbar-control monev-toolbar-meta">
+                        <span>Menampilkan {year}{semester > 0 && ' · semester ' + semester}</span>
+                        <a href={dashboardUrl}><MonevIcon name="refresh" size={16} />Perbarui data</a>
                     </div>
-                    <dl className="monev-stats">
-                        <div><dt>Laporan lengkap</dt><dd>{summary.complete}</dd></div>
-                        <div><dt>Laporan dalam proses</dt><dd>{summary.inProgress}</dd></div>
-                    </dl>
-                </article>
-            </section>
+                </div>
+            </header>
 
-            <section className="card section-card monev-section">
-                <SectionHeading title="Kunjungan per Dewan Pengawas" />
-                <div className="monev-members">
-                    {members.map(person => {
-                        const history = summarizeMonevMember(archive, person.id, semester);
-                        return (
-                            <button key={person.id} type="button" className="monev-member" aria-haspopup="dialog"
-                                onClick={event => open(event, { member: person })}>
-                                <strong>{person.name}</strong>
-                                <span className="cell-sub">{person.role}{person.committee && ' · ' + person.committee}</span>
-                                <span><b>{history.trips.length}</b> perjalanan · <b>{history.regional + history.branch}</b> kantor</span>
-                            </button>
-                        );
-                    })}
+            <MonevKpis year={year} semester={semester} summary={summary} open={open} />
+            <MonevMap visited={visited} open={open} />
+            <MonevSearch archive={archive} indexes={indexes} open={open} />
+
+            <div className="monev-rank-grid">
+                <MonevRank type="kw" visited={visited} period={periodLabel(year, semester)} open={open} members={indexes.members} />
+                <MonevRank type="kc" visited={visited} period={periodLabel(year, semester)} open={open} members={indexes.members} />
+            </div>
+
+            <section className="monev-people" aria-labelledby="monev-members-title">
+                <header>
+                    <h2 id="monev-members-title">Kunjungan per Dewan Pengawas</h2>
+                    <span>Klik foto untuk melihat riwayat kunjungan</span>
+                </header>
+                <div className="monev-member-grid">
+                    {members.map(person => (
+                        <MonevMember key={person.id} person={person} open={open} history={summarizeMonevMember(archive, person.id, semester)} />
+                    ))}
                 </div>
             </section>
 
-            <section className="card section-card monev-section">
-                <SectionHeading title="Perjalanan Monev terbaru">
-                    {summary.trips.length > 8 && <button type="button" className="text-link"
-                        onClick={event => open(event, { title: 'Perjalanan Monev ' + year, trips: summary.trips })}>
-                        Lihat semua <Icon name="arrow" size={16} />
-                    </button>}
-                </SectionHeading>
-                <MonevTrips trips={summary.trips.slice(0, 8)} offices={offices} names={names} reports={reports} />
-            </section>
-
-            <dialog ref={dialog} className="workflow-drawer month-drawer" aria-labelledby={dialogTitle}
-                onClose={restoreFocus} onClick={event => { if (event.target === dialog.current) dialog.current.close(); }}>
-                {selection && <div className="workflow-drawer-inner">
-                    <header className="workflow-drawer-heading month-drawer-heading">
-                        <div>
-                            <h2 id={dialogTitle}>{member?.name || selection.title}</h2>
-                            {member && <p>{member.role}{member.committee && ' · ' + member.committee}</p>}
-                        </div>
-                        <button type="button" className="btn btn-light btn-sm" onClick={() => dialog.current.close()}>
-                            <Icon name="close" size={16} /> Tutup
+            <section className="monev-card monev-recent" aria-labelledby="monev-recent-title">
+                <h2 id="monev-recent-title">Kunjungan terbaru</h2>
+                {summary.trips.length ? <div className="monev-recent-grid">
+                    {summary.trips.slice(0, 8).map(trip => (
+                        <button type="button" key={trip.id} className="monev-recent-trip" aria-haspopup="dialog"
+                            onClick={event => open(event, { type: 'trip', trip })}>
+                            <MonevDate trip={trip} short />
+                            <span className="monev-recent-copy">
+                                <strong>{trip.officeIds[0]}{trip.officeIds.length > 1 && ' +' + (trip.officeIds.length - 1) + ' kantor'}</strong>
+                                <span>{trip.memberIds.map(id => indexes.members.get(id)?.name).filter(Boolean).join(', ')}</span>
+                            </span>
+                            <MonevReportBadge complete={trip.reportComplete} />
                         </button>
-                    </header>
-                    <div className="workflow-drawer-body month-drawer-body">
-                        {memberHistory && <>
-                            <MonevPeriod year={year} semester={memberSemester} onChange={setMemberSemester}
-                                counts={memberHistory.periodCounts} />
-                            <dl className="monev-stats monev-profile-stats">
-                                <div><dt>Total Perjalanan Dinas Monev</dt><dd>{memberHistory.trips.length}</dd></div>
-                                <div><dt>Perjalanan bersama anggota Dewan Pengawas lain</dt><dd>{memberHistory.together}</dd></div>
-                                <div><dt>Kantor Wilayah dikunjungi</dt><dd>{memberHistory.regional}</dd></div>
-                                <div><dt>Kantor Cabang dikunjungi</dt><dd>{memberHistory.branch}</dd></div>
-                            </dl>
-                            <OfficeHistory offices={memberHistory.offices} />
-                            <h3 className="monev-drawer-subheading">Riwayat perjalanan</h3>
-                        </>}
-                        {!memberHistory && <p>{selection.trips.length} perjalanan dinas</p>}
-                        <MonevTrips trips={memberHistory ? memberHistory.trips : selection.trips}
-                            offices={offices} names={names} reports={reports} />
-                    </div>
-                </div>}
-            </dialog>
-        </>
-    );
-}
-
-function MonevPeriod({ year, semester, onChange, counts }) {
-    return (
-        <div className="segmented monev-period" role="group" aria-label="Periode Monev">
-            {['Semua ' + year, 'Semester 1', 'Semester 2'].map((label, index) => (
-                <button key={label} type="button" aria-pressed={semester === index} onClick={() => onChange(index)}>
-                    {label}{counts && <span className="monev-period-count">{counts[index]}</span>}
-                </button>
-            ))}
-        </div>
-    );
-}
-
-function MonevMonthlyChart({ year, tripsByMonth, semester, open }) {
-    const max = Math.max(1, ...tripsByMonth.map(trips => trips.length));
-    return (
-        <div className="monthly-chart" role="group" aria-label={'Perjalanan dinas Monev per bulan ' + year}>
-            {tripsByMonth.map((trips, index) => {
-                const label = months[index] + ': ' + trips.length + ' perjalanan dinas';
-                const className = 'month-column' + (semester && (index < 6 ? 1 : 2) !== semester ? ' monev-month-muted' : '');
-                const bar = (
-                    <>
-                        <span className="month-track" aria-hidden="true">
-                            <span className={'month-bar' + (trips.length ? '' : ' empty')}
-                                style={{ '--bar-height': (trips.length ? Math.max(8, trips.length / max * 100) : 0) + '%', '--bar-delay': (index * 26) + 'ms' }} />
-                        </span>
-                        <span aria-hidden="true">{months[index]}</span>
-                    </>
-                );
-                return trips.length ? (
-                    <button className={className} key={months[index]} type="button" aria-haspopup="dialog" aria-label={label}
-                        onClick={event => open(event, { title: monthTitle.format(new Date(Date.UTC(year, index, 1))), trips })}>
-                        {bar}<span className="month-tip" aria-hidden="true">{label}</span>
-                    </button>
-                ) : (
-                    <div className={className} key={months[index]} title={label}>
-                        {bar}<span className="workspace-visually-hidden">{label}</span>
-                    </div>
-                );
-            })}
-        </div>
-    );
-}
-
-function OfficeHistory({ offices }) {
-    return [['kw', 'Kantor Wilayah'], ['kc', 'Kantor Cabang']].map(([type, label]) => {
-        const rows = offices.filter(office => office.type === type);
-        return (
-            <section key={type}>
-                <h3 className="monev-drawer-subheading">{label} yang telah dikunjungi · {rows.length}</h3>
-                {rows.length ? <ul className="monev-office-list">
-                    {rows.map(office => <li key={office.id}>
-                        <div><strong>{office.name}</strong>
-                            {type === 'kc' && office.region && <p className="cell-sub">Wilayah {office.region}</p>}
-                            <p>{office.dates.map(([, dateLabel]) => dateLabel).join(' · ')}</p>
-                        </div>
-                        <span>{office.dates.length} kali</span>
-                    </li>)}
-                </ul> : <Empty title={'Belum ada ' + label.toLowerCase() + ' yang dikunjungi.'} />}
+                    ))}
+                </div> : <Empty title="Belum ada kunjungan pada periode ini." />}
             </section>
-        );
-    });
+
+            <dialog ref={dialog} className="monev-drawer" aria-labelledby={dialogTitle} onClose={restoreFocus}
+                onClick={event => { if (event.target === dialog.current) dialog.current.close(); }}>
+                {panel && <MonevDrawer panel={panel} titleId={dialogTitle} archive={archive} indexes={indexes}
+                    summary={summary} visited={visited} semester={semester}
+                    open={next => setPanels(previous => [...previous, next])}
+                    back={panels.length > 1 ? () => setPanels(previous => previous.slice(0, -1)) : null}
+                    close={() => dialog.current.close()} />}
+            </dialog>
+        </div>
+    );
 }
 
-function MonevTrips({ trips, offices, names, reports }) {
-    if (!trips.length) return <Empty title="Belum ada perjalanan Monev pada periode ini." />;
+function MonevKpis({ year, semester, summary, open }) {
+    const period = periodLabel(year, semester);
+    return <section className="monev-kpis" aria-label={'Ringkasan Monev ' + year}>
+        <article className="monev-card monev-kpi monev-kpi-main">
+            <div className="monev-kpi-title">
+                <h2>Total Perjalanan Dinas Monev</h2>
+                <span>{period}</span>
+            </div>
+            <strong className="monev-kpi-number">{summary.trips.length}</strong>
+            <MonevChart tripsByMonth={summary.months} year={year} semester={semester} open={open} />
+        </article>
+        <article className="monev-card monev-kpi">
+            <div className="monev-kpi-title"><h2>Kantor Daerah dikunjungi</h2></div>
+            <strong className="monev-kpi-number">{summary.offices.regional + summary.offices.branch}</strong>
+            <div className="monev-kpi-actions">
+                <KpiButton label="Kantor Wilayah" count={summary.offices.regional} title="Lihat Kantor Wilayah yang telah dikunjungi"
+                    onClick={event => open(event, { type: 'offices', kind: 'kw' })} />
+                <KpiButton label="Kantor Cabang" count={summary.offices.branch} title="Lihat Kantor Cabang yang telah dikunjungi"
+                    onClick={event => open(event, { type: 'offices', kind: 'kc' })} />
+            </div>
+        </article>
+        <article className="monev-card monev-kpi">
+            <div className="monev-kpi-title"><h2>Laporan monev lengkap</h2></div>
+            <strong className="monev-kpi-number">{summary.percentage}<small>%</small></strong>
+            <div className="monev-kpi-actions">
+                <KpiButton label="Laporan lengkap" count={summary.complete} title="Lihat laporan yang sudah lengkap"
+                    onClick={event => open(event, { type: 'reports', complete: true })} />
+                <KpiButton label="Laporan dalam proses" count={summary.inProgress} title="Lihat laporan yang masih dalam proses"
+                    onClick={event => open(event, { type: 'reports', complete: false })} />
+            </div>
+        </article>
+    </section>;
+}
 
-    return <div className="monev-trips">
-        {trips.map(trip => {
-            const report = reports.get(trip.reportId);
-            const destinations = trip.officeIds.map(id => offices.get(id).name).join(', ');
-            return (
-                <details className="monev-trip" key={trip.id}>
-                    <summary>
-                        <span className="cell-sub">{trip.dateLabel}</span>
-                        <strong>{destinations}</strong>
-                        <span>{trip.memberIds.map(id => names.get(id)).join(', ')}</span>
-                        <span className="cell-sub">{trip.reportComplete ? 'Laporan lengkap' : 'Laporan dalam proses'}</span>
-                    </summary>
-                    <div className="monev-trip-report">
-                        <MonevReportContent report={report} />
-                        <a className="text-link" href={trip.url}>Lihat Detail Kunjungan <Icon name="arrow" size={16} /></a>
-                    </div>
-                </details>
-            );
+function KpiButton({ label, count, title, onClick }) {
+    return <button type="button" aria-haspopup="dialog" aria-label={title} className="monev-kpi-action" onClick={onClick}>
+        <span>{label}</span><b>{count}</b><MonevIcon name="chevron" size={13} />
+    </button>;
+}
+
+function MonevChart({ tripsByMonth, year, semester, open }) {
+    const max = Math.max(1, ...tripsByMonth.map(trips => trips.length));
+    return <div className="monev-chart" aria-label={'Perjalanan dinas Monev per bulan ' + year}>
+        {tripsByMonth.map((trips, index) => {
+            const label = monthNames[index] + ': ' + trips.length + ' perjalanan dinas';
+            const muted = semester && (index < 6 ? 1 : 2) !== semester;
+            return <button type="button" key={monthNames[index]} data-count={trips.length}
+                className={'monev-chart-column' + (muted ? ' monev-chart-muted' : '')}
+                aria-label={label + (trips.length ? ', klik untuk rincian' : '')}
+                aria-haspopup={trips.length ? 'dialog' : undefined}
+                onClick={trips.length ? event => open(event, { type: 'month', month: index, trips }) : undefined}>
+                <span className="monev-bar-track">
+                    <span className="monev-chart-bar" style={{ '--bar-height': (trips.length ? Math.max(8, trips.length * 100 / max) : 0) + '%', '--bar-delay': index * 26 + 'ms' }} />
+                </span>
+                <span className="monev-month">{monthNames[index]}</span>
+                <span className="monev-chart-tip" aria-hidden="true">{datedPeriod(year, index)} · {trips.length} perjalanan dinas</span>
+            </button>;
         })}
     </div>;
 }
 
-export function MonevReportBadge({ complete }) {
-    return <Badge status={{ tone: complete ? 'success' : 'orange' }}>
-        {complete ? 'Laporan lengkap' : 'Laporan dalam proses'}
-    </Badge>;
+function MonevRank({ type, visited, period, members, open }) {
+    const [expanded, setExpanded] = useState(false);
+    const isRegion = type === 'kw';
+    const title = isRegion ? 'Kunjungan ke Kantor Wilayah' : 'Kunjungan ke Kantor Cabang';
+    const rows = visited.filter(office => office.type === type)
+        .sort((a, b) => b.dates.length - a.dates.length || a.id.localeCompare(b.id, 'id'));
+    const top = rows[0]?.dates.length || 1;
+    return <section className="monev-card monev-rank">
+        <MonevTitle title={title} icon={isRegion ? 'regional' : 'branch'} subtitle={period + ' · diurutkan dari jumlah kunjungan'} />
+        {rows.length ? <div className="monev-rank-rows">
+            {(expanded ? rows : rows.slice(0, 6)).map(office => (
+                <button type="button" className="monev-rank-row" key={office.id} aria-haspopup="dialog"
+                    onClick={event => open(event, { type: 'office', office })}>
+                    <span className="monev-rank-row-top"><strong>{office.name}</strong><span>Dikunjungi <b>{office.dates.length}</b> kali</span></span>
+                    <span className="monev-rank-bar"><span style={{ width: office.dates.length * 100 / top + '%' }} /></span>
+                    <span className="monev-rank-row-meta">
+                        <span>{!isRegion && office.region && 'Wilayah ' + office.region + ' · '}{office.memberIds.size} Anggota Dewan Pengawas</span>
+                        <MonevAvatars ids={office.memberIds} members={members} />
+                    </span>
+                </button>
+            ))}
+        </div> : <Empty title="Belum ada kunjungan pada periode ini." />}
+        {rows.length > 6 && <button type="button" className="monev-text-action" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+            {expanded ? 'Tampilkan lebih sedikit' : 'Lihat semua ' + rows.length + ' kantor'}<MonevIcon name="down" size={14} />
+        </button>}
+    </section>;
 }
 
-export function MonevReportContent({ report }) {
-    if (!report) return <p className="cell-sub">Detail laporan belum tersedia.</p>;
+function MonevMember({ person, history, open }) {
+    const [position, ...role] = person.role.split(' ');
+    const chair = position.toLowerCase() === 'ketua';
+    return <button type="button" className={'monev-member-card' + (chair ? ' monev-chair' : '')}
+        aria-haspopup="dialog" onClick={event => open(event, { type: 'member', person })}>
+        <span className="monev-member-photo">
+            <MonevPortrait person={person} />
+            <MonevCommittee committee={person.committee} />
+            <span className="monev-member-role"><span><b>{position}</b><small>{role.join(' ')}</small></span></span>
+        </span>
+        <strong className="monev-member-name">{person.name}</strong>
+        <span className="monev-member-stats">
+            <span><span>Total Perjalanan Dinas Monev</span><b>{history.trips.length}</b></span>
+            <span><span>Kantor Daerah</span><b>{history.regional + history.branch}</b></span>
+        </span>
+    </button>;
+}
 
-    return (
-        <>
-            {report.agenda && <><h4>Agenda Monev</h4><p>{report.agenda}</p></>}
-            {report.findings.length > 0 && <><h4>Temuan utama</h4><ul>{report.findings.map((point, index) => <li key={index}>{point}</li>)}</ul></>}
-            {report.recommendations.length > 0 && <><h4>Rekomendasi</h4><ul>{report.recommendations.map((point, index) => <li key={index}>{point}</li>)}</ul></>}
-            {report.memoUrl?.startsWith('https://') && <p><a className="text-link" href={report.memoUrl} target="_blank" rel="noopener noreferrer">Buka memo laporan <Icon name="arrow" size={16} /></a></p>}
-        </>
-    );
+function MonevSearch({ archive, indexes, open }) {
+    const [query, setQuery] = useState('');
+    const [focused, setFocused] = useState(false);
+    const [active, setActive] = useState(-1);
+    const listId = useId();
+    const input = useRef(null);
+    const options = useMemo(() => {
+        const offices = indexVisitedOffices(archive.trips, indexes.offices);
+        const terms = normalizeMonevName(query).split(' ').filter(Boolean);
+        const matches = text => terms.every(term => normalizeMonevName(text).includes(term));
+        const people = archive.members.filter(person => matches(person.name)).sort((a, b) => a.name.localeCompare(b.name, 'id'));
+        const places = offices.filter(office => matches([office.name, office.id, office.region].join(' ')))
+            .sort((a, b) => a.name.localeCompare(b.name, 'id'));
+        const limit = terms.length ? 5 : 2;
+        return [
+            ...people.slice(0, limit).map(person => ({
+                key: person.id, name: person.name, description: person.role, person,
+                trips: archive.trips.filter(trip => trip.memberIds.includes(person.id)),
+            })),
+            ...places.slice(0, limit).map(office => ({
+                key: office.id, name: office.name, description: office.type === 'kc' ? 'Wilayah ' + office.region : '',
+                trips: office.trips,
+            })),
+        ];
+    }, [archive, indexes, query]);
+
+    function select(event, result) {
+        setFocused(false);
+        open(event, { type: 'memos', result }, input.current);
+    }
+
+    return <section className="monev-card monev-search">
+        <MonevTitle icon="report" title="Cari laporan monev" subtitle="Lihat memo laporan per Dewan Pengawas atau kantor daerah" />
+        <div className="monev-search-field">
+            <MonevIcon name="search" size={18} />
+            <input ref={input} type="search" role="combobox" aria-autocomplete="list" aria-expanded={focused} aria-controls={listId}
+                aria-activedescendant={focused && active >= 0 ? listId + '-' + active : undefined}
+                aria-label="Cari nama Dewan Pengawas atau kantor daerah" value={query}
+                placeholder="Nama Dewan Pengawas atau kantor daerah"
+                onFocus={() => setFocused(true)} onBlur={() => { setFocused(false); setActive(-1); }}
+                onChange={event => { setQuery(event.target.value); setActive(-1); setFocused(true); }}
+                onKeyDown={event => {
+                    if (event.key === 'Escape') { setFocused(false); setActive(-1); return; }
+                    if (!options.length) return;
+                    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                        event.preventDefault();
+                        setFocused(true);
+                        const next = event.key === 'ArrowDown'
+                            ? (active + 1) % options.length
+                            : (active < 0 ? options.length - 1 : (active - 1 + options.length) % options.length);
+                        setActive(next);
+                    }
+                    if (event.key === 'Enter' && focused) {
+                        event.preventDefault();
+                        select(event, options[Math.max(0, active)]);
+                    }
+                }} />
+            <div id={listId} role="listbox" aria-label="Hasil pencarian laporan Monev" className="monev-search-results" hidden={!focused}>
+                {options.length ? options.map((result, index) => {
+                    const memos = new Set(result.trips.map(trip => trip.reportId).filter(Boolean)).size;
+                    return <button type="button" tabIndex={-1} role="option" aria-selected={active === index}
+                        id={listId + '-' + index} key={result.key} className="monev-search-option"
+                        onMouseDown={event => event.preventDefault()} onClick={event => select(event, result)}>
+                        {result.person && <MonevPortrait person={result.person} />}
+                        <span><strong>{result.name}</strong><small>
+                            {[result.description, result.trips.length + ' perjalanan dinas monev'].filter(Boolean).join(' · ')}
+                        </small></span>
+                        <b>{memos} memo</b><MonevIcon name="chevron" size={14} />
+                    </button>;
+                }) : <p className="monev-no-results">Nama atau kantor daerah tidak ditemukan.</p>}
+            </div>
+        </div>
+    </section>;
 }

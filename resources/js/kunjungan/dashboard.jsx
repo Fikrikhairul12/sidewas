@@ -1,7 +1,7 @@
 import React, { useId, useLayoutEffect, useRef, useState } from 'react';
 import { Empty, Icon, PageHeader, SectionHeading, VisitItem } from './ui.jsx';
 import { VisitMap } from './map.jsx';
-import { MonevOverview } from './monev.jsx';
+import MonevOverview from './monev.jsx';
 
 const formatNumber = new Intl.NumberFormat('id-ID').format;
 
@@ -9,14 +9,14 @@ export function Dashboard({ data, workspace }) {
     const { reportHealth, statusUrls } = data;
     return (
         <>
-            <PageHeader title="Monitoring Kunjungan Kerja"
+            {!data.monev && <PageHeader title="Monitoring Kunjungan Kerja"
                 description={data.canViewAll ? 'Jadwal, sebaran unit tujuan, dan laporan kunjungan kerja.' : 'Jadwal, lokasi, dan laporan kunjungan yang Anda ikuti.'}>
                 {workspace.createUrl && <a className="btn btn-primary" href={workspace.createUrl}><Icon name="plus" />Ajukan Kunjungan</a>}
-            </PageHeader>
+            </PageHeader>}
 
-            {data.monev ? <MonevOverview archive={data.monev} /> : <OperationalOverview data={data} workspace={workspace} />}
+            {data.monev ? <MonevOverview archive={data.monev} dashboardUrl={workspace.dashboardUrl} /> : <OperationalOverview data={data} workspace={workspace} />}
 
-            <VisitMap markers={data.markers} previewUrl={workspace.mapUrl} />
+            {!data.monev && <VisitMap markers={data.markers} previewUrl={workspace.mapUrl} />}
 
             {reportHealth.actionable > 0 && (
                 <section className="card section-card report-tasks">

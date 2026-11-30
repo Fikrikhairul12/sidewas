@@ -47,15 +47,48 @@ export function summarizeMonevMember(archive, memberId, semester = 0) {
         }))
         .sort((a, b) => a.dates[0][0].localeCompare(b.dates[0][0]) || a.name.localeCompare(b.name, 'id'));
 
-    const together = trips.filter(trip => archive.trips.some(other =>
-        other.date === trip.date &&
-        other.officeIds.some(id => trip.officeIds.includes(id)) &&
-        other.memberIds.some(id => id !== memberId)
-    )).length;
+    const together = trips.filter(trip => monevCompanions(archive, memberId, trip).length > 0).length;
 
     return {
         trips, offices, together,
         ...officeTotals(offices),
         periodCounts: [memberTrips.length, periodTrips(memberTrips, 1).length, periodTrips(memberTrips, 2).length],
     };
+}
+
+export function monevCompanions(archive, memberId, trip) {
+    const companions = new Set(trip.memberIds);
+    for (const other of archive.trips) {
+        if (other.date === trip.date && other.officeIds.some(id => trip.officeIds.includes(id))) {
+            other.memberIds.forEach(id => companions.add(id));
+        }
+    }
+    companions.delete(memberId);
+    return [...companions];
+}
+
+export function indexVisitedOffices(trips, offices) {
+    const visited = new Map();
+    for (const trip of trips) {
+        for (const id of trip.officeIds) {
+            if (!visited.has(id)) visited.set(id, { ...offices.get(id), trips: [], dates: new Map(), memberIds: new Set() });
+            const entry = visited.get(id);
+            entry.trips.push(trip);
+            if (!entry.dates.has(trip.date)) entry.dates.set(trip.date, trip.dateLabel);
+            trip.memberIds.forEach(memberId => entry.memberIds.add(memberId));
+        }
+    }
+    return [...visited.values()].map(office => ({
+        ...office,
+        dates: [...office.dates].sort(([a], [b]) => a.localeCompare(b)),
+    }));
+}
+
+export function compareOfficeHistory(a, b) {
+    const firstDate = office => [...office.dates][0]?.[0] || '';
+    return firstDate(a).localeCompare(firstDate(b)) || a.name.localeCompare(b.name, 'id');
+}
+
+export function normalizeMonevName(input) {
+    return input.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '').replace(/[^a-z0-9]+/g, ' ').trim();
 }

@@ -11,7 +11,7 @@ const [dashboardPath, mapPath] = Object.keys(pages);
 const tags = assets.map(asset => asset.endsWith('.css')
     ? `<link rel="stylesheet" href="/build/${asset}">`
     : `<script type="module" src="/build/${asset}"></script>`).join('');
-const contentTypes = { '.css': 'text/css', '.js': 'application/javascript', '.png': 'image/png', '.geojson': 'application/json' };
+const contentTypes = { '.css': 'text/css', '.js': 'application/javascript', '.png': 'image/png', '.woff2': 'font/woff2', '.geojson': 'application/json' };
 const server = createServer((request, response) => {
     if (Object.hasOwn(pages, request.url)) {
         response.setHeader('Content-Type', 'text/html; charset=utf-8');

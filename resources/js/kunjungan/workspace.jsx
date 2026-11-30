@@ -23,7 +23,7 @@ export function Workspace({ page, workspace, data, success, errors }) {
     return (
         <>
             <a className="workspace-skip-link" href="#kunjungan-content">Langsung ke konten</a>
-            <WorkspaceHeader workspace={workspace} dashboard={page === 'dashboard'} />
+            <WorkspaceHeader workspace={workspace} dashboard={page === 'dashboard'} monev={page === 'dashboard' && Boolean(data.monev)} />
             <main id="kunjungan-content" className="workspace-container workspace-content" tabIndex={-1}>
                 {success && <div className="workspace-notice success" role="status">{success}</div>}
                 {error && <div className="workspace-notice error" role="alert">{error}</div>}
@@ -39,7 +39,7 @@ export function Workspace({ page, workspace, data, success, errors }) {
     );
 }
 
-function WorkspaceHeader({ workspace, dashboard }) {
+function WorkspaceHeader({ workspace, dashboard, monev }) {
     const navbar = useRef(null);
     const activeLink = useRef(null);
 
@@ -53,13 +53,15 @@ function WorkspaceHeader({ workspace, dashboard }) {
     }, []);
 
     return (
-        <header className={'workspace-header' + (dashboard ? ' dashboard-header' : '')}>
+        <header className={'workspace-header' + (dashboard ? ' dashboard-header' : '') + (monev ? ' monev-header' : '')}>
             <div className="workspace-container workspace-masthead">
                 <a href={workspace.dashboardUrl} className="workspace-brand" aria-label="SIDEWAS, Dashboard Kunjungan Kerja">
                     <img className="workspace-emblem" src={logo} width="838" height="380" alt="PEPD Sekretariat Dewan Pengawas" />
                     <span className="workspace-name">
-                        <span className="workspace-wordmark">SIDEWAS</span>
-                        <strong>Kunjungan Kerja</strong>
+                        {monev ? <strong>Monitoring Kegiatan<br />Dewan Pengawas</strong> : <>
+                            <span className="workspace-wordmark">SIDEWAS</span>
+                            <strong>Kunjungan Kerja</strong>
+                        </>}
                     </span>
                 </a>
                 <nav className="workspace-navbar" ref={navbar} aria-label="Navigasi Kunjungan Kerja">
@@ -75,7 +77,7 @@ function WorkspaceHeader({ workspace, dashboard }) {
                     </ul>
                 </nav>
                 <div className="workspace-header-actions">
-                    <WorkspaceButton />
+                    <WorkspaceButton monev={monev} />
                     <AccountMenu account={workspace.account} />
                 </div>
             </div>
@@ -83,7 +85,7 @@ function WorkspaceHeader({ workspace, dashboard }) {
     );
 }
 
-function WorkspaceButton() {
+function WorkspaceButton({ monev }) {
     const trigger = useRef(null);
     const [open, setOpen] = useState(false);
     const dialog = document.getElementById('workspace-dialog');
@@ -115,8 +117,8 @@ function WorkspaceButton() {
         <button ref={trigger} type="button" className="workspace-menu-button" aria-controls="workspace-dialog"
             aria-haspopup="dialog" aria-expanded={open} aria-label="Buka Integrated Workspace"
             onClick={() => { dialog.showModal(); setOpen(true); }}>
-            <Icon name="menu" size={20} />
-            <span>Workspace</span>
+            <Icon name={monev ? "grid" : "menu"} size={20} />
+            <span>{monev ? "Integrated Workspace" : "Workspace"}</span>
         </button>
     );
 }

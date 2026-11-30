@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { MonevReportBadge } from './monev.jsx';
+import { MonevReportBadge } from './monev-ui.jsx';
 import { Badge, DateRange, Destination, Empty, FilterSelect, Icon, PageHeader, Pagination, PostForm, SearchField, Table } from './ui.jsx';
 
 export function Visits({ data, workspace }) {
