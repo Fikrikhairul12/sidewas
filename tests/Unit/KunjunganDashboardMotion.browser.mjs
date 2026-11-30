@@ -119,7 +119,8 @@ try {
 
     await checkClicks();
     await media('reduce');
-    assert.equal(await page.$eval('.workspace-header', header => header.getAnimations({ subtree: true }).length), 0);
+    await page.waitForFunction(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        && document.querySelector('.workspace-header').getAnimations({ subtree: true }).length === 0);
     assert.equal(await page.$eval('.visit-map-point', point => point.getAnimations().length), 0);
     assert.equal(await page.$eval('.visit-map-pulse', ring => getComputedStyle(ring).opacity), '0');
     await checkClicks();

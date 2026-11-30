@@ -1,15 +1,19 @@
 import React, { useId, useLayoutEffect, useRef, useState } from 'react';
 import { Empty, Icon, PageHeader, SectionHeading, VisitItem } from './ui.jsx';
 import { VisitMap } from './map.jsx';
+import { MonevDashboard } from './monev.jsx';
 
 const formatNumber = new Intl.NumberFormat('id-ID').format;
 
 export function Dashboard({ data, workspace }) {
+    if (data.monev) return <MonevDashboard archive={data.monev} operationalUrl={data.operationalUrl} />;
+
     const { stats, reportHealth, statusUrls } = data;
     return (
         <>
             <PageHeader title="Monitoring Kunjungan Kerja"
                 description={data.canViewAll ? 'Jadwal, sebaran unit tujuan, dan laporan kunjungan kerja.' : 'Jadwal, lokasi, dan laporan kunjungan yang Anda ikuti.'}>
+                {data.monevAvailable && <a className="btn btn-light" href={workspace.dashboardUrl}>Rekap Monev 2026</a>}
                 {workspace.createUrl && <a className="btn btn-primary" href={workspace.createUrl}><Icon name="plus" />Ajukan Kunjungan</a>}
             </PageHeader>
 

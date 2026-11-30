@@ -335,6 +335,82 @@ html:has(.workspace-drawer[open], .workflow-drawer[open]) {
     text-underline-offset: 3px;
 }
 
+/* Monev history */
+.monev-period { margin-bottom: 17px; }
+.monev-period-count { margin-left: 7px; }
+.monev-section { margin-bottom: 20px; }
+.monev-month-muted { opacity: 0.55; }
+
+.monev-stats,
+.monev-members,
+.monev-office-list,
+.monev-trips {
+    display: grid;
+    gap: 7px;
+}
+
+.monev-stats { margin-top: auto; }
+.monev-stats > div,
+.monev-office-list > li {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 10px;
+    border-radius: 10px;
+    background: var(--wash);
+    padding: 7px 11px;
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.monev-stats dd,
+.monev-office-list > li > span { color: var(--navy); font-weight: 800; white-space: nowrap; }
+
+.monev-members {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+}
+
+.monev-member,
+.monev-trip {
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--panel);
+}
+
+.monev-member {
+    display: grid;
+    gap: 5px;
+    padding: 13px;
+    text-align: left;
+}
+
+.monev-member:hover,
+.monev-trip summary:hover { background: var(--wash); }
+
+.monev-trip summary {
+    display: grid;
+    gap: 3px;
+    border-radius: 12px;
+    padding: 10px 12px;
+    cursor: pointer;
+}
+
+.monev-trip-report {
+    display: grid;
+    gap: 5px;
+    border-top: 1px solid var(--line);
+    padding: 12px;
+    overflow-wrap: anywhere;
+}
+
+.monev-trip-report h4 { color: var(--navy); font-weight: 800; }
+.monev-trip-report p { white-space: pre-line; }
+.monev-trip-report ul { padding-inline-start: 20px; list-style: disc; }
+
+.monev-profile-stats { margin-bottom: 16px; }
+.monev-drawer-subheading { margin-block: 16px 7px; color: var(--navy); font-weight: 800; }
+.monev-office-list strong { color: var(--ink); }
+
 /* Workspace and decision drawers */
 .workspace-drawer,
 .workflow-drawer {
