@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId, useLayoutEffect, useRef, useState } from 'react';
 import { Empty, Icon, PageHeader, SectionHeading, VisitItem } from './ui.jsx';
 import { VisitMap } from './map.jsx';
 
@@ -17,13 +17,13 @@ export function Dashboard({ data, workspace }) {
                 <article className="card overview-card overview-trend">
                     <div className="overview-heading">
                         <h2>{data.canViewAll ? 'Total Kunjungan' : 'Total Kunjungan Saya'}</h2>
-                        <span className="period-label">Tren {workspace.year}</span>
+                        <span className="period-label">Tren {data.chartYear}</span>
                     </div>
                     <div className="overview-headline">
                         <p className="overview-number">{formatNumber(stats.total)}</p>
                         <a className="text-link" href={workspace.listUrl}>Lihat semua <Icon name="arrow" size={14} /></a>
                     </div>
-                    <MonthlyChart months={data.months} />
+                    <MonthlyChart months={data.months} year={data.chartYear} />
                 </article>
 
                 <article className="card overview-card">
@@ -119,21 +119,79 @@ function MetricLink({ url, label, value }) {
     );
 }
 
-function MonthlyChart({ months }) {
-    const max = Math.max(1, ...months.map((month) => month.count));
+function MonthlyChart({ months, year }) {
+    const [selection, setSelection] = useState(null);
+    const dialog = useRef(null);
+    const dialogId = useId();
+    const titleId = useId();
+    const maxCount = Math.max(0, ...months.map((month) => month.count));
+    const selectedMonth = selection?.month;
+    const close = () => dialog.current.close();
+
+    useLayoutEffect(() => {
+        if (selection && !dialog.current.open) dialog.current.showModal();
+    }, [selection]);
+
     return (
-        <div className="monthly-chart" aria-label="Tren jumlah kunjungan per bulan">
-            {months.map((month, index) => (
-                <a href={month.url} className="month-column" key={month.longLabel}
-                    aria-label={month.longLabel + ', ' + month.count + ' kunjungan pada grafik. Buka daftar.'}
-                    title={month.longLabel + ' · ' + month.count + ' kunjungan'}>
-                    <span className="month-track" aria-hidden="true">
-                        <span className={'month-bar' + (month.count === 0 ? ' empty' : '')}
-                            style={{ '--bar-height': (month.count / max * 100) + '%', '--bar-delay': (index * 26) + 'ms' }} />
-                    </span>
-                    <span aria-hidden="true">{month.label}</span>
-                </a>
-            ))}
-        </div>
+        <>
+            <div className="monthly-chart" role="group" aria-label={'Jumlah kunjungan per bulan pada ' + year}>
+                {months.map((month, index) => {
+                    const hasDetails = month.visits.length > 0;
+                    const description = month.longLabel + ' · ' + formatNumber(month.count) + ' kunjungan';
+                    const bar = (
+                        <>
+                            <span className="month-track" aria-hidden="true">
+                                <span className={'month-bar' + (month.count === 0 ? ' empty' : '')}
+                                    style={{ '--bar-height': (month.count / (maxCount || 1) * 100) + '%', '--bar-delay': (index * 26) + 'ms' }} />
+                            </span>
+                            <span aria-hidden="true">{month.label}</span>
+                        </>
+                    );
+
+                    return hasDetails ? (
+                        <button type="button" className="month-column" key={month.longLabel}
+                            aria-label={description + '. Buka rincian.'} aria-haspopup="dialog" aria-controls={dialogId}
+                            onClick={(event) => setSelection({ month, trigger: event.currentTarget })}>
+                            {bar}
+                            <span className="month-tip" aria-hidden="true">{description}</span>
+                        </button>
+                    ) : (
+                        <div className="month-column" key={month.longLabel} title={description}>
+                            {bar}
+                            <span className="workspace-visually-hidden">{description}</span>
+                        </div>
+                    );
+                })}
+            </div>
+            {maxCount === 0 &&
+                <p className="month-empty">Belum ada kunjungan dalam ringkasan {year}.</p>}
+            <dialog ref={dialog} id={dialogId} className="workflow-drawer month-drawer" aria-labelledby={titleId}
+                onClose={() => selection?.trigger.focus({ preventScroll: true })}
+                onClick={(event) => { if (event.target === dialog.current) close(); }}>
+                {selectedMonth && (
+                    <div className="workflow-drawer-inner">
+                        <header className="workflow-drawer-heading month-drawer-heading">
+                            <div>
+                                <h2 id={titleId}>{selectedMonth.longLabel}</h2>
+                                <p>{formatNumber(selectedMonth.count)} kunjungan</p>
+                            </div>
+                            <button type="button" className="btn btn-light btn-sm" onClick={close}>
+                                <Icon name="close" size={16} /> Tutup
+                            </button>
+                        </header>
+                        <div className="workflow-drawer-body month-drawer-body">
+                            {selectedMonth.count > selectedMonth.visits.length &&
+                                <p>Menampilkan {selectedMonth.visits.length} kunjungan dengan tanggal mulai terbaru.</p>}
+                            <div className="visit-mini-list">
+                                {selectedMonth.visits.map((visit) => <VisitItem key={visit.id} visit={visit} />)}
+                            </div>
+                            <a className="btn btn-light month-list-link" href={selectedMonth.url}>
+                                Buka Daftar Bulan Ini <Icon name="arrow" size={16} />
+                            </a>
+                        </div>
+                    </div>
+                )}
+            </dialog>
+        </>
     );
 }

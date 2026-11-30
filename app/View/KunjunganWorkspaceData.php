@@ -66,23 +66,27 @@ class KunjunganWorkspaceData
     public function dashboard(
         User $user,
         array $stats,
+        CarbonImmutable $chartYear,
         array $chartData,
+        Collection $monthlyVisits,
         array $reportHealth,
         Collection $outstandingReports,
         ?Visit $upcomingVisit,
         Collection $recentVisits,
         Collection $markers,
     ): array {
-        $year = now()->startOfYear();
-        $months = collect($chartData)->map(function (int $count, int $index) use ($year): array {
-            $month = $year->copy()->addMonths($index);
-            $from = $month->toDateString();
+        $months = collect($chartData)->map(function (int $count, int $index) use ($chartYear, $monthlyVisits): array {
+            $month = $chartYear->addMonths($index);
 
             return [
                 'label' => $month->translatedFormat('M'),
                 'longLabel' => $month->translatedFormat('F Y'),
                 'count' => $count,
-                'url' => route('kunjungan.visits.index', ['date_from' => $from, 'date_to' => $month->endOfMonth()->toDateString()]),
+                'url' => route('kunjungan.visits.index', [
+                    'date_from' => $month->toDateString(),
+                    'date_to' => $month->endOfMonth()->toDateString(),
+                ]),
+                'visits' => $monthlyVisits->get($index, collect())->map(fn (Visit $visit): array => $this->visit($visit))->all(),
             ];
         })->values()->all();
 
@@ -90,6 +94,7 @@ class KunjunganWorkspaceData
             'canViewAll' => $user->canViewAllVisits(),
             'canModerate' => $user->canModerateKunjungan(),
             'stats' => $stats,
+            'chartYear' => $chartYear->year,
             'months' => $months,
             'monthLabel' => now()->translatedFormat('M Y'),
             'monthUrl' => route('kunjungan.visits.index', [

@@ -213,3 +213,78 @@ test('the React pages keep the visit and report workflow and the dashboard map i
     expect(kunjunganProps($dashboard)['data']['markers'])->toBe([])
         ->and(kunjunganProps($dashboard)['data']['recent'])->toBe([]);
 });
+
+test('the monthly drawer previews the newest visits from the same year, statuses and role scope as the chart', function () {
+    $this->travelTo(now()->setDate(2026, 7, 15));
+
+    $viewer = kunjunganUser('viewer');
+    $moderator = kunjunganUser('moderator');
+    $participant = app(CurrentEmployeeResolver::class)->resolve($viewer);
+    $pic = DB::table('tb_unit_kerja')->insertGetId(['nama_unit' => 'Unit Pengawasan', 'kode_unit' => 'PWS']);
+    $destination = Unit::query()->create([
+        'kode_wil' => 'JKT', 'kode_unit' => '001', 'nama_unit_kerja' => 'Kantor Jakarta',
+    ]);
+
+    $records = [
+        ['2026-04-01', VisitStatus::PENDING, true],
+        ['2026-04-03', VisitStatus::APPROVED, true],
+        ['2026-04-04', VisitStatus::APPROVED, true],
+        ['2026-04-08', VisitStatus::REJECTED, true],
+        ['2026-04-15', VisitStatus::WAITING_REPORT, true],
+        ['2026-04-25', VisitStatus::COMPLETED, true],
+        ['2026-04-27', VisitStatus::APPROVED, false],
+        ['2026-04-30', VisitStatus::CANCELLED, true],
+        ['2025-04-30', VisitStatus::COMPLETED, true],
+    ];
+    $visits = collect($records)->map(function (array $record, int $index) use ($viewer, $participant, $pic, $destination): Visit {
+        [$date, $status, $personal] = $record;
+        $visit = Visit::query()->create([
+            'visit_number' => 'CHART/'.($index + 1),
+            'title' => 'Kunjungan '.$date,
+            'letter_number' => 'TEST/01',
+            'destination_unit_id' => $destination->id,
+            'pic_unit_kerja_id' => $pic,
+            'created_by_user_id' => $viewer->id,
+            'start_at' => $date,
+            'end_at' => $date,
+            'status' => $status,
+            'purpose' => 'Meninjau hasil evaluasi.',
+        ]);
+        if ($personal) {
+            $visit->participants()->attach($participant);
+        }
+
+        return $visit;
+    });
+
+    $personal = kunjunganProps($this->actingAs($viewer)->get(route('kunjungan.dashboard'))->assertOk())['data'];
+    expect($personal['chartYear'])->toBe(2026)
+        ->and($personal['stats']['total'])->toBe(7)
+        ->and($personal['months'])->toHaveCount(12)
+        ->and($personal['months'][3]['count'])->toBe(6)
+        ->and($personal['months'][3]['url'])->toBe(route('kunjungan.visits.index', ['date_from' => '2026-04-01', 'date_to' => '2026-04-30']))
+        ->and(array_column($personal['months'][3]['visits'], 'id'))->toBe($visits->slice(1, 5)->reverse()->pluck('id')->values()->all())
+        ->and($personal['months'][3]['visits'][0]['destination'])->toBe('Kantor Jakarta')
+        ->and($personal['months'][4]['count'])->toBe(0)
+        ->and($personal['months'][4]['visits'])->toBe([]);
+
+    $all = kunjunganProps($this->actingAs($moderator)->get(route('kunjungan.dashboard'))->assertOk())['data']['months'][3];
+    expect($all['count'])->toBe(7)
+        ->and(array_column($all['visits'], 'id'))->toBe($visits->slice(2, 5)->reverse()->pluck('id')->values()->all());
+});
+
+test('the employee directory filters active and inactive users and resets to the full list', function () {
+    $active = kunjunganUser('viewer');
+    $inactive = kunjunganUser('viewer');
+    $inactive->update(['status' => 'blocked']);
+    $admin = kunjunganUser('admin');
+    $employees = function (array $filter = []) use ($admin): array {
+        $response = $this->actingAs($admin)->get(route('kunjungan.employees.index', $filter))->assertOk();
+
+        return array_column(kunjunganProps($response)['data']['rows'], 'userId');
+    };
+
+    expect($employees(['status' => 'active']))->toContain($active->id, $admin->id)->not->toContain($inactive->id)
+        ->and($employees(['status' => 'inactive']))->toBe([$inactive->id])
+        ->and($employees())->toContain($active->id, $inactive->id, $admin->id);
+});

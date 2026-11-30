@@ -9,7 +9,10 @@ use App\Models\Kunjungan\Visit;
 use App\Models\User;
 use App\Services\Identity\CurrentEmployeeResolver;
 use App\Services\Identity\SidewasEmployeeSynchronizer;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Support\Collection;
 
 class DashboardService
 {
@@ -22,6 +25,7 @@ class DashboardService
     {
         $employee = $this->employees->find($user);
         $base = $this->scopeFor($user, $employee);
+        $year = now()->toImmutable()->startOfYear();
         $trackedStatuses = [
             VisitStatus::PENDING->value, VisitStatus::REJECTED->value,
             VisitStatus::APPROVED->value, VisitStatus::ONGOING->value,
@@ -60,12 +64,17 @@ class DashboardService
                     ->orWhereHas('currentReport', fn (Builder $report) => $report->where('status', VisitReportStatus::Rejected->value));
             })
             ->oldest('end_at')->limit(3)->get();
+        $chartVisits = (clone $base)->whereIn('status', $trackedStatuses)
+            ->whereBetween('start_at', [$year, $year->endOfYear()]);
+        $chartData = $this->monthlyCounts($chartVisits);
 
         return [
             'stats' => $stats,
             'upcomingVisit' => $upcoming,
             'recentVisits' => $recent,
-            'chartData' => $this->monthlyCounts((clone $base)->whereIn('status', $trackedStatuses)),
+            'chartYear' => $year,
+            'chartData' => $chartData,
+            'monthlyVisits' => $this->monthlyVisits($chartVisits, $chartData, $year),
             'employee' => $employee,
             'reportHealth' => [
                 'required' => $reportRequired,
@@ -96,10 +105,32 @@ class DashboardService
     {
         $driver = $base->getModel()->getConnection()->getDriverName();
         $monthSql = $driver === 'sqlite' ? "CAST(strftime('%m', start_at) AS INTEGER)" : 'MONTH(start_at)';
-        $rows = (clone $base)->whereBetween('start_at', [now()->startOfYear(), now()->endOfYear()])
+        $rows = (clone $base)
             ->selectRaw("{$monthSql} as month_number, count(*) as aggregate")
             ->groupByRaw($monthSql)->pluck('aggregate', 'month_number');
 
         return collect(range(1, 12))->map(fn ($month) => (int) ($rows[$month] ?? 0))->all();
+    }
+
+    /** @return Collection<int, Collection<int, Visit>> */
+    private function monthlyVisits(Builder $base, array $counts, CarbonImmutable $year): Collection
+    {
+        $visits = new EloquentCollection;
+
+        foreach ($counts as $index => $count) {
+            if ($count === 0) {
+                continue;
+            }
+
+            $month = $year->addMonths($index);
+            $visits->push(...(clone $base)
+                ->where('start_at', '>=', $month)
+                ->where('start_at', '<', $month->addMonth())
+                ->latest('start_at')->orderByDesc('id')->limit(5)->get());
+        }
+
+        return $visits->load(['destinationUnit', 'destinations', 'picUnitKerja.direktorat'])
+            ->loadCount('participants')
+            ->groupBy(fn (Visit $visit): int => $visit->start_at->month - 1);
     }
 }

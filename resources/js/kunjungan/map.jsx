@@ -80,11 +80,15 @@ export function VisitMap({ markers, tileUrl, previewUrl }) {
     const reset = useRef(null);
     const regionButtons = useRef(new Map());
     const restoreRegion = useRef(null);
-    const [mode, setMode] = useState('visits');
+    const [selectedMode, setMode] = useState('visits');
     const [province, setProvince] = useState(null);
     const units = useMemo(() => markers.filter((unit) => Number.isFinite(unit.lat) && Number.isFinite(unit.lng))
         .map((unit) => ({ ...unit, region: provinceName(unit.province) })), [markers]);
-    const available = useMemo(() => mode === 'visits' ? units.filter((unit) => unit.total > 0) : units, [mode, units]);
+    const visited = useMemo(() => units.filter((unit) => unit.total > 0), [units]);
+    const hasNetwork = !preview && units.length > 0;
+    const canSwitch = hasNetwork && visited.length > 0;
+    const mode = hasNetwork && (visited.length === 0 || selectedMode === 'network') ? 'network' : 'visits';
+    const available = mode === 'visits' ? visited : units;
     const visible = useMemo(() => province ? available.filter((unit) => unit.region === province) : available, [available, province]);
     const regions = useMemo(() => {
         const counts = new Map();
@@ -93,11 +97,15 @@ export function VisitMap({ markers, tileUrl, previewUrl }) {
     }, [available]);
 
     useEffect(() => {
+        const animate = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         const map = L.map(canvas.current, {
             scrollWheelZoom: false,
             zoomControl: !preview,
             attributionControl: !preview,
             zoomSnap: 0.25,
+            zoomAnimation: animate,
+            fadeAnimation: animate,
+            markerZoomAnimation: animate,
         });
         map.fitBounds(indonesiaBounds, { padding: [12, 15] });
         const points = L.featureGroup().addTo(map);
@@ -115,8 +123,8 @@ export function VisitMap({ markers, tileUrl, previewUrl }) {
                     L.geoJSON(geometry, {
                         interactive: false,
                         style: (feature) => feature.properties.iso === 'IDN'
-                            ? { color: '#eaf8fa', weight: 1, fillColor: '#4ba6b0', fillOpacity: 0.88 }
-                            : { color: '#e3edf2', weight: 0.7, fillColor: '#ccdee8', fillOpacity: 0.77 },
+                            ? { color: '#f5fcfd', weight: 1, fillColor: '#59a9ba', fillOpacity: 0.87 }
+                            : { color: '#eaf1f7', weight: 0.7, fillColor: '#c9dce9', fillOpacity: 0.7 },
                     }).addTo(map).bringToBack();
                 }).catch(() => {
                     if (!request.signal.aborted) {
@@ -172,25 +180,30 @@ export function VisitMap({ markers, tileUrl, previewUrl }) {
         <section className={'card map-card' + (preview ? ' map-preview' : '')} aria-labelledby="visit-map-title">
             <div className="map-layout">
                 <div className="map-visual">
-                    <header className="map-heading section-heading">
-                        <div>
-                            <h2 id="visit-map-title">{preview ? 'Sebaran Kunjungan' : 'Peta Unit Kerja'}</h2>
-                            <p>Pilih provinsi atau titik lokasi untuk melihat riwayat.</p>
-                        </div>
-                        {preview ? <a className="btn btn-light btn-sm" href={previewUrl}>Buka Peta <Icon name="arrow" size={14} /></a> : (
-                            <div className="segmented map-mode" role="group" aria-label="Tampilan peta">
-                                {[['visits', 'Peta kunjungan'], ['network', 'Jaringan unit']].map(([value, label]) => (
-                                    <button key={value} type="button" aria-pressed={mode === value}
-                                        onClick={() => { if (mode !== value) { setMode(value); setProvince(null); } }}>{label}</button>
-                                ))}
-                            </div>
+                    <header className="map-heading">
+                        {canSwitch ? (
+                            <>
+                                <h2 id="visit-map-title" className="workspace-visually-hidden">Peta unit kerja</h2>
+                                <div className="segmented map-mode" role="group" aria-label="Tampilan peta">
+                                    {[['visits', 'Peta kunjungan'], ['network', 'Jaringan kantor']].map(([value, label]) => (
+                                        <button key={value} type="button" aria-pressed={mode === value}
+                                            onClick={() => { if (mode !== value) { setMode(value); setProvince(null); } }}>{label}</button>
+                                    ))}
+                                </div>
+                            </>
+                        ) : (
+                            <h2 id="visit-map-title" className={available.length > 0 ? 'map-mode-label' : undefined}>
+                                {mode === 'network' ? 'Jaringan kantor' : 'Peta kunjungan'}
+                            </h2>
                         )}
+                        {preview && <a className="btn btn-light btn-sm" href={previewUrl}>Buka Peta <Icon name="arrow" size={14} /></a>}
+                        {available.length > 0 && <p>Pilih provinsi atau titik lokasi untuk melihat riwayat.</p>}
                     </header>
                     <div className="map-canvas" ref={canvas} role="region" aria-label="Peta sebaran unit kerja di Indonesia" />
                     <div className="map-legend" aria-label="Legenda peta">
-                        <span><i className="legend-dot visited" aria-hidden="true" />Ada riwayat kunjungan</span>
-                        <span><i className="legend-dot upcoming" aria-hidden="true" />Ada kunjungan mendatang</span>
-                        {!preview && <span><i className="legend-dot" aria-hidden="true" />Belum ada riwayat</span>}
+                        {visited.length > 0 && <span><i className="legend-dot visited" aria-hidden="true" />Ada riwayat kunjungan</span>}
+                        {visited.length > 0 && <span><i className="legend-dot upcoming" aria-hidden="true" />Ada kunjungan mendatang</span>}
+                        {mode === 'network' && <span><i className="legend-dot" aria-hidden="true" />Belum ada riwayat</span>}
                         {preview && <a className="map-source" href="https://www.naturalearthdata.com/" target="_blank" rel="noopener">Natural Earth</a>}
                     </div>
                 </div>
@@ -205,7 +218,9 @@ export function VisitMap({ markers, tileUrl, previewUrl }) {
                     <h3>{province || 'Per provinsi'}</h3>
                     <p aria-live="polite">{visible.length} {mode === 'visits' ? 'unit dengan riwayat kunjungan' : 'unit dengan koordinat'}</p>
                     <div className="map-index-list" key={province || mode}>
-                        {visible.length === 0 && <p className="quiet-empty">Belum ada unit yang cocok untuk tampilan ini.</p>}
+                        {visible.length === 0 && (
+                            <p className="quiet-empty">{preview ? 'Belum ada kunjungan dengan lokasi yang dapat dipetakan.' : 'Belum ada kantor dengan koordinat.'}</p>
+                        )}
                         {province ? [...visible].sort((a, b) => b.total - a.total || compareName.compare(a.name, b.name)).map((unit) => (
                             <div className="map-unit-row" key={unit.id}>
                                 <button className="map-unit-button" type="button" onClick={() => showUnit(unit)}>

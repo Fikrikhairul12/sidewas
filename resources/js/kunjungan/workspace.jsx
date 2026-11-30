@@ -47,8 +47,9 @@ function WorkspaceHeader({ workspace }) {
         const active = activeLink.current;
         if (!active) return;
         const nav = navbar.current;
-        const overflow = active.getBoundingClientRect().right - nav.getBoundingClientRect().right;
-        if (overflow > 0) nav.scrollLeft += overflow + 7;
+        const viewport = nav.getBoundingClientRect();
+        const link = active.getBoundingClientRect();
+        if (link.right > viewport.right - 6) nav.scrollLeft += link.right - viewport.right + 6;
     }, []);
 
     return (

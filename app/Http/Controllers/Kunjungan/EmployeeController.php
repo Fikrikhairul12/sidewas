@@ -25,7 +25,7 @@ class EmployeeController extends Controller
                     ->orWhere('organizational_unit', 'like', $search)
                     ->orWhere('directorate', 'like', $search));
             })
-            ->when($request->filled('status'), fn (Builder $query) => $query->where('is_active', $request->string('status') === 'active'))
+            ->when($request->filled('status'), fn (Builder $query) => $query->where('is_active', $request->input('status') === 'active'))
             ->orderBy('name')->paginate(15)->withQueryString();
 
         return view('kunjungan.employees.index', compact('employees'));
