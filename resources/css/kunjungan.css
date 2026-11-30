@@ -27,22 +27,24 @@ html:has(.workspace-drawer[open], .workflow-drawer[open]) {
     min-height: 100vh;
     flex-direction: column;
     color: var(--ink);
-    background: linear-gradient(116deg, #e7f0fb 0%, #e9f6f7 51%, #eff7e7 100%) fixed;
+    background: linear-gradient(120deg, #e8f1fb 0%, #e8f6f8 50%, #f0f8e8 100%) fixed;
     font: 14px/1.55 'Plus Jakarta Sans', 'Figtree', system-ui, sans-serif;
 }
 
 #kunjungan-app {
-    --ink: #142f49;
-    --navy: #154872;
-    --muted: #51677b;
-    --brand: #1a6196;
-    --line: #d7e5f0;
-    --line-soft: #e7eef5;
-    --wash: #eff5fa;
+    --ink: #0f2a45;
+    --navy: #155a96;
+    --muted: #5b6b7f;
+    --brand: #1f6cb0;
+    --line: rgb(31 108 176 / 0.10);
+    --line-soft: #e6eef6;
+    --wash: #f3f7fb;
+    --tosca: #17a2b8;
     --gradient: linear-gradient(116deg, #156a9f, #0d7580);
-    --active-gradient: linear-gradient(116deg, #0d7787, #205b97);
-    --shadow: 0 11px 32px rgba(24, 81, 131, 0.08);
-    --radius: 23px;
+    --map-pill-gradient: linear-gradient(rgb(15 42 69 / 0.28), rgb(15 42 69 / 0.28)),
+        linear-gradient(135deg, var(--tosca), var(--brand));
+    --shadow: 0 14px 40px rgb(31 108 176 / 0.07);
+    --radius: 24px;
     --card-padding: clamp(16px, 2vw, 23px);
 
     display: flex;
@@ -50,6 +52,7 @@ html:has(.workspace-drawer[open], .workflow-drawer[open]) {
     min-width: 0;
     flex: 1;
     flex-direction: column;
+    color: var(--ink);
 }
 
 .kunjungan-workspace :focus-visible {
@@ -228,12 +231,12 @@ html:has(.workspace-drawer[open], .workflow-drawer[open]) {
     gap: 2px;
     border: 1px solid var(--line-soft);
     padding: 4px;
-    background: #eef4f9;
 }
 
 .workspace-navbar ul {
     margin-inline: auto;
     border-radius: 999px;
+    background: #f1f5f9;
 }
 
 .workspace-navbar a,
@@ -243,6 +246,7 @@ html:has(.workspace-drawer[open], .workflow-drawer[open]) {
     color: var(--muted);
     font-size: 13px;
     font-weight: 800;
+    line-height: normal;
     white-space: nowrap;
 }
 
@@ -259,19 +263,20 @@ html:has(.workspace-drawer[open], .workflow-drawer[open]) {
     z-index: -1;
     inset: 0;
     border-radius: inherit;
+    background: linear-gradient(rgb(15 42 69 / 0.46), rgb(15 42 69 / 0.46)),
+        linear-gradient(110deg, #1898b6 0%, #2fa59a 30%, #6cc3a6 50%, #2fa59a 70%, #1898b6 100%);
+    box-shadow: 0 8px 20px rgb(24 152 182 / 0.30);
 }
 
 .workspace-navbar a:not([aria-current]):hover,
 .segmented button[aria-pressed="false"]:hover {
-    background: #fff;
     color: var(--brand);
 }
 
-.workspace-nav-indicator,
 .segmented button[aria-pressed="true"] {
-    background: var(--active-gradient);
+    background: var(--map-pill-gradient);
     color: #fff;
-    box-shadow: 0 4px 10px rgba(25, 92, 145, 0.24);
+    box-shadow: 0 6px 14px rgb(31 108 176 / 0.25);
 }
 
 .workspace-skip-link {
@@ -352,7 +357,7 @@ html:has(.workspace-drawer[open], .workflow-drawer[open]) {
 }
 
 .workspace-drawer[open], .workflow-drawer[open] {
-    animation: workspace-slide 180ms ease-out both;
+    animation: workspace-slide var(--drawer-slide-duration, 180ms) var(--drawer-fallback-ease, ease-out) both;
 }
 
 @keyframes workspace-slide {
@@ -479,7 +484,7 @@ html:has(.workspace-drawer[open], .workflow-drawer[open]) {
 .page-header-card > div:first-child, .section-heading > div { min-width: 0; }
 
 .page-title {
-    color: var(--navy);
+    color: var(--ink);
     font-size: clamp(24px, 2.45vw, 34px);
     font-weight: 800;
     letter-spacing: -0.036em;
@@ -566,11 +571,11 @@ html:has(.workspace-drawer[open], .workflow-drawer[open]) {
 .section-heading { margin-bottom: 15px; }
 
 .section-heading h2, .table-header h2, .calendar-summary-heading h2 {
-    color: var(--navy);
+    color: var(--ink);
     font-size: 18px;
     font-weight: 800;
-    letter-spacing: -0.02em;
-    line-height: 1.35;
+    letter-spacing: -0.01em;
+    line-height: normal;
     overflow-wrap: anywhere;
 }
 
@@ -676,12 +681,16 @@ html:has(.workspace-drawer[open], .workflow-drawer[open]) {
     flex-direction: column;
     gap: 8px;
     padding: var(--card-padding);
+    border-radius: 20px;
+    box-shadow: 0 10px 30px rgb(31 108 176 / 0.06);
 }
 
 .overview-trend {
-    border-color: #c9dfed;
-    background: linear-gradient(145deg, #f5faff, #eaf5fa);
-    box-shadow: inset 0 3px #63b2c2, var(--shadow);
+    border-color: rgb(31 108 176 / 0.18);
+    background:
+        radial-gradient(120% 90% at 100% 0%, rgb(23 162 184 / 0.10) 0%, rgb(23 162 184 / 0) 60%),
+        linear-gradient(160deg, #f3f8fd 0%, #eaf3fb 100%);
+    box-shadow: 0 10px 30px rgb(31 108 176 / 0.08), inset 0 3px rgb(23 162 184 / 0.50);
 }
 
 .overview-heading {
@@ -693,13 +702,12 @@ html:has(.workspace-drawer[open], .workflow-drawer[open]) {
 
 .overview-heading h2 {
     color: var(--muted);
-    font-size: 14px;
-    font-weight: 700;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: normal;
 }
 
-.overview-trend .overview-heading h2, .overview-number {
-    color: var(--navy);
-}
+.overview-trend .overview-heading h2 { color: var(--navy); }
 
 .overview-headline {
     display: flex;
@@ -711,18 +719,36 @@ html:has(.workspace-drawer[open], .workflow-drawer[open]) {
 .overview-headline .text-link { font-size: 12px; }
 
 .overview-number {
-    font-size: clamp(33px, 3.4vw, 42px);
+    color: var(--navy);
+    font-size: 40px;
     font-weight: 800;
     font-variant-numeric: tabular-nums;
-    letter-spacing: -0.04em;
-    line-height: 1.12;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
 }
 
-.overview-trend .overview-number { font-size: clamp(39px, 4.1vw, 48px); }
+.overview-trend .overview-number {
+    color: #0f4c81;
+    font-size: 48px;
+}
+
+@supports (background-clip: text) {
+    .overview-card:not(.overview-trend) .overview-number {
+        background: linear-gradient(110deg, var(--navy), var(--tosca));
+        background-clip: text;
+        color: transparent;
+    }
+}
+
+@media (forced-colors: active) {
+    .overview-card:not(.overview-trend) .overview-number { color: CanvasText; }
+}
 
 .overview-number small {
     margin-left: 3px;
-    font-size: 0.5em;
+    color: var(--muted);
+    font-size: 18px;
+    font-weight: 700;
 }
 .overview-caption {
     color: var(--muted);
@@ -730,9 +756,10 @@ html:has(.workspace-drawer[open], .workflow-drawer[open]) {
 }
 .period-label {
     flex-shrink: 0;
-    border: 1px solid var(--line);
-    background: #f9fcfe;
-    color: var(--brand);
+    border: 1px solid rgb(31 108 176 / 0.15);
+    background: rgb(255 255 255 / 0.75);
+    color: var(--navy);
+    font-weight: 700;
     white-space: nowrap;
 }
 
@@ -755,6 +782,8 @@ html:has(.workspace-drawer[open], .workflow-drawer[open]) {
     color: var(--muted);
     font-size: 10px;
     font-weight: 700;
+    letter-spacing: -0.01em;
+    line-height: normal;
     text-align: center;
 }
 
@@ -770,12 +799,12 @@ html:has(.workspace-drawer[open], .workflow-drawer[open]) {
     height: var(--bar-height);
     min-height: 5px;
     border-radius: 5px 5px 2px 2px;
-    background: linear-gradient(180deg, #229aaa, #1c659d);
+    background: linear-gradient(180deg, var(--tosca), var(--brand));
 }
 
 .month-bar.empty {
     min-height: 3px;
-    background: #c2d7e7;
+    background: rgb(31 108 176 / 0.18);
 }
 
 button.month-column:hover, button.month-column:focus-visible {
@@ -797,6 +826,7 @@ button.month-column:hover, button.month-column:focus-visible {
     background: var(--ink);
     color: #fff;
     font-size: 11px;
+    line-height: normal;
     pointer-events: none;
 }
 
@@ -807,18 +837,28 @@ button.month-column:hover, button.month-column:focus-visible {
     font-size: 12px;
 }
 
-.month-drawer { width: min(510px, 100%); }
+.month-drawer {
+    --drawer-slide-duration: 450ms;
+    --drawer-fallback-ease: var(--motion-ease);
+    --drawer-closed-opacity: 1;
+    --drawer-backdrop-duration: 300ms;
+    width: min(510px, 100%);
+    box-shadow: -20px 0 60px rgb(15 42 69 / 0.18);
+}
+
+.month-drawer::backdrop { background: rgb(15 42 69 / 0.28); }
 
 .month-drawer-heading {
     align-items: flex-start;
     border-bottom: 1px solid var(--line);
     padding: 21px var(--card-padding);
-    background: #f5fbfd;
-    color: var(--navy);
+    background: var(--panel);
+    color: var(--ink);
 }
 
 .month-drawer-heading h2 {
-    font-size: 21px;
+    font-size: 20px;
+    letter-spacing: -0.01em;
     line-height: 1.25;
 }
 
@@ -826,10 +866,24 @@ button.month-column:hover, button.month-column:focus-visible {
     margin-top: 4px;
     color: var(--muted);
     font-size: 13px;
+    line-height: normal;
 }
 
 .month-drawer-heading .btn { flex: none; }
-.month-drawer-body { padding: var(--card-padding); }
+.month-drawer-body {
+    padding: var(--card-padding);
+    font-size: 16px;
+    line-height: normal;
+}
+.month-drawer .visit-mini h3 {
+    font-size: 13.5px;
+    font-weight: 700;
+}
+.month-drawer .visit-mini-date strong { line-height: 1.1; }
+.month-drawer .visit-mini-date span {
+    font-size: 11px;
+    font-weight: 600;
+}
 .month-list-link { margin-top: 16px; }
 
 .overview-links {
@@ -846,14 +900,18 @@ button.month-column:hover, button.month-column:focus-visible {
     justify-content: space-between;
     gap: 8px;
     padding: 5px 10px;
-    border-radius: 11px;
+    border: 1px solid var(--line-soft);
+    border-radius: 12px;
     background: var(--wash);
-    color: #3b5a70;
+    color: var(--ink);
     font-size: 12px;
     font-weight: 700;
 }
 
-.overview-links a:hover { background: #e5f3f7; }
+.overview-links a:hover {
+    border-color: #cfe3f3;
+    background: #eaf4fb;
+}
 .overview-links a > span {
     flex: none;
     color: var(--brand);
@@ -872,14 +930,14 @@ button.month-column:hover, button.month-column:focus-visible {
     height: 6px;
     overflow: hidden;
     border-radius: 999px;
-    background: #e7f2f1;
+    background: #e7eef5;
 }
 
 .report-progress span {
     display: block;
     height: 100%;
     border-radius: inherit;
-    background: linear-gradient(90deg, var(--teal), #52a96e);
+    background: linear-gradient(90deg, var(--tosca), #8bc53f);
 }
 
 .report-tasks {
@@ -1022,22 +1080,27 @@ button.month-column:hover, button.month-column:focus-visible {
     width: fit-content;
     padding: 6px 13px;
     border-radius: 10px;
-    background: var(--active-gradient);
+    background: var(--map-pill-gradient);
     color: #fff;
-    font-size: 13px;
+    font-size: 13.5px;
+    font-weight: 700;
+    line-height: normal;
 }
 
 .segmented {
     display: flex;
     max-width: 100%;
     flex-wrap: wrap;
+    border-color: #e1ebf5;
     border-radius: 14px;
+    background: #eef4fa;
 }
 
 .segmented button {
     border-radius: 10px;
     padding: 8px 13px;
-    font-size: 12px;
+    font-size: 13.5px;
+    font-weight: 700;
 }
 
 .map-layout {
@@ -1048,7 +1111,7 @@ button.month-column:hover, button.month-column:focus-visible {
 .map-visual { min-width: 0; }
 
 .map-preview .map-visual {
-    background: linear-gradient(127deg, #e3effb, #eaf6f8 56%, #eef7e8);
+    background: radial-gradient(120% 140% at 15% 0%, #e1eefa 0%, #eaf6f7 55%, #f1f8ea 100%);
 }
 
 .map-canvas {
@@ -1938,6 +2001,9 @@ a.stat-card:hover {
 
 @media (max-width: 780px) {
     .workspace-account-name { display: none; }
+    .workspace-navbar a { font-size: 12.5px; }
+    .overview-number { font-size: 32px; }
+    .overview-trend .overview-number { font-size: 42px; }
     .page-header-card {
         flex-direction: column;
         align-items: flex-start;
@@ -1951,6 +2017,11 @@ a.stat-card:hover {
     .stats-grid, .filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .filter-primary { grid-template-columns: minmax(0, 1fr) auto; }
     .filter-primary > .field:first-child { grid-column: 1 / -1; }
+}
+
+@media (max-width: 560px) {
+    .month-column { font-size: 8.5px; letter-spacing: -0.02em; }
+    .segmented button, .map-heading .map-mode-label { font-size: 12.5px; }
 }
 
 @media (max-width: 500px) {
@@ -1988,7 +2059,6 @@ a.stat-card:hover {
     }
     .calendar-filter select { width: 100%; }
     .monthly-chart { gap: 3px; }
-    .month-column { font-size: 9.5px; }
     .month-track { height: 58px; }
     .map-preview { --map-height: 200px; }
     .map-legend { gap: 5px 12px; }
@@ -2036,8 +2106,6 @@ a.stat-card:hover {
     }
 
     .workspace-menu-button,
-    .workspace-navbar a,
-    .segmented button,
     .btn,
     .visit-mini,
     .map-region-button,
@@ -2051,10 +2119,10 @@ a.stat-card:hover {
         box-shadow: 0 6px 13px rgba(15, 97, 136, 0.18);
     }
 
+    .workspace-navbar a { transition: color 250ms ease; }
+    .segmented button { transition: color 300ms ease; }
+
     .workspace-account-menu:not([hidden]) { animation: content-enter 180ms var(--motion-ease) both; }
-    .overview-card { animation: content-enter 460ms var(--motion-ease) both; }
-    .overview-card:nth-child(2) { animation-delay: 48ms; }
-    .overview-card:nth-child(3) { animation-delay: 96ms; }
     .report-progress span { animation: grow-horizontal 540ms var(--motion-ease) both; transform-origin: left; }
 
     .month-bar:not(.empty) {
@@ -2096,10 +2164,12 @@ a.stat-card:hover {
 @supports (transition-behavior: allow-discrete) {
     .workspace-drawer,
     .workflow-drawer {
-        opacity: 0;
+        opacity: var(--drawer-closed-opacity, 0);
         transform: translateX(var(--slide-from));
-        transition: opacity 210ms var(--motion-ease), transform 260ms var(--motion-ease),
-            display 260ms allow-discrete, overlay 260ms allow-discrete;
+        transition: opacity 210ms var(--motion-ease),
+            transform var(--drawer-slide-duration, 260ms) var(--motion-ease),
+            display var(--drawer-slide-duration, 260ms) allow-discrete,
+            overlay var(--drawer-slide-duration, 260ms) allow-discrete;
     }
 
     .workspace-drawer[open],
@@ -2112,7 +2182,7 @@ a.stat-card:hover {
     @starting-style {
         .workspace-drawer[open],
         .workflow-drawer[open] {
-            opacity: 0;
+            opacity: var(--drawer-closed-opacity, 0);
             transform: translateX(var(--slide-from));
         }
     }
@@ -2120,7 +2190,9 @@ a.stat-card:hover {
     .workspace-drawer::backdrop,
     .workflow-drawer::backdrop {
         opacity: 0;
-        transition: opacity 210ms ease, display 260ms allow-discrete, overlay 260ms allow-discrete;
+        transition: opacity var(--drawer-backdrop-duration, 210ms) ease,
+            display var(--drawer-slide-duration, 260ms) allow-discrete,
+            overlay var(--drawer-slide-duration, 260ms) allow-discrete;
     }
 
     .workspace-drawer[open]::backdrop,
