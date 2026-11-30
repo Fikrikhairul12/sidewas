@@ -77,14 +77,15 @@ html:has(.workspace-drawer[open], .workflow-drawer[open]) {
 }
 
 .workspace-header {
+    --workspace-divider-gradient: linear-gradient(90deg, #286fb0, #209eac 65%, #9cc761);
+
     position: sticky;
     z-index: 30;
     top: 0;
     border-bottom: 3px solid transparent;
     background:
         linear-gradient(#fff, #fafdff) padding-box,
-        linear-gradient(90deg, #286fb0, #209eac 32.5%, #9cc761 50%, #209eac 67.5%, #286fb0) border-box;
-    background-size: 100% 100%, 200% 100%;
+        var(--workspace-divider-gradient) border-box;
     box-shadow: 0 4px 18px rgba(27, 71, 94, 0.07);
 }
 
@@ -2126,7 +2127,17 @@ a.stat-card:hover {
         box-shadow: 0 6px 13px rgba(15, 97, 136, 0.18);
     }
 
-    .dashboard-header { animation: workspace-divider-flow 9s linear infinite; }
+    .dashboard-header {
+        --workspace-divider-gradient: linear-gradient(90deg, #1f6cb0, #17a2b8 43%, #37bc79 65%,
+            #80ca3e 81%, #a6d539 97%, #1f6cb0);
+        background-size: 100% 100%, 200% 100%;
+        animation: workspace-divider-flow 8s linear infinite;
+    }
+
+    .dashboard-header .workspace-nav-indicator {
+        background-size: 100% 100%, 250% 100%;
+        animation: workspace-active-tab-flow 3.2s linear infinite;
+    }
 
     .dashboard-header .workspace-menu-button {
         position: relative;
@@ -2135,7 +2146,6 @@ a.stat-card:hover {
 
     .dashboard-header .workspace-menu-button:hover { transform: none; }
 
-    .dashboard-header .workspace-navbar a[aria-current="page"]::after,
     .dashboard-header .workspace-menu-button::after {
         position: absolute;
         z-index: -1;
@@ -2179,9 +2189,15 @@ a.stat-card:hover {
 }
 
 @keyframes workspace-divider-flow {
-    /* Shift the mirrored gradient by one full tile. */
+    /* Move the gradient left by one full tile. */
     from { background-position: 0 0, 0 0; }
-    to { background-position: 0 0, -200% 0; }
+    to { background-position: 0 0, 200% 0; }
+}
+
+@keyframes workspace-active-tab-flow {
+    /* The mint highlight is outside the pill while the gradient pauses. */
+    from { background-position: 0 0, calc(-100% / 3) 0; }
+    68%, 100% { background-position: 0 0, -200% 0; }
 }
 
 @keyframes workspace-button-shine {

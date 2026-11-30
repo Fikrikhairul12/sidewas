@@ -57,6 +57,7 @@ try {
     const samples = await page.evaluate(async () => {
         const header = document.querySelector('.workspace-header');
         const tab = header.querySelector('.workspace-navbar a[aria-current="page"]');
+        const indicator = tab.querySelector('.workspace-nav-indicator');
         const menu = header.querySelector('.workspace-menu-button');
         const point = document.querySelector('.visit-map-point');
         const ring = document.querySelector('.visit-map-pulse');
@@ -75,29 +76,30 @@ try {
                 animation.currentTime = delay + progress * duration;
             }
             return {
-                divider: getComputedStyle(header).backgroundPosition,
-                shines: [tab, menu].map(button => getComputedStyle(button, '::after').backgroundPosition),
+                divider: Number.parseFloat(getComputedStyle(header).backgroundPositionX.split(',')[1]),
+                tabGlow: Number.parseFloat(getComputedStyle(indicator).backgroundPositionX.split(',')[1]),
+                menuShine: getComputedStyle(menu, '::after').backgroundPosition,
                 fixed: [header, tab, menu, point].map(box).concat(mapPane.style.transform, point.getAttribute('d')),
                 ring: box(ring),
                 opacity: Number(getComputedStyle(ring).opacity),
             };
         };
-        const frames = [0, 0.15, 0.55, 0.9].map(sample);
+        const frames = [0, 0.15, 0.55, 0.8, 0.9].map(sample);
         sample(0.15);
         return { frames, count: animations.length, pointerEvents: getComputedStyle(ring).pointerEvents };
     });
 
-    const [start, sweep, pause, end] = samples.frames;
+    const [start, sweep, middle, rest, end] = samples.frames;
     assert.equal(samples.count, 4);
     assert.equal(samples.pointerEvents, 'none');
-    assert.notEqual(sweep.divider, start.divider);
-    for (let index = 0; index < start.shines.length; index++) {
-        assert.notEqual(sweep.shines[index], start.shines[index]);
-        assert.notEqual(sweep.shines[index], pause.shines[index]);
-    }
-    assert.deepEqual(pause.shines, end.shines);
-    assert.ok(sweep.ring[2] > start.ring[2] && pause.ring[2] > sweep.ring[2]);
-    assert.ok(sweep.opacity > pause.opacity && end.opacity === 0);
+    assert.ok(start.divider < sweep.divider && sweep.divider < end.divider);
+    assert.ok(start.tabGlow > sweep.tabGlow && sweep.tabGlow > middle.tabGlow);
+    assert.equal(rest.tabGlow, end.tabGlow);
+    assert.notEqual(start.menuShine, sweep.menuShine);
+    assert.notEqual(sweep.menuShine, middle.menuShine);
+    assert.equal(middle.menuShine, end.menuShine);
+    assert.ok(sweep.ring[2] > start.ring[2] && middle.ring[2] > sweep.ring[2]);
+    assert.ok(sweep.opacity > middle.opacity && end.opacity === 0);
     for (const frame of samples.frames) {
         assert.deepEqual(frame.fixed, start.fixed);
         const [x, y] = frame.fixed[3];
