@@ -1,70 +1,20 @@
 import React, { useId, useLayoutEffect, useRef, useState } from 'react';
 import { Empty, Icon, PageHeader, SectionHeading, VisitItem } from './ui.jsx';
 import { VisitMap } from './map.jsx';
-import { MonevDashboard } from './monev.jsx';
+import { MonevOverview } from './monev.jsx';
 
 const formatNumber = new Intl.NumberFormat('id-ID').format;
 
 export function Dashboard({ data, workspace }) {
-    if (data.monev) return <MonevDashboard archive={data.monev} operationalUrl={data.operationalUrl} />;
-
-    const { stats, reportHealth, statusUrls } = data;
+    const { reportHealth, statusUrls } = data;
     return (
         <>
             <PageHeader title="Monitoring Kunjungan Kerja"
                 description={data.canViewAll ? 'Jadwal, sebaran unit tujuan, dan laporan kunjungan kerja.' : 'Jadwal, lokasi, dan laporan kunjungan yang Anda ikuti.'}>
-                {data.monevAvailable && <a className="btn btn-light" href={workspace.dashboardUrl}>Rekap Monev 2026</a>}
                 {workspace.createUrl && <a className="btn btn-primary" href={workspace.createUrl}><Icon name="plus" />Ajukan Kunjungan</a>}
             </PageHeader>
 
-            <section className="overview-grid" aria-label="Ringkasan kunjungan">
-                <article className="card overview-card overview-trend">
-                    <div className="overview-heading">
-                        <h2>{data.canViewAll ? 'Total Kunjungan' : 'Total Kunjungan Saya'}</h2>
-                        <span className="period-label">Tren {data.chartYear}</span>
-                    </div>
-                    <div className="overview-headline">
-                        <p className="overview-number">{formatNumber(stats.total)}</p>
-                        <a className="text-link" href={workspace.listUrl}>Lihat semua <Icon name="arrow" size={14} /></a>
-                    </div>
-                    <MonthlyChart months={data.months} year={data.chartYear} />
-                </article>
-
-                <article className="card overview-card">
-                    <div className="overview-heading">
-                        <h2>Kunjungan Bulan Ini</h2>
-                        <span className="period-label">{data.monthLabel}</span>
-                    </div>
-                    <p className="overview-number">{formatNumber(stats.month)}</p>
-                    <div className="overview-links">
-                        <MetricLink url={data.monthUrl} label="Daftar bulan ini" />
-                        {data.canViewAll
-                            ? <MetricLink url={statusUrls.ONGOING} label="Sedang berlangsung" value={stats.ongoing} />
-                            : <MetricLink url={workspace.calendarUrl} label="Kunjungan mendatang" value={stats.upcoming} />}
-                        {data.canModerate && <MetricLink url={statusUrls.PENDING} label="Rencana menunggu persetujuan" value={stats.pending} />}
-                    </div>
-                </article>
-
-                <article className="card overview-card overview-reports">
-                    <div className="overview-heading"><h2>Kelengkapan Laporan</h2></div>
-                    {reportHealth.required > 0 ? (
-                        <>
-                            <p className="overview-number">{reportHealth.percentage}<small>%</small></p>
-                            <div className="report-progress" role="progressbar" aria-label="Persentase laporan disetujui"
-                                aria-valuenow={reportHealth.percentage} aria-valuemin="0" aria-valuemax="100">
-                                <span style={{ width: reportHealth.percentage + '%' }} />
-                            </div>
-                            <p className="overview-caption">{reportHealth.approved} dari {reportHealth.required} laporan disetujui</p>
-                        </>
-                    ) : (
-                        <><p className="overview-number">0</p><p className="overview-caption">Belum ada laporan yang wajib dilengkapi.</p></>
-                    )}
-                    <div className="overview-links">
-                        <MetricLink url={statusUrls.WAITING_REPORT} label="Dalam proses pelaporan" value={stats.waiting_report} />
-                        <MetricLink url={statusUrls.COMPLETED} label="Kunjungan selesai" value={stats.completed} />
-                    </div>
-                </article>
-            </section>
+            {data.monev ? <MonevOverview archive={data.monev} /> : <OperationalOverview data={data} workspace={workspace} />}
 
             <VisitMap markers={data.markers} previewUrl={workspace.mapUrl} />
 
@@ -102,7 +52,7 @@ export function Dashboard({ data, workspace }) {
                 </section>
 
                 <section className="card section-card">
-                    <SectionHeading title={data.canViewAll ? 'Kunjungan Terbaru' : 'Riwayat Terbaru'}>
+                    <SectionHeading title={data.monev ? 'Kunjungan Operasional Terbaru' : data.canViewAll ? 'Kunjungan Terbaru' : 'Riwayat Terbaru'}>
                         <a className="text-link" href={workspace.listUrl}>Lihat Semua</a>
                     </SectionHeading>
                     {data.recent.length > 0
@@ -111,6 +61,60 @@ export function Dashboard({ data, workspace }) {
                 </section>
             </div>
         </>
+    );
+}
+
+function OperationalOverview({ data, workspace }) {
+    const { stats, reportHealth, statusUrls } = data;
+    return (
+        <section className="overview-grid" aria-label="Ringkasan kunjungan">
+            <article className="card overview-card overview-trend">
+                <div className="overview-heading">
+                    <h2>{data.canViewAll ? 'Total Kunjungan' : 'Total Kunjungan Saya'}</h2>
+                    <span className="period-label">Tren {data.chartYear}</span>
+                </div>
+                <div className="overview-headline">
+                    <p className="overview-number">{formatNumber(stats.total)}</p>
+                    <a className="text-link" href={workspace.listUrl}>Lihat semua <Icon name="arrow" size={14} /></a>
+                </div>
+                <MonthlyChart months={data.months} year={data.chartYear} />
+            </article>
+
+            <article className="card overview-card">
+                <div className="overview-heading">
+                    <h2>Kunjungan Bulan Ini</h2>
+                    <span className="period-label">{data.monthLabel}</span>
+                </div>
+                <p className="overview-number">{formatNumber(stats.month)}</p>
+                <div className="overview-links">
+                    <MetricLink url={data.monthUrl} label="Daftar bulan ini" />
+                    {data.canViewAll
+                        ? <MetricLink url={statusUrls.ONGOING} label="Sedang berlangsung" value={stats.ongoing} />
+                        : <MetricLink url={workspace.calendarUrl} label="Kunjungan mendatang" value={stats.upcoming} />}
+                    {data.canModerate && <MetricLink url={statusUrls.PENDING} label="Rencana menunggu persetujuan" value={stats.pending} />}
+                </div>
+            </article>
+
+            <article className="card overview-card overview-reports">
+                <div className="overview-heading"><h2>Kelengkapan Laporan</h2></div>
+                {reportHealth.required > 0 ? (
+                    <>
+                        <p className="overview-number">{reportHealth.percentage}<small>%</small></p>
+                        <div className="report-progress" role="progressbar" aria-label="Persentase laporan disetujui"
+                            aria-valuenow={reportHealth.percentage} aria-valuemin="0" aria-valuemax="100">
+                            <span style={{ width: reportHealth.percentage + '%' }} />
+                        </div>
+                        <p className="overview-caption">{reportHealth.approved} dari {reportHealth.required} laporan disetujui</p>
+                    </>
+                ) : (
+                    <><p className="overview-number">0</p><p className="overview-caption">Belum ada laporan yang wajib dilengkapi.</p></>
+                )}
+                <div className="overview-links">
+                    <MetricLink url={statusUrls.WAITING_REPORT} label="Dalam proses pelaporan" value={stats.waiting_report} />
+                    <MetricLink url={statusUrls.COMPLETED} label="Kunjungan selesai" value={stats.completed} />
+                </div>
+            </article>
+        </section>
     );
 }
 

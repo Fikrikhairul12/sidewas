@@ -23,6 +23,10 @@ class VisitPolicy
         if ($user->canViewAllVisits()) {
             return true;
         }
+        if ($visit->status === VisitStatus::HISTORICAL_MONEV) {
+            return false;
+        }
+
         $employee = $this->employees->find($user);
 
         return $employee && $visit->participants()->whereKey($employee->id)->exists();

@@ -123,6 +123,8 @@ class VisitController extends Controller
                 $query->where('visit_number', 'like', $search)
                     ->orWhere('title', 'like', $search)
                     ->orWhere('purpose', 'like', $search)
+                    ->orWhere('monev_history->members', 'like', $search)
+                    ->orWhere('monev_history->offices', 'like', $search)
                     ->orWhereHas('destinationUnit', fn (Builder $unit) => $unit->where('nama_unit_kerja', 'like', $search))
                     ->orWhereHas('destinations', fn (Builder $unit) => $unit->where('nama_unit_kerja', 'like', $search))
                     ->orWhereIn('pic_unit_kerja_id', $matchingPicUnitIds)
@@ -149,8 +151,9 @@ class VisitController extends Controller
             ->when($request->filled('date_to'), fn (Builder $query) => $query->whereDate('start_at', '<=', $request->date('date_to')));
 
         return view($view, [
-            'visits' => $query->latest('start_at')->paginate(15)->withQueryString(),
-            'statuses' => VisitStatus::cases(),
+            'visits' => $query->latest('start_at')->orderByDesc('id')->paginate(15)->withQueryString(),
+            'statuses' => array_values(array_filter(VisitStatus::cases(), fn (VisitStatus $status): bool => $status !== VisitStatus::HISTORICAL_MONEV || $request->user()->canViewAllVisits()
+            )),
             'units' => Unit::query()->orderBy('nama_unit_kerja')->get(['id', 'nama_unit_kerja']),
             'provinces' => Unit::query()->whereNotNull('provinsi')->distinct()->orderBy('provinsi')->pluck('provinsi'),
             'employees' => Employee::query()->eligibleForVisits()->orderBy('name')->get(['id', 'name']),

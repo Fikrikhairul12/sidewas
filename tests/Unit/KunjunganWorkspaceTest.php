@@ -9,6 +9,7 @@ use App\Models\RoleType;
 use App\Models\Type;
 use App\Models\User;
 use App\Services\Identity\CurrentEmployeeResolver;
+use App\Services\Kunjungan\MonevHistory;
 use App\Services\Kunjungan\VisitWorkflowService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -40,6 +41,7 @@ beforeEach(function () {
         '2026_09_25_151347_add_report_review_workflow_to_visit_reports_table.php',
         '2026_09_25_151351_add_changes_to_visit_status_logs_table.php',
         '2026_10_01_092656_add_status_to_direktorat_and_unit_kerja_tables.php',
+        '2026_11_30_185309_add_monev_history_to_visits_table.php',
     ] as $migration) {
         (require database_path('migrations/'.$migration))->up();
     }
@@ -331,11 +333,16 @@ test('dashboard motion keeps controls and map points stationary and respects red
     expect($process->isSuccessful())->toBeTrue($process->getOutput().$process->getErrorOutput());
 });
 
-test('Monev history is visible to users with all-visit access and leaves operational visits out of its payload', function () {
-    $disk = Storage::disk('local');
+test('imported Monev trips are native visits with one dashboard and keep the operational activity separate from Monev KPIs', function () {
     $admin = kunjunganUser('admin');
     $viewer = kunjunganUser('viewer');
-    $unit = Unit::query()->create(['kode_wil' => 'T', 'kode_unit' => 'T01', 'nama_unit_kerja' => 'Kantor Operasional']);
+    $unit = Unit::query()->create([
+        'kode_wil' => 'T',
+        'kode_unit' => 'T01',
+        'nama_unit_kerja' => 'Contoh (Kelas 1)',
+        'latitude' => -6.21,
+        'longitude' => 106.84,
+    ]);
     foreach (range(1, 2) as $number) {
         Visit::query()->create([
             'visit_number' => 'OPS/'.$number,
@@ -349,30 +356,79 @@ test('Monev history is visible to users with all-visit access and leaves operati
         ]);
     }
 
-    $this->actingAs($admin);
-    $dashboard = route('kunjungan.dashboard');
-    $monev = [
+    $archive = [
         'year' => 2026,
         'members' => [['id' => 'member', 'name' => 'Dewas Contoh', 'role' => 'Anggota Dewan Pengawas', 'committee' => null]],
-        'offices' => [['id' => 'office', 'name' => 'Kantor Monev', 'type' => 'kc', 'region' => 'Wilayah Contoh']],
-        'trips' => [[
-            'id' => 'jadwal-2', 'date' => '2026-07-01', 'dateLabel' => '1 Jul 2026',
-            'semester' => 2, 'officeIds' => ['office'], 'memberIds' => ['member'], 'reportComplete' => true, 'reportId' => null,
+        'offices' => [
+            ['id' => 'mapped', 'name' => 'Kantor Cabang Contoh', 'type' => 'kc', 'region' => 'Wilayah Contoh'],
+            ['id' => 'unmapped', 'name' => 'Kantor Cabang Sumber', 'type' => 'kc', 'region' => 'Wilayah Contoh'],
+        ],
+        'trips' => [
+            [
+                'id' => 'jadwal-2', 'date' => '2026-07-01', 'endDate' => '2026-07-02', 'dateLabel' => '1–2 Jul 2026',
+                'scheduledDate' => '2026-06-30', 'semester' => 2, 'officeIds' => ['mapped', 'unmapped'],
+                'memberIds' => ['member'], 'reportComplete' => true, 'reportId' => 'memo',
+            ],
+            [
+                'id' => 'jadwal-3', 'date' => '2026-07-03', 'endDate' => '2026-07-03', 'dateLabel' => '3 Jul 2026',
+                'scheduledDate' => '2026-07-03', 'semester' => 2, 'officeIds' => ['unmapped'],
+                'memberIds' => ['member'], 'reportComplete' => false, 'reportId' => null,
+            ],
+        ],
+        'reports' => [[
+            'id' => 'memo', 'agenda' => 'Agenda dari sumber', 'memo' => 'Memo hasil perjalanan',
+            'memoUrl' => 'https://drive.google.com/file/d/contoh/view',
+            'findings' => ['Temuan sumber'], 'recommendations' => ['Rekomendasi sumber'],
         ]],
-        'reports' => [],
     ];
-    $disk->put('monev/2026.json', json_encode($monev, JSON_THROW_ON_ERROR));
 
-    $archive = kunjunganProps($this->get($dashboard)->assertOk())['data'];
-    expect($archive['monev'])->toBe($monev)->and($archive)->not->toHaveKey('stats');
-    $operational = kunjunganProps($this->get($archive['operationalUrl'])->assertOk())['data'];
-    expect($operational['stats']['total'])->toBe(2)->and($operational['monevAvailable'])->toBeTrue();
-
-    $personal = kunjunganProps($this->actingAs($viewer)->get($dashboard)->assertOk())['data'];
-    expect($personal)->not->toHaveKey('monev')->and($personal['monevAvailable'])->toBeFalse();
-
-    $disk->put('monev/2026.json', '{"truncated":');
-    $fallback = kunjunganProps($this->actingAs($admin)->get($dashboard)->assertOk())['data'];
-    expect($fallback['stats']['total'])->toBe(2)->and($fallback['monevAvailable'])->toBeFalse();
+    $history = app(MonevHistory::class);
+    $brokenArchive = $archive;
+    $brokenArchive['trips'][1]['officeIds'] = ['unknown'];
+    expect(fn () => $history->import($brokenArchive))->toThrow(UnexpectedValueException::class);
     expect(Visit::count())->toBe(2);
+
+    $history->import($archive);
+    $history->import($archive);
+    expect(Visit::count())->toBe(4);
+
+    $visit = Visit::query()->where('visit_number', 'MONEV-2026-002')->firstOrFail();
+    expect($visit->destination_unit_id)->toBe($unit->id)
+        ->and($visit->destinations->modelKeys())->toBe([$unit->id])
+        ->and($visit->created_by_user_id)->toBeNull()
+        ->and($visit->status)->toBe(VisitStatus::HISTORICAL_MONEV)
+        ->and($visit->reports()->count())->toBe(0)
+        ->and(Visit::query()->where('visit_number', 'MONEV-2026-003')->firstOrFail()->destination_unit_id)->toBeNull();
+
+    $this->actingAs($admin);
+    $detailUrl = route('kunjungan.visits.show', $visit);
+    $dashboard = kunjunganProps($this->get(route('kunjungan.dashboard'))->assertOk())['data'];
+    expect($dashboard['monev']['trips'][1])->toMatchArray([...$archive['trips'][0], 'url' => $detailUrl])
+        ->and($dashboard['monev']['reports'])->toBe($archive['reports'])
+        ->and(collect($dashboard['recent'])->pluck('number')->sort()->values()->all())->toBe(['OPS/1', 'OPS/2'])
+        ->and($dashboard['stats']['total'])->toBe(2)
+        ->and($dashboard)->not->toHaveKeys(['operationalUrl', 'monevAvailable']);
+    $legacyUrl = route('kunjungan.dashboard', ['view' => 'operasional']);
+    expect(kunjunganProps($this->get($legacyUrl)->assertOk())['data'])->toBe($dashboard);
+
+    $listing = kunjunganProps($this->get(route('kunjungan.visits.index'))->assertOk())['data'];
+    expect($listing['pagination']['total'])->toBe(4);
+    foreach (['Dewas Contoh', 'Kantor Cabang Sumber'] as $search) {
+        $filteredUrl = route('kunjungan.visits.index', ['search' => $search]);
+        expect(kunjunganProps($this->get($filteredUrl)->assertOk())['data']['pagination']['total'])->toBe(2);
+    }
+
+    $detail = kunjunganProps($this->get($detailUrl)->assertOk())['data'];
+    expect($detail['participants'][0]['name'])->toBe('Dewas Contoh')
+        ->and(array_column($detail['destinations'], 'name'))->toBe(['Kantor Cabang Contoh', 'Kantor Cabang Sumber'])
+        ->and($detail['monev'])->toBe(['reportComplete' => true, 'report' => $archive['reports'][0]])
+        ->and(array_filter($detail['actions']))->toBe([]);
+
+    $calendarUrl = route('kunjungan.calendar', ['month' => '2026-07']);
+    expect(kunjunganProps($this->get($calendarUrl)->assertOk())['data']['summary']['total'])->toBe(2);
+
+    $personal = kunjunganProps($this->actingAs($viewer)->get(route('kunjungan.dashboard'))->assertOk())['data'];
+    expect($personal['monev'])->toBeNull();
+    expect(kunjunganProps($this->get(route('kunjungan.visits.index'))->assertOk())['data']['pagination']['total'])->toBe(0);
+    $this->get($detailUrl)->assertForbidden();
 });

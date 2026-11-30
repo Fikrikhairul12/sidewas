@@ -1,11 +1,11 @@
 import React, { useId, useLayoutEffect, useRef, useState } from 'react';
-import { Empty, Icon, PageHeader, SectionHeading } from './ui.jsx';
+import { Badge, Empty, Icon, SectionHeading } from './ui.jsx';
 import { summarizeMonev, summarizeMonevMember } from './monev-summary.js';
 
 const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const monthTitle = new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
-export function MonevDashboard({ archive, operationalUrl }) {
+export function MonevOverview({ archive }) {
     const [semester, setSemester] = useState(0);
     const [selection, setSelection] = useState(null);
     const [memberSemester, setMemberSemester] = useState(0);
@@ -37,9 +37,6 @@ export function MonevDashboard({ archive, operationalUrl }) {
 
     return (
         <>
-            <PageHeader title={'Monitoring Kunjungan Monev ' + year}>
-                <a className="btn btn-light" href={operationalUrl}>Kunjungan Kerja Operasional <Icon name="arrow" size={16} /></a>
-            </PageHeader>
             <MonevPeriod year={year} semester={semester} onChange={setSemester} />
 
             <section className="overview-grid" aria-label={'Ringkasan Monev ' + year}>
@@ -213,14 +210,31 @@ function MonevTrips({ trips, offices, names, reports }) {
                         <span>{trip.memberIds.map(id => names.get(id)).join(', ')}</span>
                         <span className="cell-sub">{trip.reportComplete ? 'Laporan lengkap' : 'Laporan dalam proses'}</span>
                     </summary>
-                    {report ? <div className="monev-trip-report">
-                        {report.agenda && <><h4>Agenda Monev</h4><p>{report.agenda}</p></>}
-                        {report.findings.length > 0 && <><h4>Temuan utama</h4><ul>{report.findings.map((point, index) => <li key={index}>{point}</li>)}</ul></>}
-                        {report.recommendations.length > 0 && <><h4>Rekomendasi</h4><ul>{report.recommendations.map((point, index) => <li key={index}>{point}</li>)}</ul></>}
-                        {report.memoUrl?.startsWith('https://') && <a className="text-link" href={report.memoUrl} target="_blank" rel="noopener noreferrer">Buka memo laporan <Icon name="arrow" size={16} /></a>}
-                    </div> : <p className="monev-trip-report cell-sub">Detail laporan belum tersedia.</p>}
+                    <div className="monev-trip-report">
+                        <MonevReportContent report={report} />
+                        <a className="text-link" href={trip.url}>Lihat Detail Kunjungan <Icon name="arrow" size={16} /></a>
+                    </div>
                 </details>
             );
         })}
     </div>;
+}
+
+export function MonevReportBadge({ complete }) {
+    return <Badge status={{ tone: complete ? 'success' : 'orange' }}>
+        {complete ? 'Laporan lengkap' : 'Laporan dalam proses'}
+    </Badge>;
+}
+
+export function MonevReportContent({ report }) {
+    if (!report) return <p className="cell-sub">Detail laporan belum tersedia.</p>;
+
+    return (
+        <>
+            {report.agenda && <><h4>Agenda Monev</h4><p>{report.agenda}</p></>}
+            {report.findings.length > 0 && <><h4>Temuan utama</h4><ul>{report.findings.map((point, index) => <li key={index}>{point}</li>)}</ul></>}
+            {report.recommendations.length > 0 && <><h4>Rekomendasi</h4><ul>{report.recommendations.map((point, index) => <li key={index}>{point}</li>)}</ul></>}
+            {report.memoUrl?.startsWith('https://') && <p><a className="text-link" href={report.memoUrl} target="_blank" rel="noopener noreferrer">Buka memo laporan <Icon name="arrow" size={16} /></a></p>}
+        </>
+    );
 }

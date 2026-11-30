@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { MonevReportBadge } from './monev.jsx';
 import { Badge, DateRange, Destination, Empty, FilterSelect, Icon, PageHeader, Pagination, PostForm, SearchField, Table } from './ui.jsx';
 
 export function Visits({ data, workspace }) {
@@ -27,7 +28,9 @@ export function Visits({ data, workspace }) {
                                 <td><DateRange visit={visit} /></td>
                                 <td><div className="cell-title">{visit.pic}</div><div className="cell-sub">{visit.participants} peserta</div></td>
                                 <td><Badge status={visit.status} overdue={visit.overdue} /></td>
-                                <td>{visit.report ? (
+                                <td>{visit.monevReportComplete != null ? (
+                                    <MonevReportBadge complete={visit.monevReportComplete} />
+                                ) : visit.report ? (
                                     <Badge status={visit.report.status}>PDF v{visit.report.version} · {visit.report.status.label}</Badge>
                                 ) : <span className="cell-sub">Belum tersedia</span>}</td>
                                 <td><div className="actions">

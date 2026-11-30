@@ -197,26 +197,43 @@ class KunjunganWorkspaceData
         $canEdit = Gate::allows('update', $visit);
         $canApprove = Gate::allows('approve', $visit);
         $currentReport = $visit->reports->firstWhere('is_current', true);
+        $history = $visit->monev_history;
+        $dates = [
+            ['label' => 'Tanggal mulai', 'value' => $visit->start_at->translatedFormat('l, d F Y')],
+            ['label' => 'Tanggal selesai', 'value' => $visit->end_at->translatedFormat('l, d F Y')],
+        ];
 
         return [
             'visit' => $this->visit($visit),
-            'facts' => [
+            'monev' => $history ? ['reportComplete' => $history['reportComplete'], 'report' => $history['report']] : null,
+            'facts' => $history ? [
+                ...$dates,
+                ['label' => 'Semester', 'value' => 'Semester '.$history['semester']],
+            ] : [
                 ['label' => 'Nomor surat', 'value' => $visit->letter_number ?: 'Belum dicantumkan'],
                 ['label' => 'Putaran persetujuan', 'value' => 'Putaran '.$visit->approval_round],
-                ['label' => 'Tanggal mulai', 'value' => $visit->start_at->translatedFormat('l, d F Y')],
-                ['label' => 'Tanggal selesai', 'value' => $visit->end_at->translatedFormat('l, d F Y')],
+                ...$dates,
                 ['label' => 'PIC unit kerja', 'value' => $this->picLabel($visit->picUnitKerja)],
                 ['label' => 'Direktorat PIC', 'value' => $visit->picUnitKerja?->direktorat?->nama_direktorat ?: 'Belum tersedia'],
                 ['label' => 'Keperluan', 'value' => $visit->purpose, 'full' => true],
                 ...($visit->cancelled_reason ? [['label' => 'Alasan pembatalan', 'value' => $visit->cancelled_reason, 'full' => true]] : []),
             ],
-            'destinations' => $visit->destination_list->map(fn (Unit $unit): array => [
+            'destinations' => $history ? array_map(fn (array $office): array => [
+                'id' => $office['id'],
+                'code' => null,
+                'name' => $office['name'],
+                'location' => $office['region'],
+            ], $history['offices']) : $visit->destination_list->map(fn (Unit $unit): array => [
                 'id' => $unit->id,
                 'code' => $unit->kode_unit,
                 'name' => $unit->nama_unit_kerja,
                 'location' => $this->place($unit),
             ])->all(),
-            'participants' => $visit->participants->map(fn (Employee $employee): array => [
+            'participants' => $history ? array_map(fn (array $member): array => [
+                'id' => $member['id'],
+                'name' => $member['name'],
+                'unit' => implode(' · ', array_filter([$member['role'], $member['committee']])),
+            ], $history['members']) : $visit->participants->map(fn (Employee $employee): array => [
                 'id' => $employee->id,
                 'name' => $employee->name,
                 'unit' => $employee->organizational_unit ?: 'Unit belum tersedia',
@@ -326,7 +343,9 @@ class KunjunganWorkspaceData
                         'url' => route('kunjungan.visits.show', $visit),
                         'timing' => $this->calendarTiming($visit),
                         'continues' => ! $visit->start_at->isSameDay($day),
-                        'meta' => $this->picLabel($visit->picUnitKerja).' · '.$visit->destination_list->count().' lokasi',
+                        'meta' => $visit->monev_history
+                            ? 'Riwayat Monev · '.count($visit->monev_history['offices']).' lokasi'
+                            : $this->picLabel($visit->picUnitKerja).' · '.$visit->destination_list->count().' lokasi',
                     ])->values()->all(),
                     'more' => max(0, $events->count() - 3),
                     'moreUrl' => route('kunjungan.visits.index', ['date_from' => $date, 'date_to' => $date]),
@@ -383,6 +402,7 @@ class KunjunganWorkspaceData
     private function visit(Visit $visit): array
     {
         $destinations = $visit->destination_list;
+        $history = $visit->monev_history;
         $start = $visit->start_at;
         $end = $visit->end_at;
 
@@ -391,16 +411,17 @@ class KunjunganWorkspaceData
             'title' => $visit->title,
             'number' => $visit->visit_number,
             'round' => $visit->approval_round,
-            'destination' => $destinations->first()?->nama_unit_kerja,
-            'city' => $destinations->first()?->kab_kota,
-            'moreDestinations' => max(0, $destinations->count() - 1),
+            'destination' => $history['offices'][0]['name'] ?? $destinations->first()?->nama_unit_kerja,
+            'city' => $history['offices'][0]['region'] ?? $destinations->first()?->kab_kota,
+            'moreDestinations' => max(0, ($history ? count($history['offices']) : $destinations->count()) - 1),
             'start' => $start->translatedFormat('d M Y'),
             'end' => $start->isSameDay($end) ? null : $end->translatedFormat('d M Y'),
             'day' => $start->day,
             'month' => $start->translatedFormat('M'),
             'date' => $start->toDateString(),
             'pic' => $this->picLabel($visit->picUnitKerja),
-            'participants' => $visit->participants_count ?? $visit->participants->count(),
+            'participants' => $history ? count($history['members']) : ($visit->participants_count ?? $visit->participants->count()),
+            'monevReportComplete' => $history['reportComplete'] ?? null,
             'status' => $this->status($visit->status),
             'overdue' => (bool) $visit->is_overdue,
             'url' => route('kunjungan.visits.show', $visit),

@@ -24,7 +24,7 @@ class DashboardService
     public function data(User $user): array
     {
         $employee = $this->employees->find($user);
-        $base = $this->scopeFor($user, $employee);
+        $base = $this->scopeFor($user, $employee)->where('status', '!=', VisitStatus::HISTORICAL_MONEV);
         $year = now()->toImmutable()->startOfYear();
         $trackedStatuses = [
             VisitStatus::PENDING->value, VisitStatus::REJECTED->value,
@@ -98,7 +98,9 @@ class DashboardService
             return $query;
         }
 
-        return $employee ? $query->participatedBy($employee->id) : $query->whereRaw('1 = 0');
+        return $employee
+            ? $query->where('status', '!=', VisitStatus::HISTORICAL_MONEV)->participatedBy($employee->id)
+            : $query->whereRaw('1 = 0');
     }
 
     private function monthlyCounts(Builder $base): array

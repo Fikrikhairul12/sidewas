@@ -1,5 +1,6 @@
 import React from 'react';
 import { Badge, DateRange, DecisionButton, Destination, Empty, PageHeader, Pagination, PostForm, ReportActions, SectionHeading, StatCard, Table } from './ui.jsx';
+import { MonevReportBadge, MonevReportContent } from './monev.jsx';
 
 export function Approvals({ data }) {
     const { stats, plans, reports, planPagination, reportPagination } = data;
@@ -90,7 +91,7 @@ function PlanActions({ visit, actions, quick = false }) {
 }
 
 export function VisitDetail({ data, errors }) {
-    const { visit, actions, facts, destinations, participants, approvals, logs, reports } = data;
+    const { visit, actions, facts, destinations, participants, approvals, logs, reports, monev } = data;
     return (
         <>
             <PageHeader title={visit.title} eyebrow={visit.number}>
@@ -129,7 +130,7 @@ export function VisitDetail({ data, errors }) {
                             <div className="destination-detail-list">
                                 {destinations.map((unit) => (
                                     <div className="destination-detail-item" key={unit.id}>
-                                        <span>{unit.code}</span><div><strong>{unit.name}</strong><small>{unit.location}</small></div>
+                                        {unit.code && <span>{unit.code}</span>}<div><strong>{unit.name}</strong><small>{unit.location}</small></div>
                                     </div>
                                 ))}
                             </div>
@@ -143,24 +144,31 @@ export function VisitDetail({ data, errors }) {
                             </div>
                         </div>
                     </section>
-                    <section className="card section-card">
+                    {!monev && <section className="card section-card">
                         <SectionHeading title="Riwayat Persetujuan Rencana" />
                         <Timeline entries={approvals} empty="Belum ada keputusan moderator." />
-                    </section>
+                    </section>}
                 </div>
 
                 <aside className="stack" aria-label="Laporan dan riwayat status">
-                    <section className="card section-card">
-                        <SectionHeading title="Laporan Kunjungan" />
-                        {actions.upload && <Upload action={actions.upload} label={data.uploadLabel} error={errors.report?.[0]} />}
-                        {reports.map((report) => <Report key={report.id} report={report} />)}
-                        {reports.length === 0 && !actions.upload && <p className="quiet-empty">Belum ada laporan PDF. Peserta dapat mengunggah setelah kunjungan ditandai selesai.</p>}
-                    </section>
+                    {monev ? <section className="card section-card">
+                        <SectionHeading title="Laporan Monev">
+                            <MonevReportBadge complete={monev.reportComplete} />
+                        </SectionHeading>
+                        <div className="monev-trip-report"><MonevReportContent report={monev.report} /></div>
+                    </section> : <>
+                        <section className="card section-card">
+                            <SectionHeading title="Laporan Kunjungan" />
+                            {actions.upload && <Upload action={actions.upload} label={data.uploadLabel} error={errors.report?.[0]} />}
+                            {reports.map((report) => <Report key={report.id} report={report} />)}
+                            {reports.length === 0 && !actions.upload && <p className="quiet-empty">Belum ada laporan PDF. Peserta dapat mengunggah setelah kunjungan ditandai selesai.</p>}
+                        </section>
 
-                    <section className="card section-card">
-                        <SectionHeading title="Riwayat Status" />
-                        <Timeline entries={logs} empty="Belum ada perubahan status yang tercatat." />
-                    </section>
+                        <section className="card section-card">
+                            <SectionHeading title="Riwayat Status" />
+                            <Timeline entries={logs} empty="Belum ada perubahan status yang tercatat." />
+                        </section>
+                    </>}
                 </aside>
             </div>
         </>

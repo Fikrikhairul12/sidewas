@@ -11,6 +11,7 @@ enum VisitStatus: string
     case WAITING_REPORT = 'WAITING_REPORT';
     case COMPLETED = 'COMPLETED';
     case CANCELLED = 'CANCELLED';
+    case HISTORICAL_MONEV = 'HISTORICAL_MONEV';
 
     public function label(): string
     {
@@ -22,6 +23,7 @@ enum VisitStatus: string
             self::WAITING_REPORT => 'Belum Ada Laporan',
             self::COMPLETED => 'Selesai',
             self::CANCELLED => 'Dibatalkan',
+            self::HISTORICAL_MONEV => 'Riwayat Monev',
         };
     }
 
@@ -35,6 +37,7 @@ enum VisitStatus: string
             self::WAITING_REPORT => 'orange',
             self::COMPLETED => 'success',
             self::CANCELLED => 'muted',
+            self::HISTORICAL_MONEV => 'info',
         };
     }
 }

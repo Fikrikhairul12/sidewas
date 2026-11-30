@@ -20,8 +20,10 @@ class Visit extends Model
     protected $fillable = [
         'visit_number', 'title', 'letter_number', 'destination_unit_id', 'pic_unit_kerja_id',
         'created_by_user_id', 'start_at', 'end_at', 'purpose', 'status',
-        'cancelled_reason', 'approval_round', 'submitted_at',
+        'cancelled_reason', 'approval_round', 'submitted_at', 'monev_history',
     ];
+
+    protected $hidden = ['monev_history'];
 
     protected function casts(): array
     {
@@ -30,6 +32,7 @@ class Visit extends Model
             'end_at' => 'datetime',
             'submitted_at' => 'datetime',
             'status' => VisitStatus::class,
+            'monev_history' => 'array',
         ];
     }
 

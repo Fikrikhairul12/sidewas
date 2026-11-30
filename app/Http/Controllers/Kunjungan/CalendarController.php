@@ -38,6 +38,7 @@ class CalendarController extends Controller
                 VisitStatus::ONGOING->value,
                 VisitStatus::WAITING_REPORT->value,
                 VisitStatus::COMPLETED->value,
+                VisitStatus::HISTORICAL_MONEV->value,
             ])
             ->where('start_at', '<=', $gridEnd->endOfDay())
             ->where('end_at', '>=', $gridStart->startOfDay());

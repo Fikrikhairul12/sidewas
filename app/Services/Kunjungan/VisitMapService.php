@@ -23,7 +23,7 @@ class VisitMapService
             }
 
             if ($employee) {
-                $query->participatedBy($employee->id);
+                $query->where('visits.status', '!=', VisitStatus::HISTORICAL_MONEV)->participatedBy($employee->id);
             } else {
                 $query->whereRaw('1 = 0');
             }
