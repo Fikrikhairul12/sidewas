@@ -51,7 +51,7 @@ function popup(unit) {
     return content;
 }
 
-function marker(unit) {
+function marker(unit, preview) {
     const fillColor = unit.upcoming_count > 0 ? '#207b54' : (unit.total > 0 ? '#125d8f' : '#778c99');
     const coordinate = [unit.lat, unit.lng];
     const size = Math.min(11, 4 + Math.sqrt(unit.total));
@@ -70,7 +70,19 @@ function marker(unit) {
         fillOpacity: 0.2,
         interactive: false,
     });
-    return { point, layer: L.featureGroup([halo, point]) };
+    const layers = [halo, point];
+    if (preview) {
+        layers.unshift(L.circleMarker(coordinate, {
+            radius: size + 3,
+            color: fillColor,
+            weight: 1.5,
+            fill: false,
+            interactive: false,
+            className: 'visit-map-pulse',
+        }));
+    }
+
+    return { point, layer: L.featureGroup(layers) };
 }
 
 export function VisitMap({ markers, tileUrl, previewUrl }) {
@@ -148,7 +160,7 @@ export function VisitMap({ markers, tileUrl, previewUrl }) {
         points.clearLayers();
         byId.clear();
         for (const unit of visible) {
-            const entry = marker(unit);
+            const entry = marker(unit, preview);
             points.addLayer(entry.layer);
             byId.set(unit.id, entry.point);
         }

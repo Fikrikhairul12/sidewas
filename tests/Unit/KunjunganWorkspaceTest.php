@@ -14,6 +14,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
+use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
 uses(TestCase::class);
@@ -287,4 +288,44 @@ test('the employee directory filters active and inactive users and resets to the
     expect($employees(['status' => 'active']))->toContain($active->id, $admin->id)->not->toContain($inactive->id)
         ->and($employees(['status' => 'inactive']))->toBe([$inactive->id])
         ->and($employees())->toContain($active->id, $inactive->id, $admin->id);
+});
+
+test('dashboard motion keeps controls and map points stationary and respects reduced motion', function () {
+    $this->withoutVite();
+    $moderator = kunjunganUser('moderator');
+    $pic = DB::table('tb_unit_kerja')->insertGetId(['nama_unit' => 'Unit Pengawasan', 'kode_unit' => 'PWS']);
+    $destination = Unit::query()->create([
+        'kode_wil' => 'JKT', 'kode_unit' => '001', 'nama_unit_kerja' => 'Kantor Jakarta',
+        'provinsi' => 'DKI Jakarta', 'latitude' => -6.21, 'longitude' => 106.84,
+    ]);
+
+    $visit = Visit::query()->create([
+        'visit_number' => 'MOTION/01',
+        'title' => 'Koordinasi Kunjungan',
+        'letter_number' => 'TEST/01',
+        'destination_unit_id' => $destination->id,
+        'pic_unit_kerja_id' => $pic,
+        'created_by_user_id' => $moderator->id,
+        'start_at' => today(),
+        'end_at' => today(),
+        'status' => VisitStatus::COMPLETED,
+        'purpose' => 'Meninjau hasil evaluasi.',
+    ]);
+    $visit->destinations()->attach($destination);
+
+    $this->actingAs($moderator);
+    $pages = [];
+    foreach (['kunjungan.dashboard', 'kunjungan.map'] as $name) {
+        $url = route($name, absolute: false);
+        $pages[$url] = $this->get($url)->assertOk()->getContent();
+    }
+
+    $manifest = json_decode(file_get_contents(public_path('build/manifest.json')), true, flags: JSON_THROW_ON_ERROR);
+    $assets = array_map(fn (string $entry): string => $manifest[$entry]['file'], [
+        'resources/css/app.css', 'resources/css/kunjungan.css', 'resources/js/app.js', 'resources/js/kunjungan.js',
+    ]);
+    $process = new Process(['node', base_path('tests/Unit/KunjunganDashboardMotion.browser.mjs')], base_path());
+    $process->setInput(json_encode(['pages' => $pages, 'assets' => $assets], JSON_THROW_ON_ERROR));
+    $process->setTimeout(60)->run();
+    expect($process->isSuccessful())->toBeTrue($process->getOutput().$process->getErrorOutput());
 });

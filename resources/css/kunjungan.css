@@ -83,7 +83,8 @@ html:has(.workspace-drawer[open], .workflow-drawer[open]) {
     border-bottom: 3px solid transparent;
     background:
         linear-gradient(#fff, #fafdff) padding-box,
-        linear-gradient(90deg, #286fb0, #209eac 65%, #9cc761) border-box;
+        linear-gradient(90deg, #286fb0, #209eac 32.5%, #9cc761 50%, #209eac 67.5%, #286fb0) border-box;
+    background-size: 100% 100%, 200% 100%;
     box-shadow: 0 4px 18px rgba(27, 71, 94, 0.07);
 }
 
@@ -1133,6 +1134,12 @@ button.month-column:hover, button.month-column:focus-visible {
 .map-canvas .leaflet-tile-pane { filter: grayscale(54%) saturate(75%); }
 .map-canvas .leaflet-control-attribution { background: rgba(255, 255, 255, 0.92); }
 
+.visit-map-pulse {
+    opacity: 0;
+    pointer-events: none;
+    vector-effect: non-scaling-stroke;
+}
+
 .map-index {
     display: flex;
     min-width: 0;
@@ -2119,6 +2126,30 @@ a.stat-card:hover {
         box-shadow: 0 6px 13px rgba(15, 97, 136, 0.18);
     }
 
+    .dashboard-header { animation: workspace-divider-flow 9s linear infinite; }
+
+    .dashboard-header .workspace-menu-button {
+        position: relative;
+        isolation: isolate;
+    }
+
+    .dashboard-header .workspace-menu-button:hover { transform: none; }
+
+    .dashboard-header .workspace-navbar a[aria-current="page"]::after,
+    .dashboard-header .workspace-menu-button::after {
+        position: absolute;
+        z-index: -1;
+        inset: 0;
+        border-radius: inherit;
+        background: linear-gradient(105deg, transparent, rgb(255 255 255 / 0.16), transparent)
+            -60% 0 / 35% 100% no-repeat;
+        /* Keep the highlight faint where it passes behind the label and icon. */
+        mask-image: linear-gradient(#000, rgb(0 0 0 / 0.14) 25% 75%, #000);
+        pointer-events: none;
+        content: '';
+        animation: workspace-button-shine 6.4s ease-in-out 1s infinite;
+    }
+
     .workspace-navbar a { transition: color 250ms ease; }
     .segmented button { transition: color 300ms ease; }
 
@@ -2130,15 +2161,38 @@ a.stat-card:hover {
         animation: grow-vertical 560ms var(--motion-ease) var(--bar-delay) both;
     }
 
-    .visit-map-point {
+    .map-card:not(.map-preview) .visit-map-point {
         transform-box: fill-box;
         transform-origin: center;
         animation: map-point-enter 400ms var(--motion-ease) both;
     }
 
+    .visit-map-pulse {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: map-point-pulse 2.8s ease-out infinite;
+    }
+
     .visit-map-point:hover { stroke-width: 3px; }
     .map-region-button { animation: content-enter 260ms var(--motion-ease) var(--region-delay) both; }
     .map-region-meter > span { animation: grow-horizontal 460ms var(--motion-ease) both; transform-origin: left; }
+}
+
+@keyframes workspace-divider-flow {
+    /* Shift the mirrored gradient by one full tile. */
+    from { background-position: 0 0, 0 0; }
+    to { background-position: 0 0, -200% 0; }
+}
+
+@keyframes workspace-button-shine {
+    0% { background-position: -60% 0; }
+    22%, 100% { background-position: 160% 0; }
+}
+
+@keyframes map-point-pulse {
+    0% { opacity: 0; transform: scale(0.8); }
+    14% { opacity: 0.65; }
+    80%, 100% { opacity: 0; transform: scale(2.1); }
 }
 
 @keyframes content-enter {

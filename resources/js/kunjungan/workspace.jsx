@@ -23,7 +23,7 @@ export function Workspace({ page, workspace, data, success, errors }) {
     return (
         <>
             <a className="workspace-skip-link" href="#kunjungan-content">Langsung ke konten</a>
-            <WorkspaceHeader workspace={workspace} />
+            <WorkspaceHeader workspace={workspace} dashboard={page === 'dashboard'} />
             <main id="kunjungan-content" className="workspace-container workspace-content" tabIndex={-1}>
                 {success && <div className="workspace-notice success" role="status">{success}</div>}
                 {error && <div className="workspace-notice error" role="alert">{error}</div>}
@@ -39,7 +39,7 @@ export function Workspace({ page, workspace, data, success, errors }) {
     );
 }
 
-function WorkspaceHeader({ workspace }) {
+function WorkspaceHeader({ workspace, dashboard }) {
     const navbar = useRef(null);
     const activeLink = useRef(null);
 
@@ -53,7 +53,7 @@ function WorkspaceHeader({ workspace }) {
     }, []);
 
     return (
-        <header className="workspace-header">
+        <header className={'workspace-header' + (dashboard ? ' dashboard-header' : '')}>
             <div className="workspace-container workspace-masthead">
                 <a href={workspace.dashboardUrl} className="workspace-brand" aria-label="SIDEWAS, Dashboard Kunjungan Kerja">
                     <img className="workspace-emblem" src={logo} width="838" height="380" alt="PEPD Sekretariat Dewan Pengawas" />
