@@ -2,6 +2,7 @@ import './bootstrap';
 import './script';
 import './report-navigation';
 import './dashboard-chart';
+import './snp-dashboard';
 
 import Alpine from 'alpinejs';
 import { produkHukumReport } from './produk-hukum-report';

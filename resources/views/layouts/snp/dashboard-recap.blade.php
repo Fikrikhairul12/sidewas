@@ -1,4 +1,4 @@
-<section class="snp-card snp-recap" aria-labelledby="snp-recap-{{ $key }}" x-data="{ table: false }">
+<section class="snp-card snp-recap snp-anchor" id="{{ $key }}" aria-labelledby="snp-recap-{{ $key }}" data-snp-reveal x-data="{ table: false }">
     <div class="snp-recap-heading">
         <div class="snp-recap-title">
             <span class="snp-heading-icon">
@@ -20,29 +20,19 @@
     @if ($rows === [])
         <p class="snp-empty">Belum ada data untuk rekap {{ $key }} pada periode ini.</p>
     @else
-        <div x-show="!table">
-            @if ($key === 'komite')
+        @if ($key === 'komite')
                 <div class="snp-committees">
                     @foreach ($rows as $entry)
                         @php
                             $row = $entry['counts'];
                             $total = $items($row);
-                            $offset = 0;
-                            $segments = [];
-                            foreach ($states as $status => $label) {
-                                $end = $offset + $row[$status] / max(1, $total);
-                                $segments[] = "var(--snp-{$status}) {$offset}turn {$end}turn";
-                                $offset = $end;
-                            }
                         @endphp
                         <article class="snp-committee" data-committee="{{ $entry['label'] }}">
                             <div class="snp-committee-heading">
                                 <h3>{{ $entry['label'] }}</h3>
                                 <span>{{ $number($row['surat']) }} surat</span>
                             </div>
-                            <div class="snp-donut" style="--donut: {{ $total ? 'conic-gradient('.implode(', ', $segments).')' : 'var(--line-soft)' }}">
-                                <div><strong>{{ (int) round($row['selesai'] / max(1, $total) * 100) }}%</strong><span>selesai</span></div>
-                            </div>
+                            @include('layouts.snp.dashboard-donut', ['row' => $row])
                             <dl class="snp-committee-counts">
                                 @foreach ($states as $status => $label)
                                     <div>
@@ -58,23 +48,33 @@
                         </article>
                     @endforeach
                 </div>
-            @else
-                <div class="snp-year-chart">
-                    <canvas id="snp-year-chart" role="img" aria-label="Jumlah butir dan status tindak lanjut SNP per tahun. Rincian angka tersedia melalui tombol Tabel."></canvas>
-                </div>
-                <ul class="snp-chart-legend">
-                    <li><i class="snp-legend-total"></i>Jumlah butir SNP</li>
-                    @foreach ($states as $status => $label)
-                        @if ($counts[$status] > 0)
-                            <li><i style="--segment: var(--snp-{{ $status }})"></i>{{ $label }}</li>
-                        @endif
-                    @endforeach
-                </ul>
-                <script type="application/json" id="snp-year-chart-data">{!! \Illuminate\Support\Js::encode([
-                    'rows' => $rows,
-                    'states' => array_filter($states, fn (string $status): bool => $counts[$status] > 0, ARRAY_FILTER_USE_KEY),
-                ]) !!}</script>
-            @endif
+        @endif
+
+        @php
+            $chart = $key === 'komite' ? 'committee' : 'year';
+            $chartStates = [
+                'selesai' => $states['selesai'],
+                'proses' => 'Proses',
+                ...($counts['tidak_dapat'] > 0 ? ['tidak_dapat' => $states['tidak_dapat']] : []),
+            ];
+            $chartRows = array_map(fn (array $entry): array => [
+                'label' => $entry['label'],
+                'counts' => $entry['counts'] + ['proses' => $process($entry['counts']), 'jumlah' => $items($entry['counts'])],
+            ], $rows);
+        @endphp
+        <div x-show="!table" class="snp-chart-panel">
+            <div class="snp-year-chart">
+                <canvas id="snp-{{ $chart }}-chart" role="img" aria-label="Jumlah butir dan status tindak lanjut SNP per {{ $key }}. Rincian angka tersedia melalui tombol Tabel."></canvas>
+            </div>
+            <ul class="snp-chart-legend">
+                <li><i @class(['snp-legend-total' => $key === 'tahun', 'snp-legend-volume' => $key === 'komite'])></i>Jumlah butir SNP</li>
+                @foreach ($chartStates as $status => $label)
+                    <li><i style="--segment: var(--snp-{{ $status }})"></i>{{ $label }}</li>
+                @endforeach
+            </ul>
+            <script type="application/json" id="snp-{{ $chart }}-chart-data">{!! \Illuminate\Support\Js::encode([
+                'rows' => $chartRows, 'states' => $chartStates,
+            ]) !!}</script>
         </div>
 
         <div class="snp-table-panel" x-show="table" style="display: none">

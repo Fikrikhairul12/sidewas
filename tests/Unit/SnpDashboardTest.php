@@ -17,6 +17,8 @@ test('SNP dashboard counts each letter once and filters its summaries by the rec
     $db = DB::connection('mysql_snp');
     DB::table('tb_komite')->where('id', 1)->update(['kode_komite' => 'KAAI']);
     $secondCommittee = DB::table('tb_komite')->insertGetId(['nama_komite' => 'Komite kedua', 'kode_komite' => 'KPMR']);
+    $secondUnit = DB::table('tb_unit_kerja')->insertGetId(['direktorat_id' => 1, 'nama_unit' => 'Unit Pendukung Uji', 'kode_unit' => 'UPU']);
+    $areaId = $db->table('tb_cluster')->insertGetId(['nama_cluster' => 'Akuntansi dan Keuangan']);
 
     $letter = function (string $number, string $date, ?string $period, string $status) use ($db): SnpRecord {
         $id = $db->table('tb_record')->insertGetId([
@@ -62,6 +64,10 @@ test('SNP dashboard counts each letter once and filters its summaries by the rec
     $butir($letter('SNP-TIDAK-DAPAT', '2026-11-04', '2026-2031', 'tidak_dapat_ditindaklanjuti'), 1, null);
     $butir($letter('SNP-BELUM', '2026-11-06', '2026-2031', 'terbit'), 1, null);
     $butir($letter('SNP-DRAFT', '2026-11-08', '2026-2031', 'draft'), 1);
+    $db->table('tb_record')->whereIn('id', [$closed->id, $revised->id, $review->id])->update(['cluster_id' => $areaId]);
+    foreach ([[$revisedButir, 1, 'utama'], [$revisedButir, $secondUnit, 'pendukung'], [$closedButir, 1, 'utama']] as [$id, $unit, $type]) {
+        $db->table('tb_butir_pic')->insert(['id_butir_snp' => $id, 'unit_kerja_id' => $unit, 'jenis_pic' => $type]);
+    }
 
     $this->actingAs($user);
     $response = $this->get(route('snp.dashboard'))->assertOk()
@@ -69,6 +75,8 @@ test('SNP dashboard counts each letter once and filters its summaries by the rec
         ->assertSee('Lihat 3 surat tanpa tanggapan awal')
         ->assertSee('Rekap Status Tindak Lanjut SNP per Komite')
         ->assertSee('Rekap Status Tindak Lanjut SNP per Tahun')
+        ->assertSee('Rekap SNP per Area Pengawasan')
+        ->assertSee('Butir SNP dalam Proses per Direktorat dan Unit PIC')
         ->assertDontSee('SNP-DRAFT');
 
     expect($response->viewData('counts'))
@@ -82,6 +90,13 @@ test('SNP dashboard counts each letter once and filters its summaries by the rec
         ->and($committees['KPMR']['counts']['surat'])->toBe(2)
         ->and($committees['KAAI']['counts']['selesai'])->toBe(2);
 
+    $area = collect($response->viewData('areas'))->firstWhere('id', $areaId);
+    expect($area['counts']['surat'])->toBe(3)
+        ->and($area['by_committee'])->toMatchArray([1 => 2, $secondCommittee => 2])
+        ->and($area['by_period'])->toMatchArray(['2021-2026' => 1, '2026-2031' => 1, 'belum' => 1])
+        ->and($response->viewData('picGroups')['direktorat'][0]['total'])->toBe(1)
+        ->and($response->viewData('picGroups')['unit'])->toHaveCount(2);
+
     $filtered = $this->get(route('snp.dashboard', ['periode_dewas' => '2026-2031']))->assertOk()
         ->assertSee('Lihat 3 surat tanpa tanggapan awal');
     expect($filtered->viewData('counts'))->toBe(['surat' => 3, 'selesai' => 0, 'reviu' => 0, 'kompilasi' => 1, 'direksi' => 1, 'tidak_dapat' => 1])
@@ -89,6 +104,17 @@ test('SNP dashboard counts each letter once and filters its summaries by the rec
 
     $this->get(route('snp.dashboard', ['periode_dewas' => '2016-2021']))->assertOk()
         ->assertSee('Belum ada surat terbit pada periode ini.');
+
+    $detail = $this->get(route('snp.dashboard.detail', ['tampilan' => 'status', 'area_id' => $areaId, 'urut' => 'tahun', 'arah' => 'naik']))->assertOk()
+        ->assertSee('Akuntansi dan Keuangan')->assertSee('Status Surat &amp; Butir', false);
+    expect($detail->viewData('rows')->total())->toBe(3)
+        ->and($detail->viewData('rows')->first()['entry']['record']->id)->toBe($review->id);
+
+    $detail = $this->get(route('snp.dashboard.detail', [
+        'tampilan' => 'proses', 'periode_dewas' => '2026-2031', 'direktorat_id' => 1, 'keyword' => 'UPU',
+    ]))->assertOk()->assertSee('Unit Pendukung Uji')->assertSee('Kompilasi');
+    expect($detail->viewData('rows')->total())->toBe(1)
+        ->and($detail->viewData('rows')->first()['item']['butir']->id_butir_snp)->toBe($revisedButir);
 });
 
 test('workspace has one SNP entry and the module navbar honors existing permissions and workflow settings', function () {
@@ -98,6 +124,7 @@ test('workspace has one SNP entry and the module navbar honors existing permissi
 
     $this->get(route('snp.dashboard'))->assertRedirect(route('login'));
     $this->actingAs(User::factory()->create())->get(route('snp.dashboard'))->assertForbidden();
+    $this->get(route('snp.dashboard.detail'))->assertForbidden();
 
     $this->actingAs(workflowUser('pic_snp'));
     $response = $this->get(route('snp.dashboard'))->assertOk();
@@ -111,7 +138,7 @@ test('workspace has one SNP entry and the module navbar honors existing permissi
         ->and($workspaceLinks->item(0)->getAttribute('href'))->toBe(route('snp.dashboard'))
         ->and($navbarLinks->item(0)->getAttribute('aria-current'))->toBe('page')
         ->and(array_map(fn (DOMElement $link): string => trim($link->textContent), iterator_to_array($navbarLinks)))
-        ->toBe(['Dashboard', 'Perekaman', 'Tanggapan', 'Reviu', 'Cetak Laporan']);
+        ->toBe(['Dashboard', 'Detil TL SNP', 'Perekaman', 'Tanggapan', 'Reviu', 'Cetak Laporan']);
     $this->get(route('snp.kompilasi.index'))->assertForbidden();
 
     config(['sidewas.reviu_putaran_enabled' => false]);

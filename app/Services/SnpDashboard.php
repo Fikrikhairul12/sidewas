@@ -9,104 +9,171 @@ use App\Models\Komite;
 use App\Models\SnpButir;
 use App\Models\SnpRecord;
 use App\Models\SnpTanggapan;
+use App\Models\UnitKerja;
+use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 
 class SnpDashboard
 {
+    public const LABELS = [
+        'selesai' => 'Selesai',
+        'reviu' => 'Reviu Dewas',
+        'kompilasi' => 'Kompilasi',
+        'direksi' => 'TL Direksi',
+        'tidak_dapat' => 'Tidak dapat ditindaklanjuti',
+    ];
+
+    public const IN_PROGRESS = ['reviu', 'kompilasi', 'direksi'];
+
     private const EMPTY_STATES = ['selesai' => 0, 'reviu' => 0, 'kompilasi' => 0, 'direksi' => 0, 'tidak_dapat' => 0];
 
-    /** @return array{counts: array<string, int>, responded: int, pending: Collection, committees: list<array>, years: list<array>} */
+    /** @return array{counts: array<string, int>, responded: int, pending: Collection, committees: list<array>, years: list<array>, areas: list<array>, picGroups: array, entries: Collection, committeeLabels: array<int, string>} */
     public function summary(?string $period): array
     {
-        $records = $this->records($period);
-        $pending = collect();
-        $years = [];
-        $committees = [];
-        $counts = $this->totals();
-
-        foreach ($records as $record) {
-            $letterYear = $record->tanggal_surat?->year ?? 0;
-            $year = $letterYear > 0 ? $letterYear : 'Tanpa tanggal';
-            $legacyRound = $record->putaran->first()?->id;
-            $initialStage = ($record->getRelations()['tahapanProses'] ?? null)?->first()?->id;
-            $counts['surat']++;
-            $years[$year] ??= $this->totals();
-            $years[$year]['surat']++;
-            $responded = false;
-            $recordCommittees = [];
-
-            foreach ($record->butirSnp as $butir) {
-                $responded = $responded || $butir->tanggapanUnit->contains(
-                    fn (SnpTanggapan $response): bool => $this->isInitialResponse($response, $initialStage, $legacyRound),
-                );
-                $state = $this->state($record, $butir, $legacyRound);
-                $counts[$state]++;
-                $years[$year][$state]++;
-
-                $committeeIds = $butir->butirPics->pluck('komite_id')->filter()->unique();
-                foreach ($committeeIds->isEmpty() ? [0] : $committeeIds as $committeeId) {
-                    $committees[$committeeId] ??= $this->totals();
-                    $committees[$committeeId][$state]++;
-                    $recordCommittees[$committeeId] = true;
-                }
-            }
-
-            foreach (array_keys($recordCommittees) as $committeeId) {
-                $committees[$committeeId]['surat']++;
-            }
-            if (! $responded) {
-                $pending->push($record);
-            }
-        }
-
-        $committeeNames = Komite::query()->whereKey(array_keys($committees))
-            ->get(['id', 'kode_komite', 'nama_komite'])->keyBy('id');
-        ksort($years, SORT_NATURAL);
-        ksort($committees);
+        ['entries' => $entries, 'units' => $units, 'committeeLabels' => $committeeLabels] = $this->snapshot($period);
+        $items = $entries->pluck('items')->collapse();
+        $pending = $entries->where('responded', false)->pluck('record');
 
         return [
-            'counts' => $counts,
-            'responded' => $counts['surat'] - $pending->count(),
+            'counts' => $this->counts($entries->count(), $items),
+            'responded' => $entries->count() - $pending->count(),
             'pending' => $pending,
-            'committees' => collect($committees)->map(function (array $counts, int $id) use ($committeeNames): array {
-                $committee = $committeeNames->get($id);
+            'committees' => $items->groupBy('committee_ids')->sortKeys()->map(fn (Collection $rows, int $id): array => [
+                'label' => $committeeLabels[$id],
+                'counts' => $this->counts($rows->pluck('record_id')->unique()->count(), $rows),
+            ])->values()->all(),
+            'years' => $entries->groupBy('year')->sortKeys(SORT_NATURAL)->map(fn (Collection $letters, int|string $year): array => [
+                'label' => (string) $year,
+                'counts' => $this->counts($letters->count(), $letters->pluck('items')->collapse()),
+            ])->values()->all(),
+            'areas' => $this->areas($entries),
+            'picGroups' => $this->picGroups($items, $units),
+            'entries' => $entries,
+            'committeeLabels' => $committeeLabels,
+        ];
+    }
 
-                return ['label' => $committee?->kode_komite ?: ($committee?->nama_komite ?? 'Komite belum ditentukan'), 'counts' => $counts];
-            })->values()->all(),
-            'years' => collect($years)->map(fn (array $counts, int|string $year): array => ['label' => (string) $year, 'counts' => $counts])->values()->all(),
+    /** @return array{entries: Collection, units: Collection, committeeLabels: array<int, string>} */
+    public function snapshot(?string $period, bool $includeDetail = false): array
+    {
+        $entries = $this->records($period, $includeDetail)->keyBy('id')->map(function (SnpRecord $record) use ($includeDetail): array {
+            $letterYear = $record->tanggal_surat?->year ?? 0;
+            $legacyRound = $record->putaran->first()?->id;
+            $initialStage = ($record->getRelations()['tahapanProses'] ?? null)?->first()?->id;
+            $active = $this->activeContext($record, $legacyRound);
+            $items = $record->butirSnp->map(function (SnpButir $butir) use ($record, $active, $includeDetail): array {
+                return [
+                    'record_id' => $record->id,
+                    'butir' => $butir,
+                    'state' => $this->state($record, $butir, $active),
+                    'deliverables' => $includeDetail
+                        ? ($butir->reviews->first($active)?->deliverables ?: $butir->kompilasis->first($active)?->deliverables)
+                        : null,
+                    'committee_ids' => $butir->butirPics->pluck('komite_id')->filter()->map(fn ($id): int => (int) $id)->unique()->values()->all() ?: [0],
+                    'unit_ids' => $butir->butirPics->pluck('unit_kerja_id')->filter()->map(fn ($id): int => (int) $id)->unique()->values()->all(),
+                ];
+            });
+
+            return [
+                'record' => $record,
+                'year' => $letterYear > 0 ? (string) $letterYear : 'Tanpa tanggal',
+                'area_id' => (int) ($record->cluster?->id ?? 0),
+                'responded' => $record->butirSnp->contains(fn (SnpButir $butir): bool => $butir->tanggapanUnit->contains(
+                    fn (SnpTanggapan $response): bool => $this->isInitialResponse($response, $initialStage, $legacyRound),
+                )),
+                'items' => $items,
+                'counts' => $this->counts(1, $items),
+                'committee_ids' => $items->pluck('committee_ids')->collapse()->unique()->values()->all(),
+                'unit_ids' => $items->pluck('unit_ids')->collapse()->unique()->values()->all(),
+            ];
+        });
+
+        $committeeIds = $entries->pluck('committee_ids')->collapse()->unique()->sort()->all();
+        $committees = Komite::query()->whereKey($committeeIds)->get(['id', 'kode_komite', 'nama_komite'])->keyBy('id');
+        $committeeLabels = collect($committeeIds)->mapWithKeys(fn (int $id): array => [
+            $id => $committees->get($id)?->kode_komite ?: ($committees->get($id)?->nama_komite ?? 'Komite belum ditetapkan'),
+        ])->all();
+        $units = UnitKerja::query()->whereKey($entries->pluck('unit_ids')->collapse()->unique()->all())
+            ->with('direktorat:id,nama_direktorat')->get(['id', 'direktorat_id', 'nama_unit', 'kode_unit'])->keyBy('id');
+
+        return compact('entries', 'units', 'committeeLabels');
+    }
+
+    /** @return list<array> */
+    private function areas(Collection $entries): array
+    {
+        return $entries->groupBy('area_id')->map(function (Collection $letters, int $id): array {
+            return [
+                'id' => $id,
+                'label' => $letters->first()['record']->cluster?->nama_cluster ?? 'Area belum ditetapkan',
+                'counts' => $this->counts($letters->count(), $letters->pluck('items')->collapse()),
+                'by_committee' => $letters->groupBy('committee_ids')->map->count()->all(),
+                'by_period' => $letters->countBy(fn (array $entry): string => isset(SnpRecord::PERIODE_DEWAS[$entry['record']->periode_dewas])
+                    ? $entry['record']->periode_dewas
+                    : 'belum')->all(),
+                'letter_ids' => $letters->pluck('record.id')->all(),
+            ];
+        })->sortBy('label', SORT_NATURAL | SORT_FLAG_CASE)->values()->all();
+    }
+
+    /** @return array{direktorat: list<array>, unit: list<array>} */
+    private function picGroups(Collection $items, Collection $units): array
+    {
+        $openItems = $items->whereIn('state', self::IN_PROGRESS);
+        $directorates = $units->pluck('direktorat')->filter()->keyBy('id');
+        $forDirectorate = $openItems->groupBy(fn (array $item): array => $units->only($item['unit_ids'])
+            ->pluck('direktorat_id')->filter()->unique()->all());
+
+        $rows = fn (Collection $groups, callable $label): array => $groups->map(fn (Collection $group, int $id): array => [
+            'id' => $id,
+            'label' => $label($id),
+            'total' => $group->count(),
+            'letter_ids' => $group->pluck('record_id')->unique()->values()->all(),
+        ])->filter(fn (array $row): bool => $row['label'] !== null)
+            ->sortBy([['total', 'desc'], ['label', 'asc']])->values()->all();
+
+        return [
+            'direktorat' => $rows($forDirectorate, fn (int $id): ?string => $directorates->get($id)?->nama_direktorat),
+            'unit' => $rows($openItems->groupBy('unit_ids'), fn (int $id): ?string => $units->get($id)?->nama_unit),
         ];
     }
 
     /** @return array<string, int> */
-    private function totals(): array
+    private function counts(int $letters, Collection $items): array
     {
-        return ['surat' => 0, ...self::EMPTY_STATES];
+        return ['surat' => $letters, ...self::EMPTY_STATES, ...$items->countBy('state')->all()];
     }
 
     /** @return Collection<int, SnpRecord> */
-    private function records(?string $period): Collection
+    private function records(?string $period, bool $includeDetail): Collection
     {
         $query = SnpRecord::query();
         $hasStages = $query->getModel()->getConnection()->getSchemaBuilder()->hasColumn('tb_record', 'tahap_aktif_id');
         $context = ['id', 'id_butir_snp', 'putaran_id', ...($hasStages ? ['tahap_id'] : [])];
 
         return $query
-            ->select('id', 'id_snp', 'nomor_surat', 'perihal_surat', 'tanggal_surat', 'status', 'putaran_aktif_id')
+            ->select('id', 'id_snp', 'nomor_surat', 'perihal_surat', 'tanggal_surat', 'status', 'putaran_aktif_id', 'periode_dewas', 'cluster_id', 'sub_cluster_id')
+            ->when($includeDetail, fn ($query) => $query->addSelect('jth_tempo')->with('subCluster:id,nama_sub_cluster'))
             ->where('status', '!=', SuratStatus::Draft->value)
             ->when($period !== null, fn ($query) => $query->where('periode_dewas', $period))
             ->when($hasStages, fn ($query) => $query->addSelect('tahap_aktif_id')
                 ->with(['tahapanProses' => fn ($stages) => $stages->select('id', 'record_id')->where('tahap_proses', TahapProses::TanggapanAwal->value)]))
+            ->when($includeDetail && $hasStages, fn ($query) => $query->with('tahapAktif:id,jatuh_tempo'))
             ->with([
+                'cluster:id,nama_cluster',
                 'putaran' => fn ($rounds) => $rounds->select('id', 'record_id')->where('nomor_putaran', 0),
                 'butirSnp' => fn ($butirs) => $butirs->select('id', 'id_snp', 'id_butir_snp', 'status')
+                    ->when($includeDetail, fn ($query) => $query->addSelect('butir_snp'))
                     ->where('status', '!=', SuratStatus::Draft->value)
                     ->with([
-                        'butirPics' => fn ($pics) => $pics->select('id_butir_snp', 'komite_id')->where('jenis_pic', 'komite'),
+                        'butirPics' => fn ($pics) => $pics->select('id_butir_snp', 'komite_id', 'unit_kerja_id')->whereIn('jenis_pic', ['komite', 'utama', 'pendukung']),
                         'tanggapanUnit' => fn ($input) => $input->select($context)->whereRaw("TRIM(tanggapan) <> ''"),
                         'tindakLanjuts' => fn ($input) => $input->select([...$context, 'putaran_tl'])->whereRaw("TRIM(tindak_lanjut) <> ''"),
-                        'kompilasis' => fn ($compilations) => $compilations->select($context)->where('status', 'dalam_proses_reviu_dewas'),
-                        'reviews' => fn ($reviews) => $reviews->select([...$context, 'status', 'tahap_review', 'putaran_tl'])->orderByDesc('id'),
+                        'kompilasis' => fn ($compilations) => $compilations->select([...$context, ...($includeDetail ? ['deliverables'] : [])])
+                            ->where('status', 'dalam_proses_reviu_dewas')->orderByDesc('id'),
+                        'reviews' => fn ($reviews) => $reviews->select([...$context, 'status', 'tahap_review', 'putaran_tl', ...($includeDetail ? ['deliverables'] : [])])
+                            ->orderByDesc('id'),
                     ]),
             ])
             ->orderByDesc('tanggal_surat')
@@ -123,15 +190,19 @@ class SnpDashboard
             : $response->putaran_id === null || (int) $response->putaran_id === $legacyRound;
     }
 
-    private function state(SnpRecord $record, SnpButir $butir, ?int $legacyRound): string
+    private function activeContext(SnpRecord $record, ?int $legacyRound): Closure
     {
         $stage = $record->getRawOriginal('tahap_aktif_id');
         $round = $record->putaran_aktif_id ?? $legacyRound;
-        $active = static fn (Model $row): bool => $stage !== null
+
+        return static fn (Model $row): bool => $stage !== null
             ? (int) $row->getRawOriginal('tahap_id') === (int) $stage
             : $row->getRawOriginal('tahap_id') === null
                 && ((int) $row->putaran_id === (int) $round || ($record->putaran_aktif_id === null && $row->putaran_id === null));
+    }
 
+    private function state(SnpRecord $record, SnpButir $butir, Closure $active): string
+    {
         $review = $butir->reviews->first($active);
         $decision = $record->statusSurat()?->isClosed() ? $record->status : $review?->status;
         if ($decision === ReviuStatus::TidakDapatDitindaklanjuti->value || $butir->status === ReviuStatus::TidakDapatDitindaklanjuti->value) {

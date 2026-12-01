@@ -197,6 +197,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/snp/dashboard', [DashboardSnpController::class, 'index'])
         ->name('snp.dashboard');
+    Route::get('/snp/dashboard/detil', [DashboardSnpController::class, 'detail'])
+        ->name('snp.dashboard.detail');
 
     Route::get('/snp/perekaman', [PerekamanSnpController::class, 'index'])
         ->name('snp.perekaman');
