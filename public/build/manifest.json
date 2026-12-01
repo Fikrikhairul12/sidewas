@@ -16,7 +16,7 @@
     "src": "node_modules/leaflet/dist/images/marker-icon.png"
   },
   "resources/css/app.css": {
-    "file": "assets/app-DjAbxGn2.css",
+    "file": "assets/app-CrWvT9bS.css",
     "src": "resources/css/app.css",
     "isEntry": true,
     "name": "app",
@@ -25,7 +25,7 @@
     ]
   },
   "resources/css/kunjungan.css": {
-    "file": "assets/kunjungan-mkjV9n19.css",
+    "file": "assets/kunjungan-BzmXrFD6.css",
     "src": "resources/css/kunjungan.css",
     "isEntry": true,
     "name": "kunjungan",
@@ -33,12 +33,21 @@
       "kunjungan.css"
     ]
   },
+  "resources/css/snp.css": {
+    "file": "assets/snp-9K5wn9D4.css",
+    "src": "resources/css/snp.css",
+    "isEntry": true,
+    "name": "snp",
+    "names": [
+      "snp.css"
+    ]
+  },
   "resources/fonts/kunjungan/plus-jakarta-sans-latin.woff2": {
     "file": "assets/plus-jakarta-sans-latin-eXO_dkmS.woff2",
     "src": "resources/fonts/kunjungan/plus-jakarta-sans-latin.woff2"
   },
   "resources/js/app.js": {
-    "file": "assets/app-Bcld6kCM.js",
+    "file": "assets/app-BGYAubSn.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,
@@ -71,7 +80,7 @@
     "src": "resources/js/kunjungan/monev-map-data.json"
   },
   "resources/js/snp-butir-editor.js": {
-    "file": "assets/snp-butir-editor-Dc1JInu1.js",
+    "file": "assets/snp-butir-editor-CkjjrBKB.js",
     "name": "snp-butir-editor",
     "src": "resources/js/snp-butir-editor.js",
     "isDynamicEntry": true,

@@ -1,0 +1,36 @@
+<?php
+
+namespace App\View;
+
+use App\Models\User;
+use App\Services\IsianUnitTahapService;
+use App\Services\ReviuPutaranService;
+
+class SnpNavigation
+{
+    /** @return list<array{label: string, route: string, match: string}> */
+    public static function links(?User $user): array
+    {
+        if ($user === null) {
+            return [];
+        }
+
+        $perekaman = $user->canAccessSnpPerekaman();
+        $showTindakLanjut = ! ReviuPutaranService::enabled() || IsianUnitTahapService::enabled();
+        $links = [
+            ['Dashboard', 'snp.dashboard', 'snp.dashboard', $perekaman],
+            ['Perekaman', 'snp.perekaman', 'snp.perekaman', $perekaman],
+            ['Tanggapan', 'snp.tanggapan.index', 'snp.tanggapan.*', $user->canAccessSnpTanggapan()],
+            ['Kompilasi', 'snp.kompilasi.index', 'snp.kompilasi.*', $user->canAccessSnpKompilasi()],
+            ['Reviu', 'snp.reviu.index', 'snp.reviu.*', $user->canAccessSnpReview()],
+            ['Tindak Lanjut', 'snp.tindak-lanjut.index', 'snp.tindak-lanjut.*', $showTindakLanjut && $user->canAccessSnpTindakLanjut()],
+            ['Cetak Laporan', 'snp.report.index', 'snp.report.*', $user->canAccessSnpReport()],
+        ];
+
+        return collect($links)
+            ->filter(fn (array $link): bool => $link[3])
+            ->map(fn (array $link): array => ['label' => $link[0], 'route' => $link[1], 'match' => $link[2]])
+            ->values()
+            ->all();
+    }
+}

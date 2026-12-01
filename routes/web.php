@@ -36,6 +36,7 @@ use App\Http\Controllers\Rawas\ReviuRawasController;
 use App\Http\Controllers\Rawas\TindakLanjutRawasController;
 use App\Http\Controllers\ReportDocumentController;
 use App\Http\Controllers\ReviuPutaranController;
+use App\Http\Controllers\Snp\DashboardSnpController;
 use App\Http\Controllers\Snp\KompilasiSnpController;
 use App\Http\Controllers\Snp\PerekamanSnpController;
 use App\Http\Controllers\Snp\ReportSnpController;
@@ -194,6 +195,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
 // TODO: SNP
 Route::middleware(['auth', 'verified'])->group(function () {
+    Route::get('/snp/dashboard', [DashboardSnpController::class, 'index'])
+        ->name('snp.dashboard');
+
     Route::get('/snp/perekaman', [PerekamanSnpController::class, 'index'])
         ->name('snp.perekaman');
 

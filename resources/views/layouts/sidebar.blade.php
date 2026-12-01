@@ -3,6 +3,7 @@
     $reviuPutaran = \App\Services\ReviuPutaranService::enabled();
     $showTindakLanjut = ! $reviuPutaran || \App\Services\IsianUnitTahapService::enabled();
     $isSuperAdmin = $user?->isSuperAdmin() ?? false;
+    $snpEntry = ($snpLinks ?? \App\View\SnpNavigation::links($user))[0]['route'] ?? null;
 
     $link = static fn (string $label, string $route, string $match, bool $available, string $icon = 'document'): array => compact(
         'label', 'route', 'match', 'available', 'icon',
@@ -20,14 +21,7 @@
             $link('Statistik', 'dashboard', 'dashboard', true, 'statistics'),
         ],
         'Pengawasan' => [
-            $module('SNP Dewas', 'snp.*', [
-                $link('Perekaman', 'snp.perekaman', 'snp.perekaman', $user?->canAccessSnpPerekaman() ?? false),
-                $link('Tanggapan', 'snp.tanggapan.index', 'snp.tanggapan.*', $user?->canAccessSnpTanggapan() ?? false),
-                ...($showTindakLanjut ? [$link('Tindak Lanjut', 'snp.tindak-lanjut.index', 'snp.tindak-lanjut.*', $user?->canAccessSnpTindakLanjut() ?? false)] : []),
-                $link('Kompilasi', 'snp.kompilasi.index', 'snp.kompilasi.*', $user?->canAccessSnpKompilasi() ?? false),
-                $link('Reviu', 'snp.reviu.index', 'snp.reviu.*', $user?->canAccessSnpReview() ?? false),
-                $link('Cetak Laporan', 'snp.report.index', 'snp.report.*', $user?->canAccessSnpReport() ?? false),
-            ]),
+            $link('SNP Dewas', $snpEntry ?? 'snp.dashboard', 'snp.*', $snpEntry !== null),
             $module('Ragab', 'ragab.*', [
                 $link('Perekaman', 'ragab.perekaman', 'ragab.perekaman', $user?->canAccessRagabPerekaman() ?? false),
                 $link('Tindak Lanjut', 'ragab.tindak-lanjut.index', 'ragab.tindak-lanjut.*', $user?->canAccessRagabTindakLanjut() ?? false),

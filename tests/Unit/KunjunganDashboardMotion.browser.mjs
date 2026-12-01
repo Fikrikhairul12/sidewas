@@ -124,7 +124,7 @@ try {
     const panel = '#workspace-dialog';
     const toggle = '[data-workspace-toggle]';
     const closeButton = '[data-workspace-close]';
-    const snp = 'summary[aria-label="SNP Dewas"]';
+    const snp = 'a[aria-label="SNP Dewas"]';
     const checkOverflow = async () => {
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     };
@@ -168,8 +168,11 @@ try {
     }
 
     async function checkDrawerClosed(before) {
-        await page.waitForFunction(() => !document.querySelector('#workspace-dialog').open
-            && document.activeElement === document.querySelector('[data-workspace-toggle]'));
+        await page.waitForFunction(() => {
+            const button = document.querySelector('[data-workspace-toggle]');
+            return !document.querySelector('#workspace-dialog').open
+                && document.activeElement === button && button.getAttribute('aria-expanded') === 'false';
+        });
         await page.waitForSelector(panel, { hidden: true });
         assert.equal(await page.$eval(toggle, button => button.getAttribute('aria-expanded')), 'false');
         assert.deepEqual(await layout(), before);
@@ -179,9 +182,9 @@ try {
     assert.equal(await page.$eval(toggle, button => button.textContent.trim()), 'Workspace');
     assert.ok(await page.$eval('.workspace-navbar', nav => nav.scrollWidth <= nav.clientWidth));
     const dashboardLayout = await openDrawer();
-    await page.click(snp);
-    await page.waitForSelector('details[open] a[href$="/snp/perekaman"]', { visible: true });
-    const mainIcons = await page.$$eval(':is(a[aria-label="Kunjungan Kerja"], summary[aria-label="SNP Dewas"]) > svg.sidewas-sidebar-icon',
+    assert.match(await page.$eval(snp, link => link.href), /\/snp\/dashboard$/);
+    assert.equal(await page.$('summary[aria-label="SNP Dewas"]'), null);
+    const mainIcons = await page.$$eval(':is(a[aria-label="Kunjungan Kerja"], a[aria-label="SNP Dewas"]) > svg.sidewas-sidebar-icon',
         icons => icons.map(icon => Array.from(icon.children, part => part.getAttribute('d'))));
     assert.equal(mainIcons.length, 2);
     assert.deepEqual(mainIcons[0], mainIcons[1]);
@@ -274,8 +277,9 @@ try {
     await page.setViewport({ width: 390, height: 640 });
     await checkInitiallyClosed();
     const mobileLayout = await openDrawer();
-    await page.click(snp);
-    await page.waitForSelector('details[open] a[href$="/snp/perekaman"]', { visible: true });
+    await page.waitForSelector(snp, { visible: true });
+    await page.click('summary[aria-label="Ragab"]');
+    await page.waitForSelector('details[open] a[href$="/ragab/perekaman"]', { visible: true });
     const headerStayedPut = await page.$eval('.sidewas-sidebar-nav', nav => {
         const header = nav.previousElementSibling;
         const start = header.getBoundingClientRect().top;

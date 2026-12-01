@@ -1,0 +1,121 @@
+<?php
+
+use App\Models\SnpRecord;
+use App\Models\SuratTahap;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+uses(TestCase::class);
+
+require_once __DIR__.'/WorkflowTestSetup.php';
+
+test('SNP dashboard counts each letter once and filters its summaries by the recorded Dewas period', function () {
+    setUpWorkflowTestDatabase();
+    $this->withoutVite();
+    $user = workflowUser('super_admin');
+    $db = DB::connection('mysql_snp');
+    DB::table('tb_komite')->where('id', 1)->update(['kode_komite' => 'KAAI']);
+    $secondCommittee = DB::table('tb_komite')->insertGetId(['nama_komite' => 'Komite kedua', 'kode_komite' => 'KPMR']);
+
+    $letter = function (string $number, string $date, ?string $period, string $status) use ($db): SnpRecord {
+        $id = $db->table('tb_record')->insertGetId([
+            'id_snp' => $number, 'nomor_surat' => $number, 'tanggal_surat' => $date, 'periode_dewas' => $period, 'status' => $status,
+        ]);
+
+        return SnpRecord::findOrFail($id);
+    };
+    $butir = function (SnpRecord $letter, int $number, ?int $committee = 1) use ($db): string {
+        $key = $letter->id_snp.'.'.$number;
+        $db->table('tb_butir_snp')->insert(['id_snp' => $letter->id_snp, 'id_butir_snp' => $key, 'butir_snp' => 'Butir uji']);
+        if ($committee !== null) {
+            $db->table('tb_butir_pic')->insert(['id_butir_snp' => $key, 'jenis_pic' => 'komite', 'komite_id' => $committee]);
+        }
+
+        return $key;
+    };
+
+    $closed = $letter('SNP-SELESAI', '2026-01-10', '2021-2026', 'tindak_lanjut_sesuai');
+    $closedButir = $butir($closed, 1);
+    $butir($closed, 2);
+    $butir($closed, 3, $secondCommittee);
+    foreach (['Tanggapan unit pertama', 'Tanggapan unit kedua'] as $content) {
+        $db->table('tb_tanggapan')->insert(['id_butir_snp' => $closedButir, 'tanggapan' => $content]);
+    }
+
+    $revised = $letter('SNP-REVISI', '2026-11-25', '2026-2031', 'proses_tindak_lanjut_belum_sesuai');
+    $revisedButir = $butir($revised, 1);
+    $initial = SuratTahap::factory()->forSurat($revised)->create();
+    $current = SuratTahap::factory()->forSurat($revised)->tindakLanjut(1)->create();
+    $db->table('tb_record')->where('id', $revised->id)->update(['tahap_aktif_id' => $current->id]);
+    $db->table('tb_tanggapan')->insert(['id_butir_snp' => $revisedButir, 'tahap_id' => $initial->id, 'tanggapan' => '   ']);
+    $db->table('tb_tindak_lanjut')->insert(['id_butir_snp' => $revisedButir, 'tahap_id' => $current->id, 'tindak_lanjut' => 'Isian putaran perbaikan']);
+    $db->table('tb_kompilasi')->insert(['id_butir_snp' => $revisedButir, 'tahap_id' => $initial->id, 'status' => 'dalam_proses_reviu_dewas']);
+
+    $review = $letter('SNP-REVIU', '2025-12-22', null, 'proses');
+    $reviewButir = $butir($review, 1, $secondCommittee);
+    $initial = SuratTahap::factory()->forSurat($review)->create();
+    $db->table('tb_record')->where('id', $review->id)->update(['tahap_aktif_id' => $initial->id]);
+    $db->table('tb_tanggapan')->insert(['id_butir_snp' => $reviewButir, 'tahap_id' => $initial->id, 'tanggapan' => 'Sudah ditanggapi']);
+    $db->table('tb_kompilasi')->insert(['id_butir_snp' => $reviewButir, 'tahap_id' => $initial->id, 'status' => 'dalam_proses_reviu_dewas']);
+
+    $butir($letter('SNP-TIDAK-DAPAT', '2026-11-04', '2026-2031', 'tidak_dapat_ditindaklanjuti'), 1, null);
+    $butir($letter('SNP-BELUM', '2026-11-06', '2026-2031', 'terbit'), 1, null);
+    $butir($letter('SNP-DRAFT', '2026-11-08', '2026-2031', 'draft'), 1);
+
+    $this->actingAs($user);
+    $response = $this->get(route('snp.dashboard'))->assertOk()
+        ->assertSee('Tanggapan awal Direksi')
+        ->assertSee('Lihat 3 surat tanpa tanggapan awal')
+        ->assertSee('Rekap Status Tindak Lanjut SNP per Komite')
+        ->assertSee('Rekap Status Tindak Lanjut SNP per Tahun')
+        ->assertDontSee('SNP-DRAFT');
+
+    expect($response->viewData('counts'))
+        ->toBe(['surat' => 5, 'selesai' => 3, 'reviu' => 1, 'kompilasi' => 1, 'direksi' => 1, 'tidak_dapat' => 1])
+        ->and($response->viewData('responded'))->toBe(2)
+        ->and($response->viewData('pending')->pluck('id_snp')->all())->toBe(['SNP-REVISI', 'SNP-BELUM', 'SNP-TIDAK-DAPAT'])
+        ->and(array_column($response->viewData('years'), 'label'))->toBe(['2025', '2026']);
+
+    $committees = collect($response->viewData('committees'))->keyBy('label');
+    expect($committees['KAAI']['counts']['surat'])->toBe(2)
+        ->and($committees['KPMR']['counts']['surat'])->toBe(2)
+        ->and($committees['KAAI']['counts']['selesai'])->toBe(2);
+
+    $filtered = $this->get(route('snp.dashboard', ['periode_dewas' => '2026-2031']))->assertOk()
+        ->assertSee('Lihat 3 surat tanpa tanggapan awal');
+    expect($filtered->viewData('counts'))->toBe(['surat' => 3, 'selesai' => 0, 'reviu' => 0, 'kompilasi' => 1, 'direksi' => 1, 'tidak_dapat' => 1])
+        ->and(array_column($filtered->viewData('years'), 'label'))->toBe(['2026']);
+
+    $this->get(route('snp.dashboard', ['periode_dewas' => '2016-2021']))->assertOk()
+        ->assertSee('Belum ada surat terbit pada periode ini.');
+});
+
+test('workspace has one SNP entry and the module navbar honors existing permissions and workflow settings', function () {
+    setUpWorkflowTestDatabase(false);
+    $this->withoutVite();
+    config(['sidewas.reviu_putaran_enabled' => true, 'sidewas.alur_revisi_enabled' => false]);
+
+    $this->get(route('snp.dashboard'))->assertRedirect(route('login'));
+    $this->actingAs(User::factory()->create())->get(route('snp.dashboard'))->assertForbidden();
+
+    $this->actingAs(workflowUser('pic_snp'));
+    $response = $this->get(route('snp.dashboard'))->assertOk();
+    $document = new DOMDocument;
+    $document->loadHTML($response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+    $xpath = new DOMXPath($document);
+    $workspaceLinks = $xpath->query('//dialog[@id="workspace-dialog"]//a[contains(@href, "/snp/")]');
+    $navbarLinks = $xpath->query('//nav[@aria-label="Navigasi SNP Dewas"]//a');
+
+    expect($workspaceLinks->length)->toBe(1)
+        ->and($workspaceLinks->item(0)->getAttribute('href'))->toBe(route('snp.dashboard'))
+        ->and($navbarLinks->item(0)->getAttribute('aria-current'))->toBe('page')
+        ->and(array_map(fn (DOMElement $link): string => trim($link->textContent), iterator_to_array($navbarLinks)))
+        ->toBe(['Dashboard', 'Perekaman', 'Tanggapan', 'Reviu', 'Cetak Laporan']);
+    $this->get(route('snp.kompilasi.index'))->assertForbidden();
+
+    config(['sidewas.reviu_putaran_enabled' => false]);
+    $this->get(route('snp.perekaman'))->assertOk()
+        ->assertSee('aria-label="Navigasi SNP Dewas"', false)
+        ->assertSee('href="'.route('snp.tindak-lanjut.index').'"', false);
+});

@@ -1,3 +1,7 @@
+@php
+    $isSnp = request()->routeIs('snp.*');
+    $isSnpDashboard = request()->routeIs('snp.dashboard');
+@endphp
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
 
@@ -6,7 +10,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
-    <title>{{ config('app.name', 'Laravel') }}</title>
+    <title>{{ $isSnpDashboard ? 'Dashboard SNP Dewas | SIDEWAS' : config('app.name', 'Laravel') }}</title>
     <link rel="icon" href="{{ asset('storage/images/icon-sidewas.png') }}">
 
     <!-- Fonts -->
@@ -15,11 +19,15 @@
 
     <!-- Scripts -->
     @vite(['resources/css/app.css', 'resources/js/app.js'])
+    @if ($isSnp)
+        @vite('resources/css/snp.css')
+    @endif
 </head>
 
 <body class="font-sans antialiased">
     @php
         $headerUser = Auth::user();
+        $snpLinks = $isSnp ? \App\View\SnpNavigation::links($headerUser) : null;
         $headerAvatar = $headerUser?->avatar;
         $headerAvatarUrl = null;
 
@@ -41,9 +49,12 @@
         @include('layouts.sidebar')
 
         {{-- Main Content --}}
-        <div class="sidewas-workspace-main flex min-h-screen flex-col">
+        <div @class(['sidewas-workspace-main flex min-h-screen flex-col', 'snp-workspace' => $isSnp])>
 
             {{-- Top Header --}}
+            @if ($isSnp)
+                @include('layouts.snp.navbar')
+            @else
             <header class="sticky top-0 z-30 border-b border-gray-200 bg-white">
                 <div class="flex h-20 items-center justify-between gap-3 px-4 sm:px-8">
                     <button type="button" data-workspace-toggle aria-controls="workspace-dialog" aria-haspopup="dialog" aria-expanded="false" aria-label="Buka Workspace"
@@ -105,6 +116,7 @@
                     </div>
                 </div>
             </header>
+            @endif
 
             {{-- Optional Breeze Header --}}
             @isset($header)
@@ -116,7 +128,7 @@
             @endisset
 
             {{-- Page Content --}}
-            <main class="flex-1 p-8">
+            <main @class(['flex-1', 'workspace-container snp-dashboard' => $isSnpDashboard, 'p-8' => ! $isSnpDashboard])>
                 {{ $slot }}
             </main>
 
@@ -137,7 +149,7 @@
         </div>
     </div>
     @stack('modals')
-    @if (request()->routeIs('snp.*', 'ragab.*', 'rawas.*', 'djsn.*', 'eksternal.*', 'administrasi.pengajuan.*'))
+    @if (! $isSnpDashboard && request()->routeIs('snp.*', 'ragab.*', 'rawas.*', 'djsn.*', 'eksternal.*', 'administrasi.pengajuan.*'))
         <x-snp-butir-reader />
     @endif
 </body>

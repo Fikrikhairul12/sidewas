@@ -1,7 +1,7 @@
 import Chart from 'chart.js/auto';
 
-const readDashboardData = () => {
-    const payload = document.getElementById('dashboard-chart-data');
+const readDashboardData = (id) => {
+    const payload = document.getElementById(id);
 
     if (!payload) {
         return null;
@@ -94,12 +94,67 @@ const makeBarChart = (canvas, dataset) => {
     });
 };
 
-document.addEventListener('DOMContentLoaded', () => {
-    const dashboardData = readDashboardData();
+const makeSnpYearChart = (canvas, { rows, states }) => {
+    const style = getComputedStyle(canvas);
+    const statusColors = Object.entries(states).map(([key, label]) => ({
+        label,
+        data: rows.map(({ counts }) => counts[key]),
+        backgroundColor: style.getPropertyValue(`--snp-${key}`).trim(),
+        maxBarThickness: 48,
+        borderRadius: 5,
+        stack: 'status',
+        order: 1,
+    }));
+    const trend = style.getPropertyValue('--snp-trend').trim();
 
-    if (!dashboardData) {
-        return;
+    new Chart(canvas, {
+        type: 'bar',
+        data: {
+            labels: rows.map(({ label }) => label),
+            datasets: [
+                ...statusColors,
+                {
+                    type: 'line',
+                    label: 'Jumlah butir SNP',
+                    data: rows.map(({ counts }) => Object.keys(states).reduce((total, key) => total + counts[key], 0)),
+                    stack: 'jumlah',
+                    borderColor: trend,
+                    borderWidth: 2,
+                    backgroundColor: 'rgba(31, 108, 176, 0.10)',
+                    pointBackgroundColor: '#fff',
+                    pointBorderWidth: 2,
+                    pointRadius: 4,
+                    fill: 'origin',
+                    cubicInterpolationMode: 'monotone',
+                },
+            ],
+        },
+        options: {
+            animation: false,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+                legend: { display: false },
+                tooltip: { callbacks: { label: ({ dataset, parsed }) => `${dataset.label}: ${parsed.y} butir` } },
+            },
+            scales: {
+                x: { stacked: true, grid: { display: false } },
+                y: { stacked: true, beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#e6eef6' } },
+            },
+        },
+    });
+};
+
+document.addEventListener('DOMContentLoaded', () => {
+    const dashboardData = readDashboardData('dashboard-chart-data');
+
+    if (dashboardData) {
+        makeBarChart(document.getElementById('suratPerJenisChart'), dashboardData.suratPerJenis);
     }
 
-    makeBarChart(document.getElementById('suratPerJenisChart'), dashboardData.suratPerJenis);
+    const snpCanvas = document.getElementById('snp-year-chart');
+    const snpData = readDashboardData('snp-year-chart-data');
+    if (snpCanvas && snpData) {
+        makeSnpYearChart(snpCanvas, snpData);
+    }
 });

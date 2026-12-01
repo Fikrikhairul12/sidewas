@@ -1,5 +1,6 @@
 @import 'leaflet/dist/leaflet.css';
 @import './kunjungan-monev.css';
+@import './workspace-masthead.css';
 
 html:has(.workflow-drawer[open]) {
     overflow: hidden;
@@ -48,7 +49,7 @@ html:has(.workflow-drawer[open]) {
     flex: 1;
     flex-direction: column;
     color: var(--ink);
-    container: kunjungan-pane / inline-size;
+    container: kunjungan-pane workspace-pane / inline-size;
 }
 
 .kunjungan-workspace :focus-visible {
@@ -67,200 +68,7 @@ html:has(.workflow-drawer[open]) {
     white-space: nowrap;
 }
 
-.workspace-container {
-    width: min(1260px, calc(100% - var(--gutter) - var(--gutter)));
-    margin-inline: auto;
-}
-
-.workspace-header {
-    --workspace-divider-gradient: linear-gradient(90deg, #286fb0, #209eac 65%, #9cc761);
-
-    position: sticky;
-    z-index: 30;
-    top: 0;
-    border-bottom: 3px solid transparent;
-    background:
-        linear-gradient(#fff, #fafdff) padding-box,
-        var(--workspace-divider-gradient) border-box;
-    box-shadow: 0 4px 18px rgba(27, 71, 94, 0.07);
-}
-
-.workspace-header-actions,
-.workspace-brand,
-.workspace-navbar ul,
-.workspace-menu-button,
-.workspace-account-button,
-.workspace-footer .workspace-container {
-    display: flex;
-    align-items: center;
-}
-
-.workspace-masthead {
-    display: grid;
-    min-height: 102px;
-    align-items: center;
-    column-gap: 15px;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas: 'brand navigation actions';
-}
-
-.workspace-brand {
-    min-width: 0;
-    gap: 13px;
-    line-height: 1.15;
-    grid-area: brand;
-}
-
-.workspace-emblem {
-    display: block;
-    width: clamp(86px, 8.8vw, 123px);
-    height: auto;
-    mix-blend-mode: multiply;
-}
-
-.workspace-wordmark {
-    color: #17679c;
-    font-size: 11px;
-    font-weight: 800;
-    letter-spacing: 0.065em;
-}
-
-.workspace-name {
-    border-left: 1px solid var(--line);
-    padding-left: 13px;
-    color: var(--navy);
-    font-size: 16px;
-    font-weight: 800;
-    display: grid;
-    gap: 3px;
-    white-space: nowrap;
-}
-
-.workspace-header-actions {
-    gap: 11px;
-    grid-area: actions;
-    justify-content: flex-end;
-}
-
-.workspace-menu-button,
-.workspace-account-button {
-    min-height: 42px;
-    gap: 8px;
-    border: 1px solid transparent;
-    border-radius: 999px;
-    font-size: 13px;
-    font-weight: 800;
-}
-
-.workspace-menu-button {
-    padding: 0 15px;
-    background: var(--gradient);
-    color: #fff;
-    box-shadow: 0 5px 12px rgba(13, 100, 132, 0.18);
-}
-
-.workspace-menu-button:hover, .btn-primary:hover { background: #105875; }
-
-.workspace-account { position: relative; }
-.workspace-account-button { padding: 2px 6px 2px 3px; }
-.workspace-account-button:hover {
-    border-color: var(--line);
-    background: var(--wash);
-}
-
-.workspace-avatar {
-    display: grid;
-    width: 34px;
-    height: 34px;
-    flex: none;
-    place-items: center;
-    border-radius: 50%;
-    background: #e0f0ee;
-    color: #166e68;
-    object-fit: cover;
-}
-
-.workspace-account-name {
-    max-width: 100px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.workspace-account-menu {
-    position: absolute;
-    z-index: 1;
-    top: calc(100% + 8px);
-    right: 0;
-    width: 152px;
-    padding: 5px;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    background: var(--panel);
-    box-shadow: var(--shadow);
-}
-
-.workspace-account-menu a,
-.workspace-account-menu button {
-    display: block;
-    width: 100%;
-    padding: 9px 12px;
-    border-radius: 8px;
-    text-align: left;
-    font-weight: 700;
-}
-
-.workspace-account-menu a:hover,
-.workspace-account-menu button:hover { background: var(--wash); }
-.workspace-account-menu button { color: #a33241; }
-
-.workspace-navbar {
-    overflow-x: auto;
-    padding: 7px 4px 9px;
-    scroll-padding-inline: 6px;
-    scrollbar-width: thin;
-    grid-area: navigation;
-    min-width: 0;
-}
-
-.workspace-navbar ul {
-    width: max-content;
-    gap: 2px;
-    border: 1px solid var(--line-soft);
-    padding: 4px;
-    margin-inline: auto;
-    border-radius: 999px;
-    background: #f1f5f9;
-}
-
-.workspace-navbar a {
-    display: block;
-    padding: 9px 14px;
-    color: var(--muted);
-    font-size: 13px;
-    font-weight: 800;
-    line-height: normal;
-    white-space: nowrap;
-    position: relative;
-    isolation: isolate;
-    border-radius: 999px;
-}
-
-.workspace-navbar a[aria-current="page"] { color: #fff; }
-
-.workspace-nav-indicator {
-    position: absolute;
-    z-index: -1;
-    inset: 0;
-    border-radius: inherit;
-    background: linear-gradient(rgb(15 42 69 / 0.46), rgb(15 42 69 / 0.46)),
-        linear-gradient(110deg, #1898b6 0%, #2fa59a 30%, #6cc3a6 50%, #2fa59a 70%, #1898b6 100%);
-    box-shadow: 0 8px 20px rgb(24 152 182 / 0.30);
-}
-
-.workspace-navbar a:not([aria-current]):hover {
-    color: var(--brand);
-}
+.btn-primary:hover { background: #105875; }
 
 .workspace-skip-link {
     position: fixed;
@@ -294,6 +102,8 @@ html:has(.workflow-drawer[open]) {
 }
 
 .workspace-footer .workspace-container {
+    display: flex;
+    align-items: center;
     min-height: 52px;
     flex-wrap: wrap;
     justify-content: space-between;
@@ -1860,23 +1670,12 @@ a.stat-card:hover {
 .report-item { margin-top: 8px; }
 .report-meta h3 { margin-top: 5px; }
 
-@container kunjungan-pane (max-width: 1320px) {
-    .workspace-masthead {
-        grid-template-columns: minmax(0, 1fr) auto;
-        grid-template-areas: 'brand actions' 'navigation navigation';
-        row-gap: 2px;
-        padding-block: 9px 0;
-    }
-}
-
 @container kunjungan-pane (max-width: 1050px) {
     .overview-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .overview-trend { grid-column: 1 / -1; }
 }
 
 @container kunjungan-pane (max-width: 780px) {
-    .workspace-account-name { display: none; }
-    .workspace-navbar a { font-size: 12.5px; }
     .overview-number { font-size: 32px; }
     .overview-trend .overview-number { font-size: 42px; }
     .page-header-card {
@@ -1899,27 +1698,6 @@ a.stat-card:hover {
 }
 
 @media (max-width: 500px) {
-    .workspace-masthead { column-gap: 8px; padding-block: 9px 3px; }
-    .workspace-brand { gap: 8px; }
-    .workspace-emblem { width: clamp(61px, 19vw, 74px); flex: none; }
-    .workspace-wordmark { font-size: 10px; }
-    .workspace-name {
-        min-width: 0;
-        gap: 2px;
-        padding-left: 8px;
-        font-size: 12px;
-        white-space: normal;
-    }
-    .workspace-navbar a {
-        padding: 8px clamp(5px, 1.25vw, 9px);
-        font-size: 11px;
-    }
-    .workspace-header-actions { gap: 5px; }
-    .workspace-menu-button {
-        min-height: 38px;
-        padding-inline: 9px;
-        font-size: 11px;
-    }
     .workspace-content { padding-block: 22px 30px; }
     .page-header-card { margin-bottom: 17px; }
 
@@ -1941,19 +1719,6 @@ a.stat-card:hover {
         justify-self: start;
     }
     .input, .select, .textarea, .check-picker-search input { font-size: 16px; }
-}
-
-@media (max-width: 440px) {
-    .workspace-menu-button {
-        min-width: 40px;
-        min-height: 40px;
-        justify-content: center;
-    }
-
-    .workspace-menu-button span,
-    .workspace-account-button > svg { display: none; }
-
-    .workspace-account-button { padding-inline: 3px; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -1991,42 +1756,6 @@ a.stat-card:hover {
         box-shadow: 0 6px 13px rgba(15, 97, 136, 0.18);
     }
 
-    .dashboard-header {
-        --workspace-divider-gradient: linear-gradient(90deg, #1f6cb0, #17a2b8 43%, #37bc79 65%,
-            #80ca3e 81%, #a6d539 97%, #1f6cb0);
-        background-size: 100% 100%, 200% 100%;
-        animation: workspace-divider-flow 8s linear infinite;
-    }
-
-    .dashboard-header .workspace-nav-indicator {
-        background-size: 100% 100%, 250% 100%;
-        animation: workspace-active-tab-flow 3.2s linear infinite;
-    }
-
-    .dashboard-header .workspace-menu-button {
-        position: relative;
-        isolation: isolate;
-    }
-
-    .dashboard-header .workspace-menu-button:hover { transform: none; }
-
-    .dashboard-header .workspace-menu-button::after {
-        position: absolute;
-        z-index: -1;
-        inset: 0;
-        border-radius: inherit;
-        background: linear-gradient(105deg, transparent, rgb(255 255 255 / 0.16), transparent)
-            -60% 0 / 35% 100% no-repeat;
-        /* Keep the highlight faint where it passes behind the label and icon. */
-        mask-image: linear-gradient(#000, rgb(0 0 0 / 0.14) 25% 75%, #000);
-        pointer-events: none;
-        content: '';
-        animation: workspace-button-shine 6.4s ease-in-out 1s infinite;
-    }
-
-    .workspace-navbar a { transition: color 250ms ease; }
-
-    .workspace-account-menu:not([hidden]) { animation: content-enter 180ms var(--motion-ease) both; }
     .report-progress span { animation: grow-horizontal 540ms var(--motion-ease) both; transform-origin: left; }
 
     .month-bar:not(.empty) {
@@ -2051,37 +1780,10 @@ a.stat-card:hover {
     .map-region-button .monev-region-bar > span { animation: grow-horizontal 460ms var(--motion-ease) both; transform-origin: left; }
 }
 
-@keyframes workspace-divider-flow {
-    /* Move the gradient left by one full tile. */
-    from { background-position: 0 0, 0 0; }
-    to { background-position: 0 0, 200% 0; }
-}
-
-@keyframes workspace-active-tab-flow {
-    /* The mint highlight is outside the pill while the gradient pauses. */
-    from { background-position: 0 0, calc(-100% / 3) 0; }
-    68%, 100% { background-position: 0 0, -200% 0; }
-}
-
-@keyframes workspace-button-shine {
-    0% { background-position: -60% 0; }
-    22%, 100% { background-position: 160% 0; }
-}
-
 @keyframes map-point-pulse {
     0% { opacity: 0; transform: scale(0.8); }
     14% { opacity: 0.65; }
     80%, 100% { opacity: 0; transform: scale(2.1); }
-}
-
-@keyframes content-enter {
-    from { opacity: 0; transform: translateY(7px); }
-    to { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes grow-vertical {
-    from { transform: scaleY(0); }
-    to { transform: scaleY(1); }
 }
 
 @keyframes grow-horizontal {
