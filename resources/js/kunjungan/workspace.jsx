@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import logo from './logo-pepd.png';
+import logo from './logo-sidewas.png';
 import { DecisionProvider, Icon, PostForm } from './ui.jsx';
 import { Dashboard } from './dashboard.jsx';
 import { Approvals, VisitDetail } from './decisions.jsx';
@@ -56,7 +56,7 @@ function WorkspaceHeader({ workspace, dashboard, monev }) {
         <header className={'workspace-header' + (dashboard ? ' dashboard-header' : '') + (monev ? ' monev-header' : '')}>
             <div className="workspace-container workspace-masthead">
                 <a href={workspace.dashboardUrl} className="workspace-brand" aria-label="SIDEWAS, Dashboard Kunjungan Kerja">
-                    <img className="workspace-emblem" src={logo} width="838" height="380" alt="PEPD Sekretariat Dewan Pengawas" />
+                    <img className="workspace-emblem" src={logo} width="612" height="242" alt="Logo SIDEWAS" />
                     <span className="workspace-name">
                         {monev ? <strong>Monitoring Kegiatan<br />Dewan Pengawas</strong> : <>
                             <span className="workspace-wordmark">SIDEWAS</span>

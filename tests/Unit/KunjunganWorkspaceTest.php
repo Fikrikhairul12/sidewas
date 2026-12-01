@@ -301,7 +301,7 @@ test('dashboard motion keeps controls and map points stationary and respects red
     $moderator = kunjunganUser('moderator');
     $pic = DB::table('tb_unit_kerja')->insertGetId(['nama_unit' => 'Unit Pengawasan', 'kode_unit' => 'PWS']);
     $destination = Unit::query()->create([
-        'kode_wil' => 'JKT', 'kode_unit' => '001', 'nama_unit_kerja' => 'Kantor Jakarta',
+        'kode_wil' => '903', 'kode_unit' => '001', 'nama_unit_kerja' => 'Kantor Jakarta',
         'provinsi' => 'DKI Jakarta', 'latitude' => -6.21, 'longitude' => 106.84,
     ]);
 
@@ -325,6 +325,20 @@ test('dashboard motion keeps controls and map points stationary and respects red
         $url = route($name, absolute: false);
         $pages[$url] = $this->get($url)->assertOk()->getContent();
     }
+
+    app(MonevHistory::class)->import([
+        'year' => 2026,
+        'members' => [['id' => 'member', 'name' => 'Dewas Contoh', 'role' => 'Anggota Dewan Pengawas', 'committee' => null]],
+        'offices' => [['id' => 'Kanwil Jawa Barat', 'name' => 'Kantor Wilayah Jawa Barat', 'type' => 'kw', 'region' => 'Jawa Barat']],
+        'trips' => [[
+            'id' => 'jadwal-1', 'date' => '2026-07-01', 'endDate' => '2026-07-01', 'dateLabel' => '1 Jul 2026',
+            'scheduledDate' => '2026-07-01', 'semester' => 2, 'officeIds' => ['Kanwil Jawa Barat'],
+            'memberIds' => ['member'], 'reportComplete' => false, 'reportId' => null,
+        ]],
+        'reports' => [],
+    ]);
+    $monevUrl = route('kunjungan.dashboard', ['fixture' => 'monev'], absolute: false);
+    $pages[$monevUrl] = $this->get($monevUrl)->assertOk()->getContent();
 
     $manifest = json_decode(file_get_contents(public_path('build/manifest.json')), true, flags: JSON_THROW_ON_ERROR);
     $assets = array_map(fn (string $entry): string => $manifest[$entry]['file'], [

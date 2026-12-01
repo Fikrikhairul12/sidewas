@@ -12,7 +12,7 @@ use Illuminate\Support\Collection;
 class VisitMapService
 {
     /**
-     * @return Collection<int, array{id: int, name: string, city: ?string, province: ?string, lat: float, lng: float, total: int, year: int, upcoming_count: int, last: ?string, next: ?string, history_url: string}>
+     * @return Collection<int, array{id: int, name: string, city: ?string, province: ?string, region_code: ?string, lat: float, lng: float, total: int, year: int, upcoming_count: int, last: ?string, next: ?string, history_url: string}>
      */
     public function markers(User $user, ?Employee $employee, bool $visitedOnly = false): Collection
     {
@@ -54,6 +54,7 @@ class VisitMapService
                 'name' => $unit->nama_unit_kerja,
                 'city' => $unit->kab_kota,
                 'province' => $unit->provinsi,
+                'region_code' => $unit->kode_wil,
                 'lat' => $unit->latitude,
                 'lng' => $unit->longitude,
                 'total' => (int) $unit->total_visits,

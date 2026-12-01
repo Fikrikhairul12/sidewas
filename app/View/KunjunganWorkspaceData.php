@@ -370,7 +370,6 @@ class KunjunganWorkspaceData
 
         return [
             'markers' => $markers->values()->all(),
-            'tileUrl' => config('services.map_tile_url'),
             'sections' => collect($labels)->map(fn (array $section, string $key): array => [
                 'title' => $section[0],
                 'description' => $section[1],

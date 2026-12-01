@@ -7,11 +7,11 @@ import puppeteer from 'puppeteer';
 let input = '';
 for await (const chunk of process.stdin) input += chunk;
 const { pages, assets } = JSON.parse(input);
-const [dashboardPath, mapPath] = Object.keys(pages);
+const [dashboardPath, mapPath, monevPath] = Object.keys(pages);
 const tags = assets.map(asset => asset.endsWith('.css')
     ? `<link rel="stylesheet" href="/build/${asset}">`
     : `<script type="module" src="/build/${asset}"></script>`).join('');
-const contentTypes = { '.css': 'text/css', '.js': 'application/javascript', '.png': 'image/png', '.woff2': 'font/woff2', '.geojson': 'application/json' };
+const contentTypes = { '.css': 'text/css', '.js': 'application/javascript', '.png': 'image/png', '.woff2': 'font/woff2', '.json': 'application/json' };
 const server = createServer((request, response) => {
     if (Object.hasOwn(pages, request.url)) {
         response.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -130,6 +130,62 @@ try {
     await page.waitForSelector('.visit-map-point');
     assert.equal(await page.$('.visit-map-pulse'), null);
     assert.equal(await page.$eval('.workspace-header', header => header.getAnimations({ subtree: true }).length), 0);
+
+    assert.equal(await page.$eval('.workspace-emblem[alt="Logo SIDEWAS"]', logo => logo.naturalWidth), 612);
+    await page.waitForSelector('.visit-map-geography .monev-provinces path');
+    const nativePaths = await page.$$eval('.visit-map-geography .monev-provinces path', paths => paths.map(path => path.getAttribute('d')));
+    assert.equal(await page.$('.leaflet-tile-pane img'), null);
+    await checkClicks();
+    const countryWidth = await page.$eval('.visit-map-geography', svg => svg.getBoundingClientRect().width);
+    await page.click('.map-region-button');
+    await page.waitForFunction(width => document.querySelector('.visit-map-geography').getBoundingClientRect().width > width * 2, {}, countryWidth);
+    assert.match(await page.$eval('.map-unit-history', link => link.href), /[?&]unit_id=\d+/);
+    await page.click('.map-reset');
+    await page.waitForFunction(width => Math.abs(document.querySelector('.visit-map-geography').getBoundingClientRect().width - width) < 1, {}, countryWidth);
+    assert.equal(await page.$eval('.map-region-button', button => document.activeElement === button), true);
+
+    await page.goto(origin + monevPath, { waitUntil: 'networkidle0' });
+    await page.waitForSelector('.monev-map-svg .monev-provinces path');
+    const dashboardPaths = await page.$$eval('.monev-map-svg .monev-provinces path', paths => paths.map(path => path.getAttribute('d')));
+    assert.deepEqual(dashboardPaths, nativePaths);
+    await page.$eval('.monev-map-svg', svg => svg.scrollIntoView({ block: 'center' }));
+    const mapView = () => page.$eval('.monev-map-svg', svg => svg.getAttribute('viewBox'));
+    assert.equal(await mapView(), '0 -12 1000 400');
+    const regionPin = '.monev-region-pin.is-visited';
+    const originalPosition = await page.$eval(regionPin, pin => pin.getAttribute('transform'));
+    const westJava = await page.$$eval('.monev-map-svg path[data-map-region="jabar"]', paths => {
+        for (const path of paths) {
+            const bounds = path.getBoundingClientRect();
+            for (let y = bounds.top + 2; y < bounds.bottom; y += 4) {
+                for (let x = bounds.left + 2; x < bounds.right; x += 4) {
+                    if (document.elementFromPoint(x, y) === path) return { x, y };
+                }
+            }
+        }
+    });
+    assert.ok(westJava);
+    await page.mouse.click(westJava.x, westJava.y);
+    await page.waitForFunction(() => {
+        const width = document.querySelector('.monev-map-svg').viewBox.baseVal.width;
+        return width > 300 && width < 950;
+    });
+    await page.waitForFunction(() => document.querySelector('.monev-map-svg').viewBox.baseVal.width <= 200);
+    assert.match(await page.$eval('.monev-map-selected strong', node => node.textContent), /Jawa Barat/);
+    assert.equal(await page.$eval(regionPin, pin => pin.getAttribute('transform')), originalPosition);
+    await page.click('.monev-map-selected .monev-text-action');
+    await page.waitForSelector('.monev-drawer[open]');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('.monev-drawer[open]', { hidden: true });
+
+    await media('reduce');
+    assert.equal(await page.$eval('.monev-map-pulse', ring => getComputedStyle(ring).display), 'none');
+    await page.click('.monev-map-clear');
+    assert.equal(await mapView(), '0 -12 1000 400');
+    await page.click('.monev-region-row');
+    assert.ok(Number((await mapView()).split(' ')[2]) <= 200);
+    await page.click('.monev-map-tabs button[aria-pressed="false"]');
+    assert.equal(await mapView(), '0 -12 1000 400');
+    assert.ok(await page.$('.monev-network-pin'));
 } finally {
     await browser?.close();
     server.close();
