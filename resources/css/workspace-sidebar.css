@@ -46,26 +46,12 @@ html:has(.sidewas-sidebar[open]) { overflow: hidden; }
     background: #f5faf9;
 }
 
-.sidewas-sidebar-brand {
-    min-width: 0;
-    overflow: hidden;
-    line-height: 1.25;
-    white-space: nowrap;
-}
-
-.sidewas-sidebar-brand strong {
+.sidewas-sidebar-logo {
     display: block;
-    color: #16566a;
-    font-size: 18px;
-    font-weight: 800;
-    letter-spacing: .07em;
-}
-
-.sidewas-sidebar-brand h2 {
-    margin-top: 2px;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--sidebar-muted);
+    width: 160px;
+    height: 49px;
+    margin-inline-start: -16px;
+    object-fit: cover;
 }
 
 .sidewas-sidebar-close {

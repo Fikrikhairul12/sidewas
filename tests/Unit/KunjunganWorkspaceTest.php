@@ -17,6 +17,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Vite;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\Process\Process;
 use Tests\TestCase;
@@ -100,7 +101,8 @@ test('the workspace has one visit module link and the React navbar follows the p
         expect($html->evaluate('count(//div[@id="kunjungan-app"])'))->toBe(1.0)
             ->and($html->evaluate('count(//dialog[@id="workspace-dialog" and not(@open)])'))->toBe(1.0)
             ->and($html->evaluate('count(//dialog[@id="workspace-dialog"]//a[contains(@href, "/kunjungan")])'))->toBe(1.0)
-            ->and($html->evaluate('string(//h2[@id="workspace-drawer-title"])'))->toBe('Workspace')
+            ->and($html->evaluate('string(//dialog[@id="workspace-dialog"]/@aria-label)'))->toBe('Workspace')
+            ->and($html->evaluate('count(//dialog[@id="workspace-dialog"]/header/img[@alt="SIDEWAS"])'))->toBe(1.0)
             ->and($props['page'])->toBe($page)
             ->and($navigation)->toHaveCount(6)
             ->and($navigation->where('active', true)->sole()['label'])->toBe($label);
@@ -303,7 +305,7 @@ test('the employee directory filters active and inactive users and resets to the
 });
 
 test('dashboard motion, map zoom and the responsive workspace work in the browser', function () {
-    $this->withoutVite();
+    Vite::useHotFile(storage_path('framework/testing/kunjungan-vite.hot'));
     $moderator = kunjunganUser('moderator');
     $moderator->update(['email' => 'workspace-moderator.responsive-test@example.test']);
     $superAdmin = Role::query()->create(['name' => 'super_admin', 'display_name' => 'Super Admin', 'is_universal' => true]);
@@ -356,12 +358,8 @@ test('dashboard motion, map zoom and the responsive workspace work in the browse
     $profileUrl = route('profile.edit', absolute: false);
     $pages[$profileUrl] = $this->get($profileUrl)->assertOk()->assertSee('Manajemen Cluster')->getContent();
 
-    $manifest = json_decode(file_get_contents(public_path('build/manifest.json')), true, flags: JSON_THROW_ON_ERROR);
-    $assets = array_map(fn (string $entry): string => $manifest[$entry]['file'], [
-        'resources/css/app.css', 'resources/css/kunjungan.css', 'resources/js/app.js', 'resources/js/kunjungan.js',
-    ]);
     $process = new Process(['node', base_path('tests/Unit/KunjunganDashboardMotion.browser.mjs')], base_path());
-    $process->setInput(json_encode(['pages' => $pages, 'assets' => $assets], JSON_THROW_ON_ERROR));
+    $process->setInput(json_encode($pages, JSON_THROW_ON_ERROR));
     $process->setTimeout(60)->run();
     expect($process->isSuccessful())->toBeTrue($process->getOutput().$process->getErrorOutput());
 });

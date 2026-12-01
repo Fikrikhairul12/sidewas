@@ -6,16 +6,13 @@ import puppeteer from 'puppeteer';
 
 let input = '';
 for await (const chunk of process.stdin) input += chunk;
-const { pages, assets } = JSON.parse(input);
+const pages = JSON.parse(input);
 const [dashboardPath, mapPath, monevPath, legacyPath] = Object.keys(pages);
-const tags = assets.map(asset => asset.endsWith('.css')
-    ? `<link rel="stylesheet" href="/build/${asset}">`
-    : `<script type="module" src="/build/${asset}"></script>`).join('');
 const contentTypes = { '.css': 'text/css', '.js': 'application/javascript', '.png': 'image/png', '.woff2': 'font/woff2', '.json': 'application/json' };
 const server = createServer((request, response) => {
     if (Object.hasOwn(pages, request.url)) {
         response.setHeader('Content-Type', 'text/html; charset=utf-8');
-        return response.end(pages[request.url].replace('</head>', tags + '</head>'));
+        return response.end(pages[request.url].replace(/https?:\/\/[^/"\s]+\/build\//g, '/build/'));
     }
 
     const asset = /^\/build\/assets\/([\w.-]+)$/.exec(request.url)?.[1];
@@ -160,6 +157,9 @@ try {
         });
         assert.equal(await page.$eval(toggle, button => button.getAttribute('aria-expanded')), 'true');
         assert.equal(await page.$eval(closeButton, button => document.activeElement === button), true);
+        assert.deepEqual(await page.$eval('.sidewas-sidebar-logo', image => [
+            image.naturalWidth, image.naturalHeight, image.parentElement.getBoundingClientRect().height,
+        ]), [612, 242, 70]);
         assert.equal(await page.$eval(panel, drawer => drawer.contains(document.elementFromPoint(12, 12))), true);
         assert.equal(await page.$eval('html', html => getComputedStyle(html).overflowY), 'hidden');
         assert.deepEqual(await layout(), before);

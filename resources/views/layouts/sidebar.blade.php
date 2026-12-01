@@ -70,12 +70,10 @@
     ];
 @endphp
 
-<dialog id="workspace-dialog" class="sidewas-sidebar" aria-labelledby="workspace-drawer-title">
+<dialog id="workspace-dialog" class="sidewas-sidebar" aria-label="Workspace">
     <header class="sidewas-sidebar-header">
-        <div class="sidewas-sidebar-brand">
-            <strong>SIDEWAS</strong>
-            <h2 id="workspace-drawer-title">Workspace</h2>
-        </div>
+        <img class="sidewas-sidebar-logo" src="{{ Vite::asset('resources/js/kunjungan/logo-sidewas.png') }}"
+            width="612" height="242" alt="SIDEWAS">
         <button type="button" class="sidewas-sidebar-close" data-workspace-close aria-label="Tutup Workspace">
             @include('layouts.sidebar-icon', ['icon' => 'close'])
         </button>
