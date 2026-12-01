@@ -2,6 +2,10 @@
 
 return [
 
+    'monev_snp' => [
+        'token_hashes' => json_decode((string) env('MONEV_SNP_TOKEN_HASHES', '{}'), true),
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | Third Party Services
