@@ -97,6 +97,7 @@ class MonevHistory
                 $visit->fill([
                     'title' => Str::limit($purpose, 147),
                     'destination_unit_id' => $unitIds->first(),
+                    'pic_unit_kerja_id' => null,
                     'start_at' => $trip['date'].' 00:00:00',
                     'end_at' => $trip['endDate'].' 23:59:59',
                     'purpose' => $purpose,

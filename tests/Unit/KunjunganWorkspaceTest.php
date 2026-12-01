@@ -11,8 +11,11 @@ use App\Models\User;
 use App\Services\Identity\CurrentEmployeeResolver;
 use App\Services\Kunjungan\MonevHistory;
 use App\Services\Kunjungan\VisitWorkflowService;
+use Illuminate\Database\QueryException;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\Process\Process;
@@ -334,8 +337,14 @@ test('dashboard motion keeps controls and map points stationary and respects red
 });
 
 test('imported Monev trips are native visits with one dashboard and keep the operational activity separate from Monev KPIs', function () {
+    $schema = Schema::connection('mysql_kunjungan');
+    $schema->table('visits', function (Blueprint $table): void {
+        $table->unsignedBigInteger('pic_unit_kerja_id')->nullable(false)->change();
+    });
+
     $admin = kunjunganUser('admin');
     $viewer = kunjunganUser('viewer');
+    $pic = DB::table('tb_unit_kerja')->insertGetId(['nama_unit' => 'Unit Pengawasan', 'kode_unit' => 'PWS']);
     $unit = Unit::query()->create([
         'kode_wil' => 'T',
         'kode_unit' => 'T01',
@@ -348,6 +357,7 @@ test('imported Monev trips are native visits with one dashboard and keep the ope
             'visit_number' => 'OPS/'.$number,
             'title' => 'Kunjungan operasional '.$number,
             'destination_unit_id' => $unit->id,
+            'pic_unit_kerja_id' => $pic,
             'created_by_user_id' => $admin->id,
             'start_at' => '2026-09-08 00:00:00',
             'end_at' => '2026-09-08 23:59:59',
@@ -383,6 +393,12 @@ test('imported Monev trips are native visits with one dashboard and keep the ope
     ];
 
     $history = app(MonevHistory::class);
+    expect(fn () => $history->import($archive))->toThrow(QueryException::class, 'pic_unit_kerja_id');
+    expect(Visit::count())->toBe(2);
+
+    $repair = require database_path('migrations/2026_11_30_185310_restore_nullable_pic_unit_kerja_on_visits.php');
+    $repair->up();
+    $repair->up();
     $brokenArchive = $archive;
     $brokenArchive['trips'][1]['officeIds'] = ['unknown'];
     expect(fn () => $history->import($brokenArchive))->toThrow(UnexpectedValueException::class);
@@ -390,12 +406,14 @@ test('imported Monev trips are native visits with one dashboard and keep the ope
 
     $history->import($archive);
     $history->import($archive);
-    expect(Visit::count())->toBe(4);
+    expect(Visit::count())->toBe(4)
+        ->and(Visit::query()->where('visit_number', 'like', 'OPS/%')->pluck('pic_unit_kerja_id')->all())->toBe([$pic, $pic]);
 
     $visit = Visit::query()->where('visit_number', 'MONEV-2026-002')->firstOrFail();
     expect($visit->destination_unit_id)->toBe($unit->id)
         ->and($visit->destinations->modelKeys())->toBe([$unit->id])
         ->and($visit->created_by_user_id)->toBeNull()
+        ->and($visit->pic_unit_kerja_id)->toBeNull()
         ->and($visit->status)->toBe(VisitStatus::HISTORICAL_MONEV)
         ->and($visit->reports()->count())->toBe(0)
         ->and(Visit::query()->where('visit_number', 'MONEV-2026-003')->firstOrFail()->destination_unit_id)->toBeNull();
