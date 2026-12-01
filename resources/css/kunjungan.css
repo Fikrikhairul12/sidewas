@@ -1,10 +1,6 @@
 @import 'leaflet/dist/leaflet.css';
 @import './kunjungan-monev.css';
 
-html:has(.kunjungan-workspace) {
-    scrollbar-gutter: stable;
-}
-
 html:has(.workflow-drawer[open]) {
     overflow: hidden;
 }

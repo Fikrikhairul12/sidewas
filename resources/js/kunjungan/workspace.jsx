@@ -88,7 +88,7 @@ function WorkspaceHeader({ workspace, dashboard, monev }) {
 function WorkspaceButton({ monev }) {
     return (
         <button type="button" className="workspace-menu-button" data-workspace-toggle
-            aria-controls="workspace-dialog" aria-label="Buka Workspace">
+            aria-controls="workspace-dialog" aria-haspopup="dialog" aria-expanded="false" aria-label="Buka Workspace">
             <Icon name={monev ? 'grid' : 'menu'} size={20} />
             <span>Workspace</span>
         </button>

@@ -70,17 +70,14 @@
     ];
 @endphp
 
-<dialog id="workspace-dialog" class="sidewas-sidebar" aria-labelledby="workspace-drawer-title"
-    data-workspace-preference="sidewas.workspace.expanded">
+<dialog id="workspace-dialog" class="sidewas-sidebar" aria-labelledby="workspace-drawer-title">
     <header class="sidewas-sidebar-header">
         <div class="sidewas-sidebar-brand">
             <strong>SIDEWAS</strong>
             <h2 id="workspace-drawer-title">Workspace</h2>
         </div>
-        <button type="button" class="sidewas-sidebar-toggle" data-workspace-toggle data-workspace-panel-toggle
-            aria-controls="workspace-dialog" aria-label="Tutup Workspace">
-            @include('layouts.sidebar-icon', ['icon' => 'collapse', 'iconClass' => 'sidewas-sidebar-collapse'])
-            @include('layouts.sidebar-icon', ['icon' => 'close', 'iconClass' => 'sidewas-sidebar-close'])
+        <button type="button" class="sidewas-sidebar-close" data-workspace-close aria-label="Tutup Workspace">
+            @include('layouts.sidebar-icon', ['icon' => 'close'])
         </button>
     </header>
 
@@ -95,7 +92,7 @@
                     @if (isset($item['children']))
                         <details class="sidewas-sidebar-module" @if ($active) open @endif>
                             <summary class="sidewas-sidebar-item" aria-label="{{ $item['label'] }}"
-                                data-workspace-tooltip @if ($active) data-active @endif>
+                                @if ($active) data-active @endif>
                                 @include('layouts.sidebar-icon', ['icon' => $item['icon']])
                                 <span class="sidewas-sidebar-label">{{ $item['label'] }}</span>
                                 @include('layouts.sidebar-icon', ['icon' => 'chevron', 'iconClass' => 'sidewas-sidebar-chevron'])
@@ -117,7 +114,7 @@
                         </details>
                     @else
                         <a href="{{ route($item['route']) }}" class="sidewas-sidebar-item" aria-label="{{ $item['label'] }}"
-                            data-workspace-tooltip @if ($active) aria-current="location" @endif>
+                            @if ($active) aria-current="location" @endif>
                             @include('layouts.sidebar-icon', ['icon' => $item['icon']])
                             <span class="sidewas-sidebar-label">{{ $item['label'] }}</span>
                         </a>
@@ -126,17 +123,4 @@
             </section>
         @endforeach
     </nav>
-    <span class="sidewas-sidebar-tooltip" data-workspace-label aria-hidden="true" hidden></span>
 </dialog>
-
-<script>
-    (() => {
-        const panel = document.getElementById('workspace-dialog');
-        try {
-            document.documentElement.toggleAttribute('data-workspace-expanded', localStorage.getItem(panel.dataset.workspacePreference) === 'true');
-        } catch { }
-        if (matchMedia('(min-width: 1024px)').matches) {
-            panel.setAttribute('open', '');
-        }
-    })();
-</script>

@@ -46,7 +46,7 @@
             {{-- Top Header --}}
             <header class="sticky top-0 z-30 border-b border-gray-200 bg-white">
                 <div class="flex h-20 items-center justify-between gap-3 px-4 sm:px-8">
-                    <button type="button" data-workspace-toggle aria-controls="workspace-dialog" aria-label="Buka Workspace"
+                    <button type="button" data-workspace-toggle aria-controls="workspace-dialog" aria-haspopup="dialog" aria-expanded="false" aria-label="Buka Workspace"
                         class="inline-flex shrink-0 items-center gap-2 rounded-md bg-sidewas-blue px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700">
                         <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />

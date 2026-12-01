@@ -26,9 +26,6 @@
         @case('chevron')
             <path d="m6 9 6 6 6-6" />
             @break
-        @case('collapse')
-            <path d="M13 7l-5 5 5 5m-8-12v14m12-9 2 2-2 2" />
-            @break
         @case('close')
             <path d="m6 6 12 12M18 6 6 18" />
             @break
