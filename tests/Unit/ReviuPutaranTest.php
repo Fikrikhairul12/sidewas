@@ -147,12 +147,25 @@ test('only four new review values are accepted and decisions reopen or close the
             [$user, $butir, $review] = prepareCompilation($module);
         }
         $before = $butir->record->getRawOriginal();
-        $result = $this->patchJson(route($module.'.reviu.update', $review), [
+        $date = '2026-10-25';
+        $closesSnpReview = $module === 'snp' && in_array($status, SnpReview::CLOSING_STATUSES, true);
+        $url = route($module.'.reviu.update', $review);
+        $data = [
             'hasil_review' => SnpButirContent::PREFIX.'<p><em>Hasil aman</em><script>bad()</script></p>',
             'status' => $status, 'kompilasi_id' => 999, 'putaran_id' => 999, 'komite_id' => 999,
-        ]);
+        ];
+        if ($closesSnpReview) {
+            $this->patchJson($url, $data)->assertUnprocessable()->assertJsonValidationErrors('tanggal_reviu');
+            $this->patchJson($url, $data + ['tanggal_reviu' => '2026-02-30'])
+                ->assertUnprocessable()->assertJsonValidationErrors('tanggal_reviu');
+            expect($butir->record->fresh()->closed_at)->toBeNull();
+        }
+        $result = $this->patchJson($url, $data + ($module === 'snp' ? ['tanggal_reviu' => $date] : []));
         expect($result->getStatusCode())->toBe(302, $status.': '.$result->getContent());
         expect($review->fresh()->status)->toBe($status)->and($review->fresh()->hasil_review)->toContain('<em>Hasil aman</em>')->not->toContain('script');
+        if ($module === 'snp') {
+            expect($review->fresh()->tanggal_reviu?->toDateString())->toBe($closesSnpReview ? $date : null);
+        }
         if ($status === 'tindak_lanjut_belum_sesuai') {
             expect($butir->record->fresh()->status)->toBe('proses_tindak_lanjut_belum_sesuai')
                 ->and($butir->record->fresh()->putaranAktif->nomor_putaran)->toBe(1);

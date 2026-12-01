@@ -133,7 +133,9 @@ test('materials follow the selected review round through two loops and keep late
     }
     $current = materialPreviewRespond($module, $butir, $writers[1], $roundId, 'Jawaban terbaru');
     $review = materialPreviewCompile($module, $butir, $compiler, $roundId, 'Kompilasi terbaru');
-    $this->patch(route($module.'.reviu.update', $review), ['hasil_review' => 'Sesuai', 'status' => 'tindak_lanjut_sesuai'])->assertSessionHasNoErrors();
+    $this->patch(route($module.'.reviu.update', $review), [
+        'hasil_review' => 'Sesuai', 'status' => 'tindak_lanjut_sesuai',
+    ] + ($module === 'snp' ? ['tanggal_reviu' => '2026-10-25'] : []))->assertSessionHasNoErrors();
     $late = materialPreviewRespond($module, $butir, $writers[2], $roundId, 'Kelengkapan terlambat');
     $snapshot = materialPreviewSnapshot($module);
     $preview = $service->forReview($review->fresh(), $compiler);

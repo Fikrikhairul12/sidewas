@@ -233,13 +233,13 @@ test('R5 batas awal tidak dapat diusulkan ulang dan pengajuan TL memerlukan alas
     ])->assertUnprocessable()->assertJsonValidationErrors('alasan_pengajuan_tgl');
 })->with(['snp', 'djsn']);
 
-test('R5 kedua Close tidak meminta tanggal baru dan kelengkapan susulan tidak mengganti tanggal', function (string $module, string $decision) {
+test('R5 kedua Close mempertahankan jatuh tempo saat menyimpan keputusan dan kelengkapan susulan', function (string $module, string $decision) {
     $f = tanggalFixture($module);
     tanggalReview($f, tanggalCompile($f));
     $stage = $f['record']->fresh()->tahapAktif;
     $review = tanggalCompile($f);
     $before = $stage->getRawOriginal();
-    tanggalReview($f, $review, $decision);
+    tanggalReview($f, $review, $decision, $module === 'snp' ? ['tanggal_reviu' => '2026-10-25'] : []);
     $this->travel(30)->days();
     $source = tanggalInput($f, 2);
     expect($source->submitted_late_at)->not->toBeNull()->and($source->submitted_after_close_at)->not->toBeNull()
@@ -375,7 +375,7 @@ test('R5 browser membedakan tanggal awal tanggal berikutnya dan keputusan usulan
     $pages[] = ['kind' => 'detail', 'html' => $this->get(route($module.'.tindak-lanjut.index'))->assertOk()->getContent()];
     $manifest = json_decode(file_get_contents(public_path('build/manifest.json')), true);
     $process = new Process(['node', base_path('tests/Unit/SuratTanggal.browser.mjs')], base_path());
-    $process->setInput(json_encode(['pages' => $pages, 'css' => $manifest['resources/css/app.css']['file'], 'js' => $manifest['resources/js/app.js']['file'],
+    $process->setInput(json_encode(['module' => $module, 'pages' => $pages, 'css' => $manifest['resources/css/app.css']['file'], 'js' => $manifest['resources/js/app.js']['file'],
         'screenshot' => base_path('tmp/tanggal-r5-'.$module.'.png')]));
     $process->setTimeout(90)->run();
     expect($process->isSuccessful())->toBeTrue($process->getOutput().$process->getErrorOutput());

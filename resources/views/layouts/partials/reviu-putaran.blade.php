@@ -41,6 +41,7 @@
                                     'butir_id' => $review->{'id_butir_'.$module}, 'butir' => $butirContent,
                                     'round_label' => $roundLabel, 'record_id' => $review->butir?->record?->id,
                                     'status' => $review->status, 'hasil_review' => $review->hasil_review ?? '', 'deliverables' => $review->deliverables ?? '',
+                                    'tanggal_reviu' => $module === 'snp' ? $review->tanggal_reviu?->toDateString() : null,
                                     'compilation' => $materials['compilation']['content'] ?? '', 'compilation_deliverables' => $materials['compilation']['deliverables'] ?? '',
                                     'ubah_tgl' => $compilation?->ubah_tgl?->format('d/m/Y'),
                                     'status_pengajuan_tgl' => $compilation?->status_pengajuan_tgl ?? 'pending',
@@ -62,6 +63,9 @@
                                     <p class="mt-2 text-xs text-slate-600">Status Surat: {{ \App\Enums\SuratStatus::labelFor($review->butir?->record?->status) }}</p>
                                     @if ($review->butir?->record?->closed_at)
                                         <p class="mt-2 text-xs font-semibold text-blue-700">Close · {{ $review->butir->record->closed_at->format('d/m/Y H:i') }}. Bahan dan keputusan reviu terkunci.</p>
+                                    @endif
+                                    @if ($module === 'snp' && $review->tanggal_reviu)
+                                        <p class="mt-2 text-xs text-slate-600">Tanggal Reviu: {{ $review->tanggal_reviu->format('d/m/Y') }}</p>
                                     @endif
                                     <p class="mt-2 text-xs text-slate-600">Komite: {{ $review->komite?->nama_komite ?? 'Belum ditetapkan' }}</p>
                                     <x-butir-preview class="mt-3" :content="$butirContent" :butir-id="$review->{'id_butir_'.$module}" />
@@ -169,6 +173,15 @@
                     <select id="status-reviu" name="status" x-model="selected.status" required class="w-full rounded-xl border-slate-300">
                         @foreach ($statusOptions as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach
                     </select>
+                    @if ($module === 'snp')
+                        <template x-if="(@js(\App\Models\SnpReview::CLOSING_STATUSES)).includes(selected.status)">
+                            <div class="mt-5">
+                                <label for="tanggal-reviu" class="mb-2 block text-sm font-semibold">Tanggal Reviu</label>
+                                <input id="tanggal-reviu" name="tanggal_reviu" type="date" x-model="selected.tanggal_reviu" required
+                                    class="w-full rounded-xl border-slate-300">
+                            </div>
+                        </template>
+                    @endif
                     @if (\App\Services\IsianUnitTahapService::enabled())
                         <template x-if="selected.status === 'tindak_lanjut_belum_sesuai'">
                             <div class="mt-5 rounded-xl border border-blue-100 bg-blue-50 p-4" data-next-deadline>

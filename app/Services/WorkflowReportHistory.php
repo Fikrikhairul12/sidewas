@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\ReviuStatus;
 use App\Models\DjsnButir;
 use App\Models\SnpButir;
+use App\Models\SnpReview;
 use App\Models\SuratPutaran;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
@@ -195,6 +196,7 @@ class WorkflowReportHistory
             'created_at' => $entry->created_at, 'updated_at' => $entry->updated_at,
             'content' => $entry->getAttribute($field), 'deliverables' => $entry->deliverables,
             'documents' => $documents, 'decision' => $review ? ReviuStatus::labelFor($entry->status) : null,
+            'review_date' => $entry instanceof SnpReview ? $entry->tanggal_reviu : null,
             'late_at' => $entry->getAttribute('submitted_after_close_at'),
             'proposed_date' => $entry->getAttribute('ubah_tgl'),
             'date_status' => $entry->getAttribute('status_pengajuan_tgl'),

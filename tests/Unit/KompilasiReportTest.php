@@ -78,6 +78,7 @@ function compiledReportDecide(array $f, Model $review, string $status, string $b
     test()->actingAs($f['actor'])->patch(route($f['module'].'.reviu.update', $review), [
         'hasil_review' => $body, 'status' => $status,
         ...($status === 'tindak_lanjut_belum_sesuai' ? ['jatuh_tempo_tl' => app(SuratTanggalService::class)->suggestedDate()] : []),
+        ...($f['module'] === 'snp' ? ['tanggal_reviu' => '2026-10-25'] : []),
     ])->assertRedirect()->assertSessionHasNoErrors();
 }
 
@@ -240,6 +241,7 @@ test('R6 seluruh kompilasi dua putaran Tindak Lanjut dicetak tanpa isian setelah
             ->and($result['text'])->toContain('PENUTUP-ISI-PANJANG', 'Belum mengisi saat kompilasi.', 'Unit C', 'Close:')
             ->not->toContain('SUSULAN-PUTARAN', 'SUSULAN-SETELAH-CLOSE')
             ->and($result['images'])->toBeGreaterThan(0)->and($result['pdf']->getCanvas()->get_page_count())->toBeGreaterThan(1);
+        expect(substr_count($result['text'], 'Tanggal Reviu: 25/10/2026'))->toBe($module === 'snp' ? 1 : 0);
         $route = $module === 'snp' ? ($custom ? 'download-custom' : 'download') : ($custom ? 'cetak-custom' : 'cetak');
         $download = $this->actingAs($f['actor'])->post(route($module.'.report.'.$route), [
             'record_ids' => [$record->id], 'butir_ids' => [$f['butir']->id],

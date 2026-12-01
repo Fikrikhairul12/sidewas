@@ -72,6 +72,7 @@ try {
                 assert.equal((await page.$$(`${form} input[name="ubah_tgl"]`)).length, 0);
             } else if (data.kind === 'open-review') {
                 assert.equal((await page.$$('input[name="jatuh_tempo_tl"]')).length, 0);
+                assert.equal(await page.$('#tanggal-reviu'), null);
                 await page.select('#status-reviu', 'tindak_lanjut_belum_sesuai');
                 await page.waitForSelector('[data-next-deadline]', { visible: true });
                 assert.equal(await page.$eval('[name="jatuh_tempo_tl"]', node => node.value), '2026-11-15');
@@ -84,11 +85,23 @@ try {
                 const posted = await postData(form);
                 assert.equal(posted.jatuh_tempo_tl, '2026-11-20');
                 assert.equal(posted.alasan_jatuh_tempo, 'Memerlukan koordinasi lebih lanjut');
-                await page.select('#status-reviu', 'tindak_lanjut_sesuai');
-                await page.waitForFunction(() => !document.querySelector('[name="jatuh_tempo_tl"]'));
-                assert.equal((await postData(form)).jatuh_tempo_tl, undefined);
-                await page.select('#status-reviu', 'tidak_dapat_ditindaklanjuti');
-                assert.equal((await postData(form)).jatuh_tempo_tl, undefined);
+                for (const status of ['tindak_lanjut_sesuai', 'tidak_dapat_ditindaklanjuti']) {
+                    await page.select('#status-reviu', status);
+                    await page.waitForFunction(() => !document.querySelector('[name="jatuh_tempo_tl"]'));
+                    if (fixture.module === 'snp') {
+                        await page.waitForSelector('#tanggal-reviu', { visible: true });
+                        assert.equal(await page.$eval('#tanggal-reviu', node => node.required), true);
+                        await setDate('#tanggal-reviu', '2026-10-25');
+                    } else {
+                        assert.equal(await page.$('#tanggal-reviu'), null);
+                    }
+                    const decision = await postData(form);
+                    assert.equal(decision.jatuh_tempo_tl, undefined);
+                    assert.equal(decision.tanggal_reviu, fixture.module === 'snp' ? '2026-10-25' : undefined);
+                }
+                await page.select('#status-reviu', 'belum_ditanggapi');
+                await page.waitForFunction(() => !document.querySelector('#tanggal-reviu'));
+                assert.equal((await postData(form)).tanggal_reviu, undefined);
             } else if (data.kind === 'follow-compile') {
                 await setDate('[name="ubah_tgl"]', '2026-11-30');
                 await page.waitForFunction(() => document.querySelector('[name="alasan_pengajuan_tgl"]').required);

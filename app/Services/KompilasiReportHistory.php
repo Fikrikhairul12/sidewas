@@ -116,6 +116,7 @@ class KompilasiReportHistory
                 ->filter(fn ($label, $field): bool => filled($review->{$field}))
                 ->mapWithKeys(fn ($label, $field): array => [$label => ['disk' => 'public', 'path' => $review->{$field}]])->all()),
             'decision' => ReviuStatus::labelFor($review->status), 'late_at' => null, 'proposed_date' => null,
+            'review_date' => $review instanceof SnpReview ? $review->tanggal_reviu : null,
         ];
     }
 }

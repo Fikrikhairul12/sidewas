@@ -265,6 +265,11 @@ test('initial letter statuses agree across perekaman detail filters reports and 
             ->assertSee(SuratStatus::labelFor($status))
             ->assertSee('detailRecord?.status_label', false)
             ->assertSee('status_label', false);
+        if ($module === 'snp' && $status === 'draft') {
+            $page->assertSee('id="periode-dewas-create"', false)
+                ->assertSee('id="periode-dewas-edit"', false)
+                ->assertSeeInOrder(['2016 - 2021', '2021 - 2026', '2026 - 2031']);
+        }
         expect($record->fresh()->status)->toBe($status);
         $this->get(route($module.'.report.index', ['status' => $status]))->assertOk()
             ->assertViewHas('records', fn ($records) => $records->pluck('id')->all() === [$record->id])

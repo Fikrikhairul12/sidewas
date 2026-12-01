@@ -128,6 +128,9 @@
                                     'record_key' => $item->record_key,
                                     'surat' => [
                                         'Tanggal Surat' => $snpEditRecordPayload['tanggal_surat'] ?? '-',
+                                        ...(array_key_exists('periode_dewas', $snpEditRecordPayload)
+                                            ? ['Periode Dewas' => \App\Models\SnpRecord::PERIODE_DEWAS[$snpEditRecordPayload['periode_dewas']] ?? '-']
+                                            : []),
                                         'Perihal' => $snpEditRecordPayload['perihal_surat'] ?? '-',
                                         'Cluster' => $snpClusterLabels[$snpEditRecordPayload['cluster_id'] ?? null] ?? '-',
                                         'Sub-Cluster' => $snpSubClusterLabels[$snpEditRecordPayload['sub_cluster_id'] ?? null] ?? '-',

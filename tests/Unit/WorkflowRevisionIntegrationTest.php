@@ -73,6 +73,7 @@ function revisionJourneyReview(array $f, Model $review, string $status, array $e
     test()->actingAs($f['actor'])->patch(route($f['module'].'.reviu.update', $review), $extra + [
         'hasil_review' => 'REVIU-RESMI-'.$review->tahap_id, 'status' => $status,
         ...($status === 'tindak_lanjut_belum_sesuai' ? ['jatuh_tempo_tl' => app(SuratTanggalService::class)->suggestedDate()] : []),
+        ...($f['module'] === 'snp' ? ['tanggal_reviu' => '2026-10-25'] : []),
     ])->assertRedirect()->assertSessionHasNoErrors();
 }
 

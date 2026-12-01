@@ -185,6 +185,9 @@ class ReviuPutaranService
                     'deliverables' => $data['deliverables'] ?? null,
                     'status' => ReviuStatus::from($data['status'])->value, 'updated_by' => $user->id,
                 ]);
+                if ($review instanceof SnpReview && isset($data['tanggal_reviu'])) {
+                    $review->tanggal_reviu = $data['tanggal_reviu'];
+                }
                 foreach ($this->module($review) === 'snp' ? ['dokumen', 'dokumen_memo'] : ['dokumen'] as $field) {
                     $this->replaceFile($request, $review, $field, 'dokumen/reviu-'.$this->module($review), $newFiles);
                 }

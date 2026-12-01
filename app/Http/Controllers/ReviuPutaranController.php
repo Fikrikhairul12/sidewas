@@ -141,6 +141,11 @@ class ReviuPutaranController extends Controller
         ];
         if ($review instanceof SnpReview) {
             $rules['dokumen_memo'] = $rules['dokumen'];
+            $rules['tanggal_reviu'] = [
+                'exclude_unless:status,'.implode(',', SnpReview::CLOSING_STATUSES),
+                'required',
+                'date_format:Y-m-d',
+            ];
         }
         $nextRound = $this->workflow->review($review, $request->user(), $request->validate($rules), $request);
 

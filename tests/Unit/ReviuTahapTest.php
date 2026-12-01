@@ -65,7 +65,7 @@ function reviewStageDecide(array $f, Model $review, string $status, array $extra
 {
     test()->actingAs($f['actor'])->patch(route($f['module'].'.reviu.update', $review), array_merge([
         'status' => $status, 'hasil_review' => 'Hasil pemeriksaan resmi', 'jatuh_tempo_tl' => now('Asia/Jakarta')->addDays(14)->toDateString(),
-    ], $extra))->assertRedirect()->assertSessionHasNoErrors();
+    ], $f['module'] === 'snp' ? ['tanggal_reviu' => '2026-10-25'] : [], $extra))->assertRedirect()->assertSessionHasNoErrors();
 }
 
 test('R4 dua kali looping membuka Tindak Lanjut seluruh surat tanpa membuka Tanggapan Awal', function (string $module) {
@@ -125,6 +125,10 @@ test('R4 kedua keputusan Close menerima sekali kelengkapan tahap terakhir tanpa 
     $record = $f['butir']->record->fresh();
     $closed = $record->getRawOriginal();
     $decisionRow = $review->fresh()->getRawOriginal();
+    if ($module === 'snp') {
+        expect($review->fresh()->tanggal_reviu?->toDateString())->toBe('2026-10-25');
+        $this->get(route('snp.reviu.index'))->assertOk()->assertSee('Tanggal Reviu: 25/10/2026');
+    }
     expect($record->status)->toBe($decision)->and($record->closed_at)->not->toBeNull()
         ->and($record->closed_review_id)->toBe($review->id)->and($record->closed_putaran_id)->toBe($stage->putaran_asal_id)
         ->and($record->tahap_aktif_id)->toBe($stage->id)->and($stage->fresh()->archived_at)->toBeNull();
@@ -245,7 +249,7 @@ test('R4 kegagalan audit membatalkan keputusan transisi dan unggahan', function 
     try {
         $this->actingAs($f['actor'])->patchJson(route($module.'.reviu.update', $review), [
             'status' => $decision, 'hasil_review' => 'Keputusan gagal', 'jatuh_tempo_tl' => now('Asia/Jakarta')->addDays(14)->toDateString(), 'dokumen' => UploadedFile::fake()->create('hasil.pdf', 5, 'application/pdf'),
-        ])->assertStatus(500);
+        ] + ($module === 'snp' ? ['tanggal_reviu' => '2026-10-25'] : []))->assertStatus(500);
         expect($review->fresh()->status)->toBe('belum_ditanggapi')->and($record->fresh()->getRawOriginal())->toBe($old)
             ->and($record->tahapanProses()->count())->toBe(1)->and($record->tahapAktif->archived_at)->toBeNull()
             ->and(Storage::disk('public')->allFiles('dokumen/reviu-'.$module))->toBe([]);

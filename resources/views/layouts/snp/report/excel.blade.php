@@ -184,10 +184,17 @@
                             <td>{{ $komitePic?->komite?->kode_komite ?? '-' }}</td>
                         @elseif ($field === 'hasil_reviu')
                             <td>
-                                {{ app(\App\Services\WorkflowReportExcelContent::class)->combine([
-                                    ['label' => 'Reviu Tanggapan:', 'content' => $reviewTanggapan?->hasil_review],
-                                    ['label' => 'Reviu Tindak Lanjut:', 'content' => $reviewTl?->hasil_review],
-                                ]) }}
+                                @php
+                                    $reviewSections = [];
+                                    foreach (['Reviu Tanggapan' => $reviewTanggapan, 'Reviu Tindak Lanjut' => $reviewTl] as $label => $review) {
+                                        $date = $review?->tanggal_reviu;
+                                        $reviewSections[] = [
+                                            'label' => $label.':'.($date ? ' Tanggal Reviu: '.$date->format('d/m/Y') : ''),
+                                            'content' => $review?->hasil_review,
+                                        ];
+                                    }
+                                @endphp
+                                {{ app(\App\Services\WorkflowReportExcelContent::class)->combine($reviewSections) }}
                             </td>
                         @elseif ($field === 'status')
                             <td>{{ ucwords(str_replace('_', ' ', $status)) }}</td>

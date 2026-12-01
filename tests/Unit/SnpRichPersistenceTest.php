@@ -42,7 +42,7 @@ beforeEach(function () {
     });
     $snp->create('tb_record', function (Blueprint $table) {
         $table->id();
-        foreach (['id_snp', 'nomor_surat', 'tanggal_surat', 'jth_tempo', 'perihal_surat', 'dokumen', 'dokumen_memo', 'status'] as $column) {
+        foreach (['id_snp', 'nomor_surat', 'tanggal_surat', 'periode_dewas', 'jth_tempo', 'perihal_surat', 'dokumen', 'dokumen_memo', 'status'] as $column) {
             $table->string($column)->nullable();
         }
         foreach (['cluster_id', 'sub_cluster_id', 'created_by', 'updated_by'] as $column) {
@@ -90,8 +90,11 @@ test('creating SNP records rejects mismatched missing and inactive master select
     $this->post(route('snp.perekaman.store'), array_replace($data, ['cluster_id' => 1]))->assertSessionHasErrors('cluster_id');
     expect(SnpRecord::count())->toBe(0);
     $db->table('tb_cluster')->where('id', 1)->update(['status' => 'active']);
-    $this->post(route('snp.perekaman.store'), array_replace($data, ['cluster_id' => 1]))->assertSessionHasNoErrors();
-    expect(SnpRecord::count())->toBe(1);
+    $this->post(route('snp.perekaman.store'), array_replace($data, ['cluster_id' => 1, 'periode_dewas' => '2031-2036']))
+        ->assertSessionHasErrors('periode_dewas');
+    $this->post(route('snp.perekaman.store'), array_replace($data, ['cluster_id' => 1, 'periode_dewas' => '2021-2026']))
+        ->assertSessionHasNoErrors();
+    expect(SnpRecord::sole()->periode_dewas)->toBe('2021-2026');
 });
 
 test('approval rechecks inactive master selections while allowing edits that retain historical selections', function () {
@@ -141,12 +144,15 @@ test('rich butir survives create pending approval and reopen without changing le
     $stored = $butir->butir_snp;
     $edited = SnpButirContent::PREFIX.'<p><u>'.str_repeat('Revisi panjang. ', 5000).'</u></p><p style="text-align:center"><img src="'.$image.'" data-width="75"></p>';
     $this->patch(route('snp.perekaman.update', $record), [
-        'tanggal_surat' => '2026-10-01', 'perihal_surat' => 'Surat uji', 'cluster_id' => 1, 'sub_cluster_id' => 1, 'status' => 'dalam_proses',
+        'tanggal_surat' => '2026-10-01', 'periode_dewas' => '2026-2031', 'perihal_surat' => 'Surat uji',
+        'cluster_id' => 1, 'sub_cluster_id' => 1, 'status' => 'dalam_proses',
         'butir_id' => $butir->id, 'butir_snp' => $edited, 'butir_status' => 'terbit', 'unit_kerja_utama_id' => 1, 'komite_id' => 1,
     ])->assertRedirect(route('snp.perekaman'));
     $pending = DeleteRequest::firstOrFail();
     expect($pending->status)->toBe('pending_admin_verification')
         ->and($butir->fresh()->butir_snp)->toBe($stored)
+        ->and($record->fresh()->periode_dewas)->toBeNull()
+        ->and(json_decode($pending->reason, true)['payload']['record']['periode_dewas'])->toBe('2026-2031')
         ->and(json_decode($pending->reason, true)['payload']['butir']['butir_snp'])->toContain('data-width="75"');
     $admin = snpWriter(true);
     $this->actingAs($admin);
@@ -154,6 +160,7 @@ test('rich butir survives create pending approval and reopen without changing le
     $controller = app(PengajuanController::class);
     $controller->approve($pending);
     expect($pending->fresh()->status)->toBe('approved')
+        ->and($record->fresh()->periode_dewas)->toBe('2026-2031')
         ->and($butir->fresh()->butir_snp)->toBe(app(SnpButirContent::class)->normalize($edited, (int) $record->id))
         ->and($legacy->fresh()->butir_snp)->toBe("Teks lama <literal>\nTetap utuh.");
     $this->get($image)->assertOk()->assertHeader('Content-Type', 'image/png');

@@ -26,6 +26,7 @@ use App\Services\SnpButirContent;
 use App\Services\SuratAwalStatusService;
 use App\Services\SuratTanggalService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -215,6 +216,7 @@ class PerekamanSnpController extends Controller
         $validated = $request->validate([
             'nomor_surat' => ['required', 'string', 'max:255'],
             'tanggal_surat' => ['required', 'date'],
+            'periode_dewas' => ['nullable', Rule::in(array_keys(SnpRecord::PERIODE_DEWAS))],
             'perihal_surat' => ['required', 'string'],
             'cluster_id' => ['required', 'integer', new ClusterSelection('snp')],
             'sub_cluster_id' => ['required', 'integer', new ClusterSelection('snp')],
@@ -239,6 +241,7 @@ class PerekamanSnpController extends Controller
                 'sub_cluster_id' => $validated['sub_cluster_id'],
                 'nomor_surat' => $validated['nomor_surat'],
                 'tanggal_surat' => $validated['tanggal_surat'],
+                ...Arr::only($validated, ['periode_dewas']),
                 'perihal_surat' => $validated['perihal_surat'],
                 'dokumen' => $dokumenPath,
                 'dokumen_memo' => $dokumenMemoPath,
@@ -365,6 +368,7 @@ class PerekamanSnpController extends Controller
 
         $validated = $request->validate([
             'tanggal_surat' => ['required', 'date'],
+            'periode_dewas' => ['nullable', Rule::in(array_keys(SnpRecord::PERIODE_DEWAS))],
             'perihal_surat' => ['required', 'string'],
             'cluster_id' => ['required', 'integer', 'exists:mysql_snp.tb_cluster,id', new ClusterSelection('snp', $record)],
             'sub_cluster_id' => ['required', 'integer', 'exists:mysql_snp.tb_sub_cluster,id', new ClusterSelection('snp', $record)],
@@ -473,6 +477,7 @@ class PerekamanSnpController extends Controller
         $payload = [
             'record' => [
                 'tanggal_surat' => $validated['tanggal_surat'],
+                ...Arr::only($validated, ['periode_dewas']),
                 'perihal_surat' => $validated['perihal_surat'],
                 'cluster_id' => (int) $validated['cluster_id'],
                 'sub_cluster_id' => (int) $validated['sub_cluster_id'],
@@ -537,6 +542,7 @@ class PerekamanSnpController extends Controller
 
             $recordUpdates = [
                 'tanggal_surat' => $recordPayload['tanggal_surat'] ?? $record->tanggal_surat,
+                ...Arr::only($recordPayload, ['periode_dewas']),
                 'perihal_surat' => $recordPayload['perihal_surat'] ?? $record->perihal_surat,
                 'cluster_id' => $recordPayload['cluster_id'] ?? $record->cluster_id,
                 'sub_cluster_id' => $recordPayload['sub_cluster_id'] ?? $record->sub_cluster_id,

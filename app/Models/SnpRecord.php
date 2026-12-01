@@ -16,6 +16,12 @@ class SnpRecord extends Model
     use SyncsSuratAwalStatus;
     use TracksUser;
 
+    public const PERIODE_DEWAS = [
+        '2016-2021' => '2016 - 2021',
+        '2021-2026' => '2021 - 2026',
+        '2026-2031' => '2026 - 2031',
+    ];
+
     protected $connection = 'mysql_snp';
 
     protected $table = 'tb_record';
@@ -26,6 +32,7 @@ class SnpRecord extends Model
         'sub_cluster_id',
         'nomor_surat',
         'tanggal_surat',
+        'periode_dewas',
         'perihal_surat',
         'dokumen',
         'dokumen_memo',

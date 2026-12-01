@@ -14,6 +14,9 @@
     @if ($entry['decision'])
         <div><strong>Keputusan reviu: {{ $entry['decision'] }}</strong></div>
     @endif
+    @if ($entry['review_date'] ?? null)
+        <div>Tanggal Reviu: {{ $entry['review_date']->format('d/m/Y') }}</div>
+    @endif
     @if (($officialSnapshot ?? false) && ($entry['late_at_submission'] ?? null))
         <div>Diisi melewati batas saat pengisian: {{ \Carbon\Carbon::parse($entry['deadline_at_submission'])->format('d/m/Y') }} 23.59 WIB.</div>
     @endif

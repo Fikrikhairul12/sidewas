@@ -322,6 +322,7 @@
                                     'id_snp' => $record->id_snp,
                                     'nomor_surat' => $record->nomor_surat,
                                     'tanggal_surat' => optional($record->tanggal_surat)->format('Y-m-d'),
+                                    'periode_dewas' => $record->periode_dewas ?? '',
                                     'perihal_surat' => $record->perihal_surat,
                                     'cluster_id' => $record->cluster_id,
                                     'sub_cluster_id' => $record->sub_cluster_id,
@@ -372,6 +373,13 @@
                                             <span class="font-medium">Tanggal Surat:</span>
                                             {{ $record->tanggal_surat ? \Carbon\Carbon::parse($record->tanggal_surat)->format('d/m/Y') : '-' }}
                                         </p>
+
+                                        @if ($record->periode_dewas)
+                                            <p class="text-xs text-slate-700">
+                                                <span class="font-medium">Periode Dewas:</span>
+                                                {{ \App\Models\SnpRecord::PERIODE_DEWAS[$record->periode_dewas] ?? $record->periode_dewas }}
+                                            </p>
+                                        @endif
 
                                         <p
                                             class="max-w-md text-xs font-medium uppercase leading-relaxed text-slate-800">
@@ -716,6 +724,17 @@
                                     :value="(@js(\App\Enums\SuratStatus::options() + ['tuntas' => 'Tuntas (Alur Lama)', 'dalam_proses' => 'Proses']))[editRecord.status] ?? '-'"
                                     class="w-full rounded-xl border-slate-300 bg-slate-50 text-sm shadow-sm">
                                 <p class="mt-1 text-xs text-slate-500">Status mengikuti butir, tanggapan, dan hasil reviu.</p>
+                            </div>
+
+                            <div class="lg:col-span-2">
+                                <label for="periode-dewas-edit" class="mb-2 block text-sm font-semibold text-slate-700">Periode Dewas</label>
+                                <select id="periode-dewas-edit" name="periode_dewas" x-model="editRecord.periode_dewas"
+                                    class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
+                                    <option value="">Pilih Periode Dewas</option>
+                                    @foreach (\App\Models\SnpRecord::PERIODE_DEWAS as $value => $label)
+                                        <option value="{{ $value }}">{{ $label }}</option>
+                                    @endforeach
+                                </select>
                             </div>
 
                             <div class="lg:col-span-2">
@@ -1192,6 +1211,17 @@
                             <p class="mt-1 text-xs text-slate-500">
                                 {{ \App\Services\IsianUnitTahapService::enabled() ? 'Tanggal surat tidak menentukan batas respons. Batas Tanggapan Awal adalah 14 hari kalender sejak butir tersedia bagi unit.' : 'Tanggal jatuh tempo otomatis 14 hari kerja setelah tanggal ini, di luar Sabtu dan Minggu.' }}
                             </p>
+                        </div>
+
+                        <div class="lg:col-span-2">
+                            <label for="periode-dewas-create" class="mb-2 block text-sm font-semibold text-slate-700">Periode Dewas</label>
+                            <select id="periode-dewas-create" name="periode_dewas"
+                                class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
+                                <option value="">Pilih Periode Dewas</option>
+                                @foreach (\App\Models\SnpRecord::PERIODE_DEWAS as $value => $label)
+                                    <option value="{{ $value }}" @selected(old('periode_dewas') === $value)>{{ $label }}</option>
+                                @endforeach
+                            </select>
                         </div>
 
                         <div class="lg:col-span-2">

@@ -3,6 +3,7 @@
 use App\Exports\SnpReportExport;
 use App\Models\SnpButir;
 use App\Models\SnpRecord;
+use App\Models\SnpReview;
 use App\Services\SnpButirContent;
 use App\Services\SnpButirReportContent;
 use App\Services\SnpReportPdfLabels;
@@ -181,6 +182,35 @@ test('Excel preserves interleaved text and images within the selected content co
         unlink($path);
     }
 })->with([[1600, 1000], [200, 1600]]);
+
+test('Excel prints the recorded review date without inventing a date for older reviews', function () {
+    $records = snpLayoutRecords(['Butir terbaru', 'Butir lama']);
+    $butirs = $records->first()->butirSnp;
+    $butirs[0]->setRelation('reviews', collect([
+        (new SnpReview)->forceFill([
+            'id' => 1, 'tahap_review' => 'tindak_lanjut', 'status' => 'tindak_lanjut_sesuai',
+            'tanggal_reviu' => '2026-10-25', 'hasil_review' => SnpButirContent::PREFIX.'<p><strong>REVIU-TERBARU</strong></p>',
+        ]),
+    ]));
+    $butirs[1]->setRelation('reviews', collect([
+        (new SnpReview)->forceFill([
+            'id' => 2, 'tahap_review' => 'tindak_lanjut', 'status' => 'selesai_tuntas',
+            'hasil_review' => 'REVIU-LAMA', 'updated_at' => '2024-09-13 09:00:00',
+        ]),
+    ]));
+    $fields = ['id_butir', 'hasil_reviu'];
+    $path = tempnam(sys_get_temp_dir(), 'snp-review-date-');
+    try {
+        file_put_contents($path, Excel::raw(new SnpReportExport($records, $fields, array_combine($fields, $fields)), Maatwebsite\Excel\Excel::XLSX));
+        $rows = IOFactory::load($path)->getActiveSheet()->toArray();
+        $text = implode("\n", array_column($rows, 1));
+        expect($text)->toContain('Tanggal Reviu: 25/10/2026', 'REVIU-TERBARU', 'REVIU-LAMA')
+            ->not->toContain('13/09/2024')
+            ->and(substr_count($text, 'Tanggal Reviu:'))->toBe(1);
+    } finally {
+        unlink($path);
+    }
+});
 
 test('missing images remain marked at their original position and long unbroken text is preserved', function () {
     Storage::fake('local');

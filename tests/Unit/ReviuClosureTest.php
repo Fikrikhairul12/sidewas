@@ -102,7 +102,7 @@ test('final decisions close the whole letter and late responses only complete th
     $this->travelTo(now()->startOfSecond());
     $this->actingAs($reviewer)->patch(route($module.'.reviu.update', $review), [
         'hasil_review' => 'Keputusan final', 'status' => $decision, 'closed_by' => 999, 'closed_at' => '2000-01-01',
-    ])->assertRedirect()->assertSessionHasNoErrors()->assertSessionHas('success');
+    ] + ($module === 'snp' ? ['tanggal_reviu' => '2026-10-25'] : []))->assertRedirect()->assertSessionHasNoErrors()->assertSessionHas('success');
     $record = $butir->record->fresh();
     expect($record->status)->toBe($decision)->and($record->closed_review_id)->toBe($review->id)
         ->and($record->closed_putaran_id)->toBe($review->putaran_id)->and($record->closed_by)->toBe($reviewer->id)
@@ -190,7 +190,7 @@ test('failed closing audits roll back the decision closure metadata and uploaded
     $this->withoutExceptionHandling();
     expect(fn () => $this->actingAs($reviewer)->patch(route($module.'.reviu.update', $review), [
         'hasil_review' => 'Close', 'status' => 'tindak_lanjut_sesuai', 'dokumen' => UploadedFile::fake()->create('final.pdf', 1, 'application/pdf'),
-    ]))->toThrow(RuntimeException::class, 'Audit penutupan gagal');
+    ] + ($module === 'snp' ? ['tanggal_reviu' => '2026-10-25'] : [])))->toThrow(RuntimeException::class, 'Audit penutupan gagal');
     expect($butir->record->fresh()->getRawOriginal())->toBe($beforeRecord)
         ->and($review->fresh()->getRawOriginal())->toBe($beforeReview)
         ->and(LogActivity::where('action', 'close_surat_putaran')->count())->toBe(0)
@@ -219,7 +219,7 @@ test('closed response pages show the late completion notice and marked response 
     $review = closureCompile($module, $butir, $compiler);
     $this->actingAs($reviewer)->patch(route($module.'.reviu.update', $review), [
         'hasil_review' => 'Sesuai', 'status' => 'tindak_lanjut_sesuai',
-    ])->assertSessionHasNoErrors();
+    ] + ($module === 'snp' ? ['tanggal_reviu' => '2026-10-25'] : []))->assertSessionHasNoErrors();
     $picId = $butir->butirPics()->where('unit_kerja_id', 2)->firstOrFail()->id;
     $pages = [[
         'mode' => 'closed-pending', 'picId' => $picId, 'roundId' => $review->putaran_id,

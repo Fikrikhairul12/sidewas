@@ -209,8 +209,9 @@ test('BUG-001 salinan dua putaran dan Close tetap dapat dibuka sesudah sumber di
         bugReportSubmission($f, 'TL '.$number);
         $review = bugReportCompilation($f, 'TL '.$number);
     }
-    $this->patch(route($module.'.reviu.update', $review), ['hasil_review' => 'Keputusan akhir', 'status' => $decision])
-        ->assertRedirect()->assertSessionHasNoErrors();
+    $this->patch(route($module.'.reviu.update', $review), [
+        'hasil_review' => 'Keputusan akhir', 'status' => $decision,
+    ] + ($module === 'snp' ? ['tanggal_reviu' => '2026-10-25'] : []))->assertRedirect()->assertSessionHasNoErrors();
     $this->get($f['url'])->assertOk()->assertContent($oldBytes);
     $data = app(KompilasiBahanReader::class)->read($review->kompilasiPutaran);
     $this->get($data['materials']->sole()['documents']->sole()['url'])->assertOk();

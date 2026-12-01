@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\ReviuStatus;
 use App\Models\Concerns\BelongsToSuratPutaran;
 use App\Models\Concerns\HasKeputusanReviu;
 use App\Models\Concerns\TracksUser;
@@ -13,6 +14,11 @@ class SnpReview extends Model
     use BelongsToSuratPutaran;
     use HasKeputusanReviu;
     use TracksUser;
+
+    public const CLOSING_STATUSES = [
+        ReviuStatus::TindakLanjutSesuai->value,
+        ReviuStatus::TidakDapatDitindaklanjuti->value,
+    ];
 
     protected $connection = 'mysql_snp';
 
@@ -32,9 +38,15 @@ class SnpReview extends Model
         'dokumen',
         'dokumen_memo',
         'status',
+        'tanggal_reviu',
         'created_by',
         'updated_by',
     ];
+
+    protected function casts(): array
+    {
+        return ['tanggal_reviu' => 'date'];
+    }
 
     public function butir()
     {

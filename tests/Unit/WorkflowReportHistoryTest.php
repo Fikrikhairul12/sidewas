@@ -57,7 +57,7 @@ function reportHistoryFixture(string $module, string $decision): SnpButir|DjsnBu
         test()->patch(route($module.'.reviu.update', $review), [
             'hasil_review' => SnpButirContent::PREFIX.'<p><em>REVIU-PUTARAN-'.$number.'</em></p>',
             'status' => $number < 2 ? 'tindak_lanjut_belum_sesuai' : $decision,
-        ])->assertRedirect()->assertSessionHasNoErrors();
+        ] + ($module === 'snp' && $number >= 2 ? ['tanggal_reviu' => '2026-10-25'] : []))->assertRedirect()->assertSessionHasNoErrors();
         test()->travel(1)->days();
     }
     $pic = $butir->butirPics()->where('unit_kerja_id', 2)->firstOrFail();
@@ -142,6 +142,7 @@ test('regular and custom PDF endpoints retain two correction cycles and separate
             ->and($text)->toContain('KELENGKAPAN-TERLAMBAT-B', 'Tanggapan setelah penutupan', 'bukan bahan keputusan reviu', 'Belum memberikan tanggapan pada putaran ini', 'Unit C', 'Close:', SuratStatus::labelFor($decision))
             ->not->toContain('SURAT-LUAR-CAKUPAN')
             ->and($html)->not->toContain('snp-rich:v1');
+        expect(substr_count($text, 'Tanggal Reviu: 25/10/2026'))->toBe($module === 'snp' ? 1 : 0);
         if ($kind === 'cetak-custom') {
             expect($text)->not->toContain('BUTIR-TIDAK-DIPILIH');
         }
@@ -170,16 +171,32 @@ test('custom reports keep every selected round while respecting unit butir and c
 });
 
 test('legacy reports preserve follow ups and unknown identities without inventing historic unit assignments', function (string $module) {
+    $migration = $module === 'snp' ? require database_path('migrations/2026_12_01_102254_add_dewas_period_and_review_date_to_snp.php') : null;
+    $migration?->down();
     $this->actingAs(workflowUser('super_admin'));
     $butir = workflowButir($module);
     $db = DB::connection('mysql_'.$module);
     $db->table('tb_tanggapan')->insert(['id_butir_'.$module => $butir->{'id_butir_'.$module}, 'tanggapan' => 'JAWABAN-LAMA-TANPA-UNIT']);
     $db->table('tb_tindak_lanjut')->insert(['id_butir_'.$module => $butir->{'id_butir_'.$module}, 'tindak_lanjut' => 'TINDAK-LANJUT-LAMA', 'deliverables' => 'HASIL-LAMA', 'dokumen' => 'dokumen/lama.pdf']);
-    $db->table('tb_review')->insert(['id_butir_'.$module => $butir->{'id_butir_'.$module}, 'tahap_review' => 'tindak_lanjut', 'hasil_review' => 'REVIU-LAMA', 'status' => 'selesai_tuntas']);
+    $reviewId = $db->table('tb_review')->insertGetId([
+        'id_butir_'.$module => $butir->{'id_butir_'.$module}, 'tahap_review' => 'tindak_lanjut',
+        'hasil_review' => 'REVIU-LAMA', 'status' => 'selesai_tuntas',
+        'created_at' => '2024-09-12 08:00:00', 'updated_at' => '2024-09-13 09:00:00',
+    ]);
     $butir->record->forceFill(['status' => 'tuntas'])->save();
+    if ($migration !== null) {
+        $recordId = $butir->record->id;
+        $oldRecord = (array) $db->table('tb_record')->find($recordId);
+        $oldReview = (array) $db->table('tb_review')->find($reviewId);
+        $migration->up();
+        $migration->up();
+        expect((array) $db->table('tb_record')->find($recordId))->toBe($oldRecord + ['periode_dewas' => null])
+            ->and((array) $db->table('tb_review')->find($reviewId))->toBe($oldReview + ['tanggal_reviu' => null]);
+    }
     $html = $this->post(route($module.'.report.cetak'), ['record_ids' => [$butir->record->id]])->assertOk()->viewData('reportHtml');
     $text = preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($html)));
-    expect($text)->toContain('JAWABAN-LAMA-TANPA-UNIT', 'TINDAK-LANJUT-LAMA', 'REVIU-LAMA', 'HASIL-LAMA', 'Unit tidak tercatat pada data lama', 'Pengisi tidak tercatat', 'Tanggal tidak tercatat', 'Selesai Tuntas (Alur Lama)', 'Penugasan unit pada putaran lama tidak tercatat');
+    expect($text)->toContain('JAWABAN-LAMA-TANPA-UNIT', 'TINDAK-LANJUT-LAMA', 'REVIU-LAMA', 'HASIL-LAMA', 'Unit tidak tercatat pada data lama', 'Pengisi tidak tercatat', 'Tanggal tidak tercatat', 'Selesai Tuntas (Alur Lama)', 'Penugasan unit pada putaran lama tidak tercatat', '12/09/2024', '13/09/2024')
+        ->not->toContain('Tanggal Reviu:');
     expect($butir->record->fresh()->putaran()->count())->toBe(0);
 })->with(['snp', 'djsn']);
 
@@ -234,7 +251,9 @@ test('long compilation and review content images and late plain text survive reg
     $review = $butir->reviews()->firstOrFail();
     $reviewImage = $this->postJson(route($module.'.reviu.images.store', $review), ['image' => UploadedFile::fake()->image('reviu-lebar.png', 1600, 500)])->assertCreated()->json('url');
     $reviewContent = SnpButirContent::PREFIX.'<p style="text-align:right"><em>REVIU-AWAL</em></p><p><span style="font-size:24px">'.implode(' ', array_map(fn ($number) => 'REV-'.$number, range(1, 170))).'</span></p><p><img src="'.$reviewImage.'" data-width="100"></p><p><u>REVIU-AKHIR</u></p>';
-    $this->patch(route($module.'.reviu.update', $review), ['hasil_review' => $reviewContent, 'status' => 'tindak_lanjut_sesuai'])->assertRedirect()->assertSessionHasNoErrors();
+    $this->patch(route($module.'.reviu.update', $review), [
+        'hasil_review' => $reviewContent, 'status' => 'tindak_lanjut_sesuai',
+    ] + ($module === 'snp' ? ['tanggal_reviu' => '2026-10-25'] : []))->assertRedirect()->assertSessionHasNoErrors();
     $this->travel(1)->days();
     $pic = $butir->butirPics()->where('unit_kerja_id', 1)->firstOrFail();
     $plain = 'LITERAL <strong>BUKAN TOOLBAR</strong> '.implode(' ', array_map(fn ($number) => 'LATE-'.$number, range(1, 300)));
@@ -309,7 +328,9 @@ test('changed PIC assignments never rewrite missing units in an earlier round or
             'putaran_id' => $butir->record->fresh()->putaran_aktif_id, 'tahap_kompilasi' => 'tanggapan', 'hasil_kompilasi' => 'Bahan '.$number,
         ])->assertRedirect()->assertSessionHasNoErrors();
         $review = $butir->reviews()->latest('id')->firstOrFail();
-        $this->patch(route($module.'.reviu.update', $review), ['hasil_review' => 'Hasil '.$number, 'status' => $number === 0 ? 'tindak_lanjut_belum_sesuai' : 'tindak_lanjut_sesuai'])->assertRedirect()->assertSessionHasNoErrors();
+        $this->patch(route($module.'.reviu.update', $review), [
+            'hasil_review' => 'Hasil '.$number, 'status' => $number === 0 ? 'tindak_lanjut_belum_sesuai' : 'tindak_lanjut_sesuai',
+        ] + ($module === 'snp' && $number !== 0 ? ['tanggal_reviu' => '2026-10-25'] : []))->assertRedirect()->assertSessionHasNoErrors();
     }
     $data = app(WorkflowReportHistory::class)->data(['records' => $butir->record->newCollection([$butir->record->fresh()])], $module);
     $rounds = $data['workflowReport']['butirs'][0]['rounds'];
