@@ -5,7 +5,7 @@ html:has(.kunjungan-workspace) {
     scrollbar-gutter: stable;
 }
 
-html:has(.workspace-drawer[open], .workflow-drawer[open]) {
+html:has(.workflow-drawer[open]) {
     overflow: hidden;
 }
 
@@ -52,6 +52,7 @@ html:has(.workspace-drawer[open], .workflow-drawer[open]) {
     flex: 1;
     flex-direction: column;
     color: var(--ink);
+    container: kunjungan-pane / inline-size;
 }
 
 .kunjungan-workspace :focus-visible {
@@ -331,12 +332,12 @@ html:has(.workspace-drawer[open], .workflow-drawer[open]) {
 .monev-trip-report p { white-space: pre-line; }
 .monev-trip-report ul { padding-inline-start: 20px; list-style: disc; }
 
-/* Workspace and decision drawers */
-.workspace-drawer,
+/* Decision drawers */
 .workflow-drawer {
     position: fixed;
-    inset: 0 auto 0 0;
-    width: min(345px, 100%);
+    --slide-from: 100%;
+    inset: 0 0 0 auto;
+    width: min(480px, 100%);
     height: 100dvh;
     max-width: 100%;
     max-height: none;
@@ -347,14 +348,7 @@ html:has(.workspace-drawer[open], .workflow-drawer[open]) {
     box-shadow: 0 0 48px rgba(15, 41, 63, 0.2);
 }
 
-.workspace-drawer { --slide-from: -100%; }
-.workflow-drawer {
-    --slide-from: 100%;
-    inset: 0 0 0 auto;
-    width: min(480px, 100%);
-}
-
-.workspace-drawer[open], .workflow-drawer[open] {
+.workflow-drawer[open] {
     animation: workspace-slide var(--drawer-slide-duration, 180ms) var(--drawer-fallback-ease, ease-out) both;
 }
 
@@ -363,23 +357,17 @@ html:has(.workspace-drawer[open], .workflow-drawer[open]) {
     to { transform: translateX(0); }
 }
 
-.workspace-drawer::backdrop, .workflow-drawer::backdrop {
+.workflow-drawer::backdrop {
     background: rgba(18, 45, 62, 0.34);
     backdrop-filter: blur(2px);
 }
 
-.workspace-sidebar, .workflow-drawer-inner {
+.workflow-drawer-inner {
     display: flex;
     min-height: 100%;
     flex-direction: column;
 }
 
-.workspace-sidebar {
-    height: 100%;
-    background: #f8fbfd;
-}
-
-.workspace-sidebar-heading,
 .workflow-drawer-heading {
     position: sticky;
     z-index: 1;
@@ -394,7 +382,6 @@ html:has(.workspace-drawer[open], .workflow-drawer[open]) {
     color: #fff;
 }
 
-.workspace-sidebar-heading h2,
 .workflow-drawer-heading h2 {
     font-size: 17px;
     font-weight: 800;
@@ -415,14 +402,6 @@ html:has(.workspace-drawer[open], .workflow-drawer[open]) {
 
 .workspace-close:hover { background: rgba(255, 255, 255, 0.18); }
 .kunjungan-workspace .workspace-close:focus-visible { outline-color: #fff; }
-.workspace-sidebar nav { overscroll-behavior: contain; }
-
-.workspace-sidebar .workspace-sidebar-link[aria-current] {
-    border-left: 3px solid var(--teal);
-    padding-left: 21px;
-    background: var(--mint);
-    color: #086659;
-}
 
 .workflow-drawer-body { padding: 22px; }
 .workflow-drawer-body > p {
@@ -1885,7 +1864,7 @@ a.stat-card:hover {
 .report-item { margin-top: 8px; }
 .report-meta h3 { margin-top: 5px; }
 
-@media (max-width: 1199px) {
+@container kunjungan-pane (max-width: 1320px) {
     .workspace-masthead {
         grid-template-columns: minmax(0, 1fr) auto;
         grid-template-areas: 'brand actions' 'navigation navigation';
@@ -1894,12 +1873,12 @@ a.stat-card:hover {
     }
 }
 
-@media (max-width: 1050px) {
+@container kunjungan-pane (max-width: 1050px) {
     .overview-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .overview-trend { grid-column: 1 / -1; }
 }
 
-@media (max-width: 780px) {
+@container kunjungan-pane (max-width: 780px) {
     .workspace-account-name { display: none; }
     .workspace-navbar a { font-size: 12.5px; }
     .overview-number { font-size: 32px; }
@@ -2120,7 +2099,6 @@ a.stat-card:hover {
 }
 
 @supports (transition-behavior: allow-discrete) {
-    .workspace-drawer,
     .workflow-drawer {
         opacity: var(--drawer-closed-opacity, 0);
         transform: translateX(var(--slide-from));
@@ -2130,7 +2108,6 @@ a.stat-card:hover {
             overlay var(--drawer-slide-duration, 260ms) allow-discrete;
     }
 
-    .workspace-drawer[open],
     .workflow-drawer[open] {
         opacity: 1;
         transform: translateX(0);
@@ -2138,14 +2115,12 @@ a.stat-card:hover {
     }
 
     @starting-style {
-        .workspace-drawer[open],
         .workflow-drawer[open] {
             opacity: var(--drawer-closed-opacity, 0);
             transform: translateX(var(--slide-from));
         }
     }
 
-    .workspace-drawer::backdrop,
     .workflow-drawer::backdrop {
         opacity: 0;
         transition: opacity var(--drawer-backdrop-duration, 210ms) ease,
@@ -2153,20 +2128,16 @@ a.stat-card:hover {
             overlay var(--drawer-slide-duration, 260ms) allow-discrete;
     }
 
-    .workspace-drawer[open]::backdrop,
     .workflow-drawer[open]::backdrop { opacity: 1; }
 
     @starting-style {
-        .workspace-drawer[open]::backdrop,
         .workflow-drawer[open]::backdrop { opacity: 0; }
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .workspace-drawer,
     .workflow-drawer,
-    .workspace-drawer::backdrop,
     .workflow-drawer::backdrop { transition: none; animation: none; }
 
-    .workspace-drawer[open], .workflow-drawer[open] { animation: none; }
+    .workflow-drawer[open] { animation: none; }
 }

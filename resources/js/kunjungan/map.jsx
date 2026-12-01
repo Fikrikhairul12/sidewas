@@ -166,6 +166,7 @@ export function VisitMap({ markers, previewUrl }) {
         const map = L.map(canvas.current, {
             crs: L.CRS.EPSG4326,
             scrollWheelZoom: false,
+            trackResize: false,
             zoomControl: !preview,
             attributionControl: !preview,
             minZoom: 1,
@@ -176,11 +177,22 @@ export function VisitMap({ markers, previewUrl }) {
             markerZoomAnimation: animate,
         });
         map.createPane('visitBasemap').style.zIndex = '250';
-        map.fitBounds(indonesiaBounds, { animate: false });
+        const nationalBounds = L.latLngBounds(indonesiaBounds);
+        const nationalCenter = nationalBounds.getCenter();
+        map.fitBounds(nationalBounds, { animate: false });
         const points = L.featureGroup().addTo(map);
         state.current = { map, points, byId: new Map() };
 
+        const resize = new ResizeObserver(() => {
+            const isNationalView = map.getZoom() === map.getBoundsZoom(nationalBounds)
+                && map.getCenter().equals(nationalCenter, 0.01);
+            map.invalidateSize({ debounceMoveend: true });
+            if (isNationalView) map.fitBounds(nationalBounds, { animate: false });
+        });
+        resize.observe(canvas.current);
+
         return () => {
+            resize.disconnect();
             state.current = null;
             map.remove();
         };

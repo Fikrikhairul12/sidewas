@@ -65,7 +65,7 @@ test('manajemen user page is wired for super admin monitoring', function () {
     expect($sidebar)
         ->toContain('Statistik')
         ->toContain('canAccessManajemenUser')
-        ->toContain("route('administrasi.manajemen-user.index')")
+        ->toContain("'administrasi.manajemen-user.index'")
         ->toContain('Manajemen User');
 
     expect($view)

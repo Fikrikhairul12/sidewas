@@ -6,10 +6,13 @@ import './dashboard-chart';
 import Alpine from 'alpinejs';
 import { produkHukumReport } from './produk-hukum-report';
 import { reviuBahanPage } from './reviu-bahan-preview';
+import { initializeWorkspaceSidebar } from './workspace-sidebar.js';
 
 window.Alpine = Alpine;
 Alpine.data('produkHukumReport', produkHukumReport);
 Alpine.data('reviuBahanPage', reviuBahanPage);
+
+if (!document.getElementById('kunjungan-app')) initializeWorkspaceSidebar();
 
 const hasEditor = document.querySelector('[data-snp-editor]')
     || [...document.querySelectorAll('template')].some((template) => template.innerHTML.includes('data-snp-editor'));

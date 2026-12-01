@@ -757,7 +757,7 @@ button.monev-office-history-row:hover { background: var(--monev-hover); }
 .monev-drawer-section .monev-trip-report { border: 0; padding: 0; }
 .monev-memo-item p { color: var(--monev-muted); font-size: 12px; }
 
-@media (max-width: 1100px) {
+@container kunjungan-pane (max-width: 1100px) {
     .monev-map { grid-template-columns: minmax(0, 1fr); }
     .monev-map-aside { border-inline-start: 0; border-top: 1px solid var(--monev-border); }
     .monev-map-panel { position: static; max-height: 50vh; }
@@ -765,7 +765,7 @@ button.monev-office-history-row:hover { background: var(--monev-hover); }
     .monev-search { grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr); }
 }
 
-@media (max-width: 760px) {
+@container kunjungan-pane (max-width: 760px) {
     .monev-header .workspace-masthead { min-height: 0; }
     .monev-header .workspace-name { padding-inline-start: 11px; }
     .monev-intro h1 strong { font-size: 16px; }

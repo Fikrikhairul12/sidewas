@@ -79,7 +79,7 @@ function kunjunganProps(TestResponse $response): array
     return json_decode($json, true, flags: JSON_THROW_ON_ERROR);
 }
 
-test('the overlay has one workspace link and the React navbar follows the page and role', function () {
+test('the workspace has one visit module link and the React navbar follows the page and role', function () {
     $viewer = kunjunganUser('viewer');
     $moderator = kunjunganUser('moderator');
     $this->actingAs($moderator);
@@ -100,6 +100,7 @@ test('the overlay has one workspace link and the React navbar follows the page a
         expect($html->evaluate('count(//div[@id="kunjungan-app"])'))->toBe(1.0)
             ->and($html->evaluate('count(//dialog[@id="workspace-dialog" and not(@open)])'))->toBe(1.0)
             ->and($html->evaluate('count(//dialog[@id="workspace-dialog"]//a[contains(@href, "/kunjungan")])'))->toBe(1.0)
+            ->and($html->evaluate('string(//h2[@id="workspace-drawer-title"])'))->toBe('Workspace')
             ->and($props['page'])->toBe($page)
             ->and($navigation)->toHaveCount(6)
             ->and($navigation->where('active', true)->sole()['label'])->toBe($label);
@@ -107,10 +108,15 @@ test('the overlay has one workspace link and the React navbar follows the page a
 
     $viewerPage = $this->actingAs($viewer)->get(route('kunjungan.dashboard'))->assertOk();
     expect(array_column(kunjunganProps($viewerPage)['workspace']['navigation'], 'label'))->not->toContain('Persetujuan');
+    $viewerSidebar = kunjunganHtml($viewerPage);
+    $categories = $viewerSidebar->query('//dialog[@id="workspace-dialog"]//h3');
+    expect(array_map(fn (DOMElement $heading): string => $heading->textContent, iterator_to_array($categories)))
+        ->toBe(['Ringkasan', 'Kegiatan & Referensi'])
+        ->and($viewerSidebar->evaluate('count(//dialog[@id="workspace-dialog"]//details)'))->toBe(0.0);
     $this->get(route('kunjungan.approvals.index'))->assertForbidden();
     $this->get(route('kunjungan.employees.index'))->assertForbidden();
     $this->get(route('profile.edit'))->assertOk()
-        ->assertDontSee('id="workspace-dialog"', false)
+        ->assertSee('id="workspace-dialog"', false)
         ->assertDontSee('id="kunjungan-app"', false)
         ->assertSee(route('kunjungan.dashboard'), false);
 
@@ -296,9 +302,17 @@ test('the employee directory filters active and inactive users and resets to the
         ->and($employees())->toContain($active->id, $inactive->id, $admin->id);
 });
 
-test('dashboard motion keeps controls and map points stationary and respects reduced motion', function () {
+test('dashboard motion, map zoom and the responsive workspace work in the browser', function () {
     $this->withoutVite();
     $moderator = kunjunganUser('moderator');
+    $moderator->update(['email' => 'workspace-moderator.responsive-test@example.test']);
+    $superAdmin = Role::query()->create(['name' => 'super_admin', 'display_name' => 'Super Admin', 'is_universal' => true]);
+    $superAdminType = RoleType::query()->create([
+        'role_id' => $superAdmin->id,
+        'type_id' => Type::query()->where('code', 'kunjungan')->value('id'),
+        'name' => 'super_admin_workspace',
+    ]);
+    $moderator->roleTypes()->attach($superAdminType, ['status' => 'active']);
     $pic = DB::table('tb_unit_kerja')->insertGetId(['nama_unit' => 'Unit Pengawasan', 'kode_unit' => 'PWS']);
     $destination = Unit::query()->create([
         'kode_wil' => '903', 'kode_unit' => '001', 'nama_unit_kerja' => 'Kantor Jakarta',
@@ -339,6 +353,8 @@ test('dashboard motion keeps controls and map points stationary and respects red
     ]);
     $monevUrl = route('kunjungan.dashboard', ['fixture' => 'monev'], absolute: false);
     $pages[$monevUrl] = $this->get($monevUrl)->assertOk()->getContent();
+    $profileUrl = route('profile.edit', absolute: false);
+    $pages[$profileUrl] = $this->get($profileUrl)->assertOk()->assertSee('Manajemen Cluster')->getContent();
 
     $manifest = json_decode(file_get_contents(public_path('build/manifest.json')), true, flags: JSON_THROW_ON_ERROR);
     $assets = array_map(fn (string $entry): string => $manifest[$entry]['file'], [

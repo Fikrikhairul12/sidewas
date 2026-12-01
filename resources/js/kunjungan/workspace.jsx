@@ -86,39 +86,11 @@ function WorkspaceHeader({ workspace, dashboard, monev }) {
 }
 
 function WorkspaceButton({ monev }) {
-    const trigger = useRef(null);
-    const [open, setOpen] = useState(false);
-    const dialog = document.getElementById('workspace-dialog');
-
-    useEffect(() => {
-        function onClose() {
-            setOpen(false);
-            trigger.current?.focus({ preventScroll: true });
-        }
-        function onClick(event) {
-            const selected = event.target.closest('.workspace-sidebar-link');
-            const modifiers = event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
-            if (selected?.href === window.location.href && !modifiers) {
-                event.preventDefault();
-                dialog.close();
-            } else if (event.target === dialog || event.target.closest('[data-dialog-close]')) {
-                dialog.close();
-            }
-        }
-        dialog.addEventListener('close', onClose);
-        dialog.addEventListener('click', onClick);
-        return () => {
-            dialog.removeEventListener('close', onClose);
-            dialog.removeEventListener('click', onClick);
-        };
-    }, [dialog]);
-
     return (
-        <button ref={trigger} type="button" className="workspace-menu-button" aria-controls="workspace-dialog"
-            aria-haspopup="dialog" aria-expanded={open} aria-label="Buka Integrated Workspace"
-            onClick={() => { dialog.showModal(); setOpen(true); }}>
-            <Icon name={monev ? "grid" : "menu"} size={20} />
-            <span>{monev ? "Integrated Workspace" : "Workspace"}</span>
+        <button type="button" className="workspace-menu-button" data-workspace-toggle
+            aria-controls="workspace-dialog" aria-label="Buka Workspace">
+            <Icon name={monev ? 'grid' : 'menu'} size={20} />
+            <span>Workspace</span>
         </button>
     );
 }

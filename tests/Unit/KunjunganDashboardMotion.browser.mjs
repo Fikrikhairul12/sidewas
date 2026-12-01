@@ -7,7 +7,7 @@ import puppeteer from 'puppeteer';
 let input = '';
 for await (const chunk of process.stdin) input += chunk;
 const { pages, assets } = JSON.parse(input);
-const [dashboardPath, mapPath, monevPath] = Object.keys(pages);
+const [dashboardPath, mapPath, monevPath, legacyPath] = Object.keys(pages);
 const tags = assets.map(asset => asset.endsWith('.css')
     ? `<link rel="stylesheet" href="/build/${asset}">`
     : `<script type="module" src="/build/${asset}"></script>`).join('');
@@ -106,28 +106,77 @@ try {
         assert.ok(Math.abs(frame.ring[0] - x) < 0.05 && Math.abs(frame.ring[1] - y) < 0.05);
     }
 
-    const checkClicks = async () => {
-        await page.click('.workspace-menu-button');
-        await page.waitForSelector('#workspace-dialog[open]');
-        await page.keyboard.press('Escape');
-        await page.waitForSelector('#workspace-dialog[open]', { hidden: true });
+    const checkMarker = async () => {
         await page.click('.visit-map-point');
         await page.waitForSelector('.leaflet-popup .map-popup h3');
         assert.equal(await page.$eval('.leaflet-popup .map-popup h3', node => node.textContent), 'Kantor Jakarta');
         await page.click('.leaflet-popup-close-button');
     };
 
-    await checkClicks();
+    await checkMarker();
     await media('reduce');
     await page.waitForFunction(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches
         && document.querySelector('.workspace-header').getAnimations({ subtree: true }).length === 0);
     assert.equal(await page.$eval('.visit-map-point', point => point.getAnimations().length), 0);
     assert.equal(await page.$eval('.visit-map-pulse', ring => getComputedStyle(ring).opacity), '0');
-    await checkClicks();
+    await checkMarker();
 
     await media('no-preference');
+
+    const panel = '#workspace-dialog';
+    const toggle = '[data-workspace-toggle]:not([data-workspace-panel-toggle])';
+    const panelToggle = 'button[data-workspace-panel-toggle]';
+    const snp = 'summary[aria-label="SNP Dewas"]';
+    const tooltip = '[data-workspace-label]:not([hidden])';
+    const checkOverflow = async () => {
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    };
+    const checkDesktopWidth = width => page.waitForFunction(expected => {
+        const panel = document.querySelector('#workspace-dialog');
+        const main = document.querySelector('.sidewas-workspace-main');
+        return panel.open && !panel.matches(':modal')
+            && Math.abs(panel.getBoundingClientRect().width - expected) < .5
+            && Math.abs(main.getBoundingClientRect().left - expected) < .5;
+    }, {}, width);
+
+    await checkDesktopWidth(68);
+    assert.equal(await page.$eval(toggle, button => button.textContent.trim()), 'Workspace');
+    assert.ok(await page.$eval('.workspace-navbar', nav => nav.scrollWidth <= nav.clientWidth));
+    assert.equal(await page.$eval(panelToggle, button => document.activeElement === button), false);
+    await page.hover('a[aria-label="Kunjungan Kerja"]');
+    await page.waitForSelector(tooltip, { visible: true });
+    assert.equal(await page.$eval(tooltip, label => label.textContent), 'Kunjungan Kerja');
+    await page.mouse.move(700, 125);
+    await page.focus(panelToggle);
+    await page.keyboard.press('Tab');
+    await page.waitForSelector(tooltip, { visible: true });
+    assert.equal(await page.$eval(tooltip, label => label.textContent), 'Statistik');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector(tooltip, { hidden: true });
+
+    await page.click(snp);
+    await checkDesktopWidth(276);
+    await page.waitForSelector('details[open] a[href$="/snp/perekaman"]', { visible: true });
+    assert.equal(await page.$eval(toggle, button => button.getAttribute('aria-expanded')), 'true');
+    const mainIcons = await page.$$eval(':is(a[aria-label="Kunjungan Kerja"], summary[aria-label="SNP Dewas"]) > svg.sidewas-sidebar-icon',
+        icons => icons.map(icon => Array.from(icon.children, part => part.getAttribute('d'))));
+    assert.equal(mainIcons.length, 2);
+    assert.deepEqual(mainIcons[0], mainIcons[1]);
+    assert.equal(await page.$eval('a[aria-label="Kunjungan Kerja"]', link => link.getAttribute('aria-current')), 'location');
+    await checkOverflow();
+    await checkMarker();
+
+    await page.goto(origin + legacyPath, { waitUntil: 'networkidle0' });
+    await checkDesktopWidth(276);
+    assert.equal(await page.$eval(toggle, button => button.textContent.trim()), 'Workspace');
+    assert.ok(await page.$('a[aria-label="Manajemen User"]'));
+    await page.click(panelToggle);
+    await checkDesktopWidth(68);
+    await checkOverflow();
+
     await page.goto(origin + mapPath, { waitUntil: 'networkidle0' });
     await page.waitForSelector('.visit-map-point');
+    await checkDesktopWidth(68);
     assert.equal(await page.$('.visit-map-pulse'), null);
     assert.equal(await page.$eval('.workspace-header', header => header.getAnimations({ subtree: true }).length), 0);
 
@@ -135,7 +184,7 @@ try {
     await page.waitForSelector('.visit-map-geography .monev-provinces path');
     const nativePaths = await page.$$eval('.visit-map-geography .monev-provinces path', paths => paths.map(path => path.getAttribute('d')));
     assert.equal(await page.$('.leaflet-tile-pane img'), null);
-    await checkClicks();
+    await checkMarker();
     const countryWidth = await page.$eval('.visit-map-geography', svg => svg.getBoundingClientRect().width);
     await page.click('.map-region-button');
     await page.waitForFunction(width => document.querySelector('.visit-map-geography').getBoundingClientRect().width > width * 2, {}, countryWidth);
@@ -186,6 +235,65 @@ try {
     await page.click('.monev-map-tabs button[aria-pressed="false"]');
     assert.equal(await mapView(), '0 -12 1000 400');
     assert.ok(await page.$('.monev-network-pin'));
+
+    await media('no-preference');
+    async function openDrawer() {
+        await page.click(toggle);
+        await page.waitForFunction(() => {
+            const drawer = document.querySelector('#workspace-dialog');
+            return drawer.matches(':modal') && Math.abs(drawer.getBoundingClientRect().left) < .5;
+        });
+        assert.equal(await page.$eval(toggle, button => button.getAttribute('aria-expanded')), 'true');
+        assert.equal(await page.$eval(panelToggle, button => document.activeElement === button), true);
+        assert.equal(await page.$eval(panel, drawer => getComputedStyle(drawer, '::backdrop').backdropFilter), 'none');
+        assert.equal(await page.$eval('.sidewas-workspace-main', content => content.getBoundingClientRect().left), 0);
+        await checkOverflow();
+    }
+
+    async function checkDrawerClosed() {
+        await page.waitForFunction(() => !document.querySelector('#workspace-dialog').open
+            && document.activeElement === document.querySelector('[data-workspace-toggle]:not([data-workspace-panel-toggle])'));
+        await page.waitForSelector(panel, { hidden: true });
+        assert.equal(await page.$eval(toggle, button => button.getAttribute('aria-expanded')), 'false');
+    }
+
+    await page.setViewport({ width: 900, height: 850 });
+    await page.waitForSelector(panel, { hidden: true });
+    await openDrawer();
+    await page.mouse.click(650, 160);
+    await checkDrawerClosed();
+    await openDrawer();
+    await page.click(panelToggle);
+    await checkDrawerClosed();
+
+    await page.setViewport({ width: 390, height: 640 });
+    await openDrawer();
+    await page.click(snp);
+    await page.waitForSelector('details[open] a[href$="/snp/perekaman"]', { visible: true });
+    const headerStayedPut = await page.$eval('.sidewas-sidebar-nav', nav => {
+        const header = nav.previousElementSibling;
+        const start = header.getBoundingClientRect().top;
+        nav.scrollTop = nav.scrollHeight;
+        return nav.scrollTop > 0 && header.getBoundingClientRect().top === start;
+    });
+    assert.equal(headerStayedPut, true);
+    await checkOverflow();
+    await page.keyboard.press('Escape');
+    await checkDrawerClosed();
+
+    await media('reduce');
+    await openDrawer();
+    assert.equal(await page.$eval(panel, drawer => getComputedStyle(drawer).transitionDuration), '0s');
+    await page.setViewport({ width: 1366, height: 1000 });
+    await checkDesktopWidth(68);
+    assert.equal(await page.$eval('html', html => getComputedStyle(html).overflowY), 'visible');
+
+    await page.setViewport({ width: 390, height: 740 });
+    await page.goto(origin + legacyPath, { waitUntil: 'networkidle0' });
+    await checkOverflow();
+    await openDrawer();
+    await page.keyboard.press('Escape');
+    await checkDrawerClosed();
 } finally {
     await browser?.close();
     server.close();

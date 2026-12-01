@@ -1,4 +1,8 @@
 {
+  "_workspace-sidebar-DScz7laR.js": {
+    "file": "assets/workspace-sidebar-DScz7laR.js",
+    "name": "workspace-sidebar"
+  },
   "node_modules/leaflet/dist/images/layers-2x.png": {
     "file": "assets/layers-2x-Bpkbi35X.png",
     "src": "node_modules/leaflet/dist/images/layers-2x.png"
@@ -12,7 +16,7 @@
     "src": "node_modules/leaflet/dist/images/marker-icon.png"
   },
   "resources/css/app.css": {
-    "file": "assets/app-22xCLyPr.css",
+    "file": "assets/app-C7Zs9fV0.css",
     "src": "resources/css/app.css",
     "isEntry": true,
     "name": "app",
@@ -21,7 +25,7 @@
     ]
   },
   "resources/css/kunjungan.css": {
-    "file": "assets/kunjungan-2haN-xs6.css",
+    "file": "assets/kunjungan-h9Xi3utW.css",
     "src": "resources/css/kunjungan.css",
     "isEntry": true,
     "name": "kunjungan",
@@ -34,19 +38,25 @@
     "src": "resources/fonts/kunjungan/plus-jakarta-sans-latin.woff2"
   },
   "resources/js/app.js": {
-    "file": "assets/app-VK3reiOH.js",
+    "file": "assets/app-DQcKRqFT.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,
+    "imports": [
+      "_workspace-sidebar-DScz7laR.js"
+    ],
     "dynamicImports": [
       "resources/js/snp-butir-editor.js"
     ]
   },
   "resources/js/kunjungan.js": {
-    "file": "assets/kunjungan-LXvKdjvN.js",
+    "file": "assets/kunjungan-DtI0s25I.js",
     "name": "kunjungan",
     "src": "resources/js/kunjungan.js",
     "isEntry": true,
+    "imports": [
+      "_workspace-sidebar-DScz7laR.js"
+    ],
     "assets": [
       "assets/logo-sidewas-DFisOASh.png",
       "assets/monev-map-data-D8AhTe9i.json"
@@ -61,12 +71,13 @@
     "src": "resources/js/kunjungan/monev-map-data.json"
   },
   "resources/js/snp-butir-editor.js": {
-    "file": "assets/snp-butir-editor-CrVbERlG.js",
+    "file": "assets/snp-butir-editor-CZjGiLx3.js",
     "name": "snp-butir-editor",
     "src": "resources/js/snp-butir-editor.js",
     "isDynamicEntry": true,
     "imports": [
-      "resources/js/app.js"
+      "resources/js/app.js",
+      "_workspace-sidebar-DScz7laR.js"
     ]
   }
 }

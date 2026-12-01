@@ -74,11 +74,11 @@ test('kunjungan integration contains the brd roles and report approval workflow'
         ->toContain("\$table->unique(['visit_id', 'version']");
 
     expect($sidebar)
-        ->toContain("route('kunjungan.dashboard')")
-        ->not->toContain("route('kunjungan.visits.index')")
-        ->not->toContain("route('kunjungan.visits.create')")
-        ->not->toContain("route('kunjungan.calendar')")
-        ->not->toContain("route('kunjungan.map')")
-        ->not->toContain("route('kunjungan.approvals.index')")
-        ->not->toContain("route('kunjungan.employees.index')");
+        ->toContain("'kunjungan.dashboard'")
+        ->not->toContain("'kunjungan.visits.index'")
+        ->not->toContain("'kunjungan.visits.create'")
+        ->not->toContain("'kunjungan.calendar'")
+        ->not->toContain("'kunjungan.map'")
+        ->not->toContain("'kunjungan.approvals.index'")
+        ->not->toContain("'kunjungan.employees.index'");
 });

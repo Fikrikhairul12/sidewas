@@ -30,7 +30,7 @@
         }
     @endphp
 
-    <div x-data="{ sidebarOpen: true }" class="min-h-screen bg-[#eef6fb]"
+    <div class="min-h-screen bg-[#eef6fb]"
         style="
         background:
             radial-gradient(circle at 8% 45%, rgba(129, 196, 65, 0.18), transparent 32%),
@@ -40,39 +40,33 @@
         {{-- Sidebar --}}
         @include('layouts.sidebar')
 
-        {{-- Overlay untuk mobile --}}
-        <div x-show="sidebarOpen" @click="sidebarOpen = false" x-transition.opacity
-            class="fixed inset-0 z-30 bg-black/40 lg:hidden" style="display: none;">
-        </div>
-
         {{-- Main Content --}}
-        <div class="flex min-h-screen flex-col transition-all duration-300"
-            :class="sidebarOpen ? 'lg:pl-72' : 'lg:pl-0'">
+        <div class="sidewas-workspace-main flex min-h-screen flex-col">
 
             {{-- Top Header --}}
             <header class="sticky top-0 z-30 border-b border-gray-200 bg-white">
-                <div class="flex h-20 items-center justify-between px-8">
-                    <button type="button" @click="sidebarOpen = !sidebarOpen"
-                        class="inline-flex items-center gap-2 rounded-md bg-sidewas-blue px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700">
+                <div class="flex h-20 items-center justify-between gap-3 px-4 sm:px-8">
+                    <button type="button" data-workspace-toggle aria-controls="workspace-dialog" aria-label="Buka Workspace"
+                        class="inline-flex shrink-0 items-center gap-2 rounded-md bg-sidewas-blue px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700">
                         <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
                         </svg>
-                        Menu
+                        Workspace
                     </button>
 
-                    <div x-data="{ openUserMenu: false }" class="relative">
+                    <div x-data="{ openUserMenu: false }" class="relative min-w-0">
                         <button type="button" @click="openUserMenu = !openUserMenu"
                             @click.outside="openUserMenu = false"
                             aria-label="Menu akun {{ $headerUser?->email ?? $headerUser?->name }}"
-                            class="inline-flex items-center gap-3 rounded-md px-3 py-2 text-sm text-gray-700 transition hover:bg-gray-100">
+                            class="inline-flex max-w-full items-center gap-3 rounded-md px-3 py-2 text-sm text-gray-700 transition hover:bg-gray-100">
                             @if ($headerAvatarUrl)
                                 <img src="{{ $headerAvatarUrl }}"
                                     alt="{{ $headerUser?->name ? 'Avatar ' . $headerUser->name : 'Avatar user' }}"
-                                    class="h-10 w-10 rounded-full border border-blue-100 object-cover shadow"
+                                    class="h-10 w-10 shrink-0 rounded-full border border-blue-100 object-cover shadow"
                                     referrerpolicy="no-referrer">
                             @else
                                 <div
-                                    class="flex h-10 w-10 items-center justify-center rounded-full bg-sidewas-blue text-white shadow">
+                                    class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-sidewas-blue text-white shadow">
                                     <svg class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="1.8"
                                         viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round"
@@ -80,11 +74,11 @@
                                     </svg>
                                 </div>
                             @endif
-                            <span @class(['hidden sm:inline' => $attributes->get('compact-header', false)])>
+                            <span @class(['min-w-0 truncate', 'hidden sm:inline' => $attributes->get('compact-header', false)])>
                                 {{ $headerUser?->email ?? $headerUser?->name }}
                             </span>
 
-                            <svg class="h-4 w-4 text-gray-500 transition-transform"
+                            <svg class="h-4 w-4 shrink-0 text-gray-500 transition-transform"
                                 :class="{ 'rotate-180': openUserMenu }" fill="none" stroke="currentColor"
                                 stroke-width="2" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="m19 9-7 7-7-7" />

@@ -23,12 +23,10 @@
 </head>
 
 <body class="kunjungan-workspace antialiased">
-    <div id="kunjungan-app"></div>
-    <script type="application/json" id="kunjungan-data">{!! \Illuminate\Support\Js::encode($bootstrap) !!}</script>
+    @include('layouts.sidebar')
 
-    <dialog id="workspace-dialog" class="workspace-drawer" aria-labelledby="workspace-drawer-title">
-        @include('layouts.sidebar', ['overlayNavigation' => true])
-    </dialog>
+    <div id="kunjungan-app" class="sidewas-workspace-main"></div>
+    <script type="application/json" id="kunjungan-data">{!! \Illuminate\Support\Js::encode($bootstrap) !!}</script>
 
     <noscript>
         <main class="workspace-container workspace-content">Aktifkan JavaScript untuk membuka Kunjungan Kerja.</main>
