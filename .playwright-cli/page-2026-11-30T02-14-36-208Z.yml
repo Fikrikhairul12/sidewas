@@ -1,0 +1,57 @@
+- generic [active] [ref=e1]:
+  - banner [ref=e2]:
+    - generic [ref=e3]:
+      - link "Monitoring Kegiatan Dewan Pengawas" [ref=e4] [cursor=pointer]:
+        - /url: "#monev"
+        - img "PEPD Sekretariat Dewan Pengawas" [ref=e5]
+        - generic [ref=e6]:
+          - generic [ref=e7]: Monitoring Kegiatan
+          - generic [ref=e8]: Dewan Pengawas
+      - generic [ref=e9]:
+        - navigation "Halaman" [ref=e10]:
+          - link "Kunjungan Monev" [ref=e11] [cursor=pointer]:
+            - /url: "#monev"
+          - link "Kolaborasi Eksternal" [ref=e12] [cursor=pointer]:
+            - /url: "#kolaborasi"
+          - link "Pengembangan Dewas" [ref=e13] [cursor=pointer]:
+            - /url: "#pengembangan"
+        - generic [ref=e14]:
+          - link "Integrated Workspace" [ref=e15] [cursor=pointer]:
+            - /url: https://pepd-integrated-workspace.vercel.app
+          - generic [ref=e22]:
+            - generic [ref=e23]: ·
+            - button "Keluar" [ref=e24] [cursor=pointer]
+  - generic [ref=e25]:
+    - generic [ref=e26]:
+      - generic [ref=e27]:
+        - generic [ref=e28]: Periode
+        - generic [ref=e30]:
+          - button "Semua" [ref=e31] [cursor=pointer]
+          - button "Semester 1" [ref=e32] [cursor=pointer]
+          - button "Semester 2" [ref=e33] [cursor=pointer]
+      - button "Perbarui data" [ref=e35] [cursor=pointer]
+    - generic [ref=e41]: Membaca data dari spreadsheet…
+    - contentinfo [ref=e43]:
+      - generic [ref=e44]: © 2026 SM-PEPD | Sekretariat Dewan Pengawas BPJS Ketenagakerjaan ·
+  - generic [ref=e46]:
+    - complementary [aria-hidden] [ref=e47]:
+      - generic [ref=e48]: Monitoring Kegiatan Dewan Pengawas
+      - generic [ref=e49]:
+        - generic [ref=e50]: © 2026 SM-PEPD | Sekretariat Dewan Pengawas BPJS Ketenagakerjaan
+        - generic [ref=e51]: Informasi bersifat terbatas dan tidak untuk disebarluaskan tanpa izin pihak berwenang.
+      - generic [ref=e52]:
+        - generic [ref=e53]: S
+        - generic [ref=e54]: S
+        - generic [ref=e55]: R
+        - generic [ref=e56]: K
+        - generic [ref=e57]: J
+        - generic [ref=e58]: S
+        - generic [ref=e59]: M
+    - generic [ref=e144]:
+      - img "PEPD Sekretariat Dewan Pengawas" [ref=e145]
+      - heading "Masuk" [level=1] [ref=e146]
+      - paragraph [ref=e147]: Gunakan akun Google @bpjsketenagakerjaan.go.id.
+      - button "Masuk dengan Google" [disabled] [ref=e148]
+      - paragraph [ref=e152]: Login terpisah dari Dashboard SNP · data spreadsheet tidak disimpan · akses dicatat
+  - complementary [aria-hidden] [ref=e153]:
+    - button [ref=e155] [cursor=pointer]: ✕

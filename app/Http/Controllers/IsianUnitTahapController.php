@@ -20,7 +20,8 @@ use Illuminate\View\View;
 
 class IsianUnitTahapController extends Controller
 {
-    public function index(Request $request, string $module, TahapProses $type): View
+    /** @param  list<int>  $pageSizeOptions */
+    public function index(Request $request, string $module, TahapProses $type, int $perPage = 2, array $pageSizeOptions = []): View
     {
         $user = $request->user();
         $this->authorizePage($user, $module, $type);
@@ -79,12 +80,16 @@ class IsianUnitTahapController extends Controller
             $query->whereHas('record', fn ($record) => app(SuratTanggalService::class)->applyFilter($record, $request->string('keterlambatan')->toString()));
         }
         $this->filterStatus($query, $user, $type, (string) $request->input('status'));
-        $entries = $query->latest('id')->paginate(2)->withQueryString()
+        $entries = $query->latest('id')->paginate($perPage)->withQueryString()
             ->through(fn ($butir): array => ['butir' => $butir, 'state' => $service->presentation($butir, $user, $type)]);
+        if ($pageSizeOptions !== []) {
+            $entries->appends('per_page', $perPage);
+        }
         $clusterClass = '\\App\\Models\\'.ucfirst($module).'Cluster';
 
         return view('layouts.partials.isian-unit-tahap', [
             'entries' => $entries, 'module' => $module, 'type' => $type, 'typeLabel' => $type->label(),
+            'pageSizeOptions' => $pageSizeOptions,
             'actionLabel' => $type === TahapProses::TanggapanAwal ? 'Beri Tanggapan' : 'Beri Tindak Lanjut',
             'indexRoute' => $module.($type === TahapProses::TanggapanAwal ? '.tanggapan.index' : '.tindak-lanjut.index'),
             'clusters' => $clusterClass::with('subClusters')->orderBy('nama_cluster')->get(),

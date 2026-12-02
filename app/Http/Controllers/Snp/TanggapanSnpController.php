@@ -17,13 +17,21 @@ use App\Services\ReviuPutaranService;
 use App\Services\TanggapanUnitService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\View\View;
 
 class TanggapanSnpController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request): View
     {
+        $pageSizeOptions = [10, 25, 50];
+        $perPage = filter_var($request->query('per_page'), FILTER_VALIDATE_INT);
+
+        if (! in_array($perPage, $pageSizeOptions, true)) {
+            $perPage = $pageSizeOptions[0];
+        }
+
         if (IsianUnitTahapService::enabled()) {
-            return app(IsianUnitTahapController::class)->index($request, 'snp', TahapProses::TanggapanAwal);
+            return app(IsianUnitTahapController::class)->index($request, 'snp', TahapProses::TanggapanAwal, $perPage, $pageSizeOptions);
         }
         $user = User::find(Auth::id());
 
@@ -137,8 +145,9 @@ class TanggapanSnpController extends Controller
 
         $butirs = $query
             ->latest('id')
-            ->paginate(2)
-            ->withQueryString();
+            ->paginate($perPage)
+            ->withQueryString()
+            ->appends('per_page', $perPage);
 
         $responseStates = $butirs->getCollection()->mapWithKeys(fn ($butir): array => [$butir->id => $responses->presentation($butir, $user)]);
 
@@ -164,7 +173,8 @@ class TanggapanSnpController extends Controller
             'direktorats',
             'unitKerjas',
             'komites',
-            'statusOptions'
+            'statusOptions',
+            'pageSizeOptions'
         ));
 
     }

@@ -45,6 +45,7 @@
         {{-- FILTER --}}
         @include('layouts.snp.partials.filter-lanjutan', [
             'action' => route('snp.tanggapan.index'),
+            'pageSize' => $butirs->perPage(),
             'statusOptions' => [
                 'belum' => 'Belum Ditanggapi',
                 'sudah' => 'Sudah Ditanggapi',
@@ -64,6 +65,8 @@
                         Satu tanggapan per unit, per butir, per putaran. Edit tanggapan melalui Detail.
                     </p>
                 </div>
+
+                <x-pagination-size :paginator="$butirs" :options="$pageSizeOptions" :action="route('snp.tanggapan.index')" />
             </div>
 
             <div class="overflow-x-auto">

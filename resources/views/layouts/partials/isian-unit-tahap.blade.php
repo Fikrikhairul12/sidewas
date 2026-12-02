@@ -26,11 +26,18 @@
 
         @include('layouts.'.$module.'.partials.filter-lanjutan', [
             'action' => route($indexRoute),
+            'pageSize' => $pageSizeOptions !== [] ? $entries->perPage() : null,
             'statusOptions' => ['belum' => 'Belum Mengisi', 'sudah' => 'Sudah Mengisi'],
             'keywordPlaceholder' => 'Cari nomor surat, ID butir, perihal, atau isi butir...',
         ])
 
         <div class="overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-sm">
+            @if ($pageSizeOptions !== [])
+                <div class="flex justify-end border-b border-slate-100 px-6 py-3">
+                    <x-pagination-size :paginator="$entries" :options="$pageSizeOptions" :action="route($indexRoute)" />
+                </div>
+            @endif
+
             <div class="overflow-x-auto">
                 <table class="min-w-full divide-y divide-slate-200">
                     <thead class="bg-slate-50 text-left text-xs font-bold uppercase text-slate-600">

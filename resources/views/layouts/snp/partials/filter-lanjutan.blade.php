@@ -25,6 +25,10 @@
     <div x-show="openFilter" x-transition class="border-t border-blue-50 px-6 py-5" style="display: none;">
 
         <form method="GET" action="{{ $action }}">
+            @isset($pageSize)
+                <input type="hidden" name="per_page" value="{{ $pageSize }}">
+            @endisset
+
             <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                 <x-filter-keterlambatan />
                 {{-- Status --}}
@@ -160,7 +164,7 @@
             </div>
 
             <div class="mt-5 flex justify-end gap-3">
-                <a href="{{ $action }}"
+                <a href="{{ isset($pageSize) ? url()->query($action, ['per_page' => $pageSize]) : $action }}"
                     class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
                     Reset
                 </a>

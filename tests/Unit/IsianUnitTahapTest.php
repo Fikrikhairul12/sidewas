@@ -258,6 +258,50 @@ test('R2 filter isian mengikuti unit dan pencarian tidak mencampur tahap awal de
     $this->actingAs($f['b'])->get(route($module.'.tindak-lanjut.index', ['status' => 'belum']))->assertViewHas('entries', fn ($rows): bool => $rows->total() === 1);
 })->with(['snp', 'djsn']);
 
+test('Tanggapan SNP memilih jumlah butir per halaman dan mempertahankan filter', function (bool $useStages) {
+    config(['sidewas.alur_revisi_enabled' => $useStages]);
+    $this->actingAs(workflowUser('admin_snp'));
+
+    $keyword = 'Butir untuk pagination';
+    $butir = workflowButir('snp');
+    $butir->update(['butir_snp' => $keyword]);
+    for ($index = 0; $index < 50; $index++) {
+        $butir->newQuery()->create(['id_snp' => $butir->id_snp, 'butir_snp' => $keyword]);
+    }
+    workflowButir('snp');
+
+    $route = 'snp.tanggapan.index';
+    $viewKey = $useStages ? 'entries' : 'butirs';
+    $filters = ['keyword' => $keyword, 'status' => 'belum'];
+
+    $this->get(route($route))->assertOk()
+        ->assertSee('Butir per halaman')
+        ->assertSee('value="10" selected', false)
+        ->assertViewHas($viewKey, fn ($items): bool => $items->perPage() === 10 && $items->count() === 10 && $items->total() === 52);
+
+    $this->get(route($route, $filters + ['per_page' => 25]))->assertOk()
+        ->assertSee('value="25" selected', false)
+        ->assertViewHas($viewKey, fn ($items): bool => $items->perPage() === 25 && $items->count() === 25 && $items->total() === 51);
+
+    $firstPage = $this->get(route($route, $filters + ['per_page' => 50]))->assertOk()
+        ->assertViewHas($viewKey, fn ($items): bool => $items->perPage() === 50 && $items->count() === 50);
+
+    $this->get($firstPage->viewData($viewKey)->nextPageUrl())->assertOk()
+        ->assertSee('value="50" selected', false)
+        ->assertSee('type="hidden" name="per_page" value="50"', false)
+        ->assertSee('type="hidden" name="keyword" value="'.$keyword.'"', false)
+        ->assertSee('type="hidden" name="status" value="belum"', false)
+        ->assertDontSee('name="page"', false)
+        ->assertSee('href="'.route($route, ['per_page' => 50]).'"', false)
+        ->assertViewHas($viewKey, fn ($items): bool => $items->currentPage() === 2 && $items->perPage() === 50 && $items->count() === 1);
+
+    foreach ([100, ['25']] as $invalidSize) {
+        $this->get(route($route, ['per_page' => $invalidSize]))->assertOk()
+            ->assertSee('value="10" selected', false)
+            ->assertViewHas($viewKey, fn ($items): bool => $items->perPage() === 10 && $items->count() === 10);
+    }
+})->with(['alur tahap' => true, 'alur lama' => false]);
+
 test('R2 sumber dengan unit tak terbukti tetap terbaca dan menunggu rekonsiliasi', function (string $module) {
     $f = stageUnitFixture($module);
     $this->actingAs($f['a'])->post(route($module.'.tanggapan.store', $f['butir']), stageUnitPayload($f, $f['picA']))->assertSessionHasNoErrors();
