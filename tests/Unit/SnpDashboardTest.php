@@ -159,14 +159,18 @@ test('workspace has one SNP entry and the module navbar honors existing permissi
         ->assertSee('href="'.route('snp.tindak-lanjut.index').'"', false);
 });
 
-test('SNP navigation stays aligned and follows the visible dashboard section', function () {
+test('SNP dashboard prepares charts and keeps navigation aligned while scrolling', function () {
     setUpWorkflowTestDatabase();
     config(['sidewas.reviu_putaran_enabled' => true, 'sidewas.alur_revisi_enabled' => true]);
     Vite::useHotFile(storage_path('framework/testing/snp-navbar-vite.hot'));
     $areaId = DB::connection('mysql_snp')->table('tb_cluster')->insertGetId(['nama_cluster' => 'Area pengawasan uji']);
-    workflowButir('snp')->record->update(['cluster_id' => $areaId, 'status' => 'terbit']);
+    $butir = workflowButir('snp');
+    $butir->updateQuietly(['status' => 'terbit']);
+    $butir->record->updateQuietly(['cluster_id' => $areaId, 'status' => 'terbit']);
     $user = workflowUser('super_admin')->forceFill(['name' => 'Nama Pengguna yang Panjang di SIDEWAS']);
-    $dashboard = $this->actingAs($user)->get(route('snp.dashboard'))->assertOk();
+    $dashboard = $this->actingAs($user)->get(route('snp.dashboard'))->assertOk()
+        ->assertSee('id="snp-committee-chart"', false)
+        ->assertSee('id="snp-year-chart"', false);
 
     $process = new Process(['node', base_path('tests/Unit/SnpNavbar.browser.mjs')], base_path());
     $process->setInput($dashboard->getContent());

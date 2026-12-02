@@ -18,6 +18,12 @@ const executablePath = [
 const browser = await puppeteer.launch({ headless: true, executablePath, ignoreDefaultArgs: ['--hide-scrollbars'] });
 try {
     const page = await browser.newPage();
+    await page.evaluateOnNewDocument(() => {
+        window.snpAnimatedPanels = new Set();
+        document.addEventListener('animationstart', event => {
+            if (event.animationName === 'snp-appear') window.snpAnimatedPanels.add(event.target);
+        });
+    });
     await page.setRequestInterception(true);
     page.on('request', request => {
         if (request.url() === url) {
@@ -41,6 +47,9 @@ try {
     await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
     await page.goto(url, { waitUntil: 'load' });
     await page.evaluate(() => document.fonts.ready);
+    await page.waitForSelector('#snp-committee-chart[style][width]');
+    await page.waitForSelector('#snp-year-chart[style][width]');
+    assert.equal(await page.evaluate(() => window.scrollY), 0);
     await page.waitForFunction(() => {
         const overview = document.querySelector('.snp-dashboard-overview.snp-revealed');
         return overview && getComputedStyle(overview).transform === 'none';
@@ -64,12 +73,20 @@ try {
 
     await page.click('[data-snp-section-nav] a[href="#komite"]');
     await page.waitForFunction(() => document.querySelector('[data-snp-section-nav] a[aria-current="location"]').hash === '#komite');
+    assert.equal(await page.$eval('#komite .snp-chart-panel', el => getComputedStyle(el).animationName), 'none');
+    await page.$eval('#komite .snp-view-switch', el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await page.click('#komite .snp-view-switch button:nth-child(2)');
+    await page.waitForFunction(() => window.snpAnimatedPanels.has(document.querySelector('#komite .snp-table-panel')));
+    await page.evaluate(() => window.snpAnimatedPanels.clear());
+    await page.click('#komite .snp-view-switch button:nth-child(1)');
+    await page.waitForFunction(() => window.snpAnimatedPanels.has(document.querySelector('#komite .snp-chart-panel')));
     await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
     await page.waitForFunction(() => document.querySelector('[data-snp-section-nav] a[aria-current="location"]').hash === '#pic');
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
 
     for (const width of [1536, 1440, 1366, 1280, 820, 390, 320]) {
         await page.setViewport({ width, height: 900 });
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
         const layout = await page.evaluate(() => {
             const bounds = selector => document.querySelector(selector).getBoundingClientRect();
             const navbar = document.querySelector('.workspace-navbar');
@@ -82,11 +99,11 @@ try {
                 links: navbar.querySelectorAll('a').length,
                 separateRow: navbar.getBoundingClientRect().top >= brand.bottom,
                 navOverflow: navbar.scrollWidth - navbar.clientWidth,
-                pageFits: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+                pageOverflow: Math.max(0, document.documentElement.scrollWidth - document.documentElement.clientWidth),
             };
         });
 
-        assert.ok(layout.aligned && layout.pageFits, 'Header and dashboard must fit and align at ' + width);
+        assert.ok(layout.aligned && layout.pageOverflow === 0, 'Header and dashboard must fit and align at ' + width + ': ' + JSON.stringify(layout));
         assert.equal(layout.links, 8);
         if (width >= 1440) assert.equal(layout.separateRow, false);
         if (width <= 1280) assert.equal(layout.separateRow, true);

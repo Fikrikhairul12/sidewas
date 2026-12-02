@@ -1,4 +1,6 @@
-<section class="snp-card snp-recap snp-anchor" id="{{ $key }}" aria-labelledby="snp-recap-{{ $key }}" data-snp-reveal x-data="{ table: false }">
+<section class="snp-card snp-recap snp-anchor" id="{{ $key }}" aria-labelledby="snp-recap-{{ $key }}"
+    x-data="{ table: false, hasSwitchedView: false }" x-init="$watch('table', () => hasSwitchedView = true)"
+    :class="{ 'snp-view-switched': hasSwitchedView }">
     <div class="snp-recap-heading">
         <div class="snp-recap-title">
             <span class="snp-heading-icon">

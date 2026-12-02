@@ -4,7 +4,7 @@
     $labels = ['proses' => 'Proses'];
 @endphp
 
-<section class="snp-card snp-recap snp-anchor" id="pic" aria-labelledby="snp-recap-pic" data-snp-reveal>
+<section class="snp-card snp-recap snp-anchor" id="pic" aria-labelledby="snp-recap-pic">
     <div class="snp-recap-heading">
         <div class="snp-recap-title">
             <span class="snp-heading-icon">@include('layouts.sidebar-icon', ['icon' => 'building', 'iconClass' => 'h-5 w-5'])</span>
@@ -25,7 +25,7 @@
                     <ol class="snp-rank-list snp-pic-list">
                         @foreach ($rows as $row)
                             @php($url = route('snp.dashboard.detail', array_filter(['periode_dewas' => $period]) + ['tampilan' => 'proses', $group.'_id' => $row['id']]))
-                            <li class="snp-ranked" style="--row-delay: {{ min($loop->index, 9) * 35 }}ms">
+                            <li>
                                 <a href="{{ $url }}" class="snp-rank-row" data-snp-letters="{{ $group }}-{{ $row['id'] }}" data-group-label="{{ $row['label'] }}">
                                     <span class="snp-rank-number">{{ $loop->iteration }}</span>
                                     <span class="snp-rank-main">

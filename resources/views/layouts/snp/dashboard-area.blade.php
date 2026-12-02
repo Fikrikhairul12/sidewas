@@ -9,7 +9,10 @@
     ];
 @endphp
 
-<section class="snp-card snp-recap snp-anchor" id="area" aria-labelledby="snp-recap-area" data-snp-reveal x-data="{ view: 'status', table: false }">
+<section class="snp-card snp-recap snp-anchor" id="area" aria-labelledby="snp-recap-area"
+    x-data="{ view: 'status', table: false, hasSwitchedView: false }"
+    x-init="$watch('view', () => hasSwitchedView = true); $watch('table', () => hasSwitchedView = true)"
+    :class="{ 'snp-view-switched': hasSwitchedView }">
     <div class="snp-recap-heading">
         <div class="snp-recap-title">
             <span class="snp-heading-icon">@include('layouts.sidebar-icon', ['icon' => 'cluster', 'iconClass' => 'h-5 w-5'])</span>

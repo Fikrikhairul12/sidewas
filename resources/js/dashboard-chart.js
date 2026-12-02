@@ -133,7 +133,7 @@ const makeSnpRecapChart = (canvas, { rows, states }, isYear) => {
             datasets: series,
         },
         options: {
-            animation: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? false : { duration: 640, easing: 'easeOutQuart' },
+            animation: false,
             maintainAspectRatio: false,
             interaction: { mode: 'index', intersect: false },
             plugins: {
@@ -148,23 +148,12 @@ const makeSnpRecapChart = (canvas, { rows, states }, isYear) => {
     });
 };
 
-const startSnpRecapChart = (type) => {
+const renderSnpRecapChart = (type) => {
     const canvas = document.getElementById(`snp-${type}-chart`);
     const data = readDashboardData(`snp-${type}-chart-data`);
     if (!canvas || !data) return;
 
-    const render = () => makeSnpRecapChart(canvas, data, type === 'year');
-    if (!('IntersectionObserver' in window)) {
-        render();
-        return;
-    }
-
-    const observer = new IntersectionObserver(([entry]) => {
-        if (!entry.isIntersecting) return;
-        observer.disconnect();
-        render();
-    }, { threshold: .15 });
-    observer.observe(canvas);
+    makeSnpRecapChart(canvas, data, type === 'year');
 };
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -174,6 +163,6 @@ document.addEventListener('DOMContentLoaded', () => {
         makeBarChart(document.getElementById('suratPerJenisChart'), dashboardData.suratPerJenis);
     }
 
-    startSnpRecapChart('committee');
-    startSnpRecapChart('year');
+    renderSnpRecapChart('committee');
+    renderSnpRecapChart('year');
 });
