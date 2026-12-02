@@ -98,7 +98,10 @@ test('SNP dashboard counts each letter once and filters its summaries by the rec
         ->and($response->viewData('picGroups')['unit'])->toHaveCount(2);
 
     $filtered = $this->get(route('snp.dashboard', ['periode_dewas' => '2026-2031']))->assertOk()
-        ->assertSee('Lihat 3 surat tanpa tanggapan awal');
+        ->assertSee('Lihat 3 surat tanpa tanggapan awal')
+        ->assertSee('for="snp-period"', false)
+        ->assertSee('id="snp-period" name="periode_dewas"', false)
+        ->assertSee('value="2026-2031" selected', false);
     expect($filtered->viewData('counts'))->toBe(['surat' => 3, 'selesai' => 0, 'reviu' => 0, 'kompilasi' => 1, 'direksi' => 1, 'tidak_dapat' => 1])
         ->and(array_column($filtered->viewData('years'), 'label'))->toBe(['2026']);
 
@@ -112,7 +115,14 @@ test('SNP dashboard counts each letter once and filters its summaries by the rec
 
     $detail = $this->get(route('snp.dashboard.detail', [
         'tampilan' => 'proses', 'periode_dewas' => '2026-2031', 'direktorat_id' => 1, 'keyword' => 'UPU',
-    ]))->assertOk()->assertSee('Unit Pendukung Uji')->assertSee('Kompilasi');
+    ]))->assertOk()
+        ->assertSee('Unit Pendukung Uji')
+        ->assertSee('Kompilasi')
+        ->assertSee('for="snp-detail-period"', false)
+        ->assertSee('id="snp-detail-period" name="periode_dewas"', false)
+        ->assertSee('value="2026-2031" selected', false)
+        ->assertSee('name="tampilan" value="proses"', false)
+        ->assertSee('name="direktorat_id" value="1"', false);
     expect($detail->viewData('rows')->total())->toBe(1)
         ->and($detail->viewData('rows')->first()['item']['butir']->id_butir_snp)->toBe($revisedButir);
 });

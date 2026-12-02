@@ -62,7 +62,7 @@
                 'counts' => $entry['counts'] + ['proses' => $process($entry['counts']), 'jumlah' => $items($entry['counts'])],
             ], $rows);
         @endphp
-        <div x-show="!table" class="snp-chart-panel">
+        <div x-show="!table" class="snp-chart-panel snp-view-panel">
             <div class="snp-year-chart">
                 <canvas id="snp-{{ $chart }}-chart" role="img" aria-label="Jumlah butir dan status tindak lanjut SNP per {{ $key }}. Rincian angka tersedia melalui tombol Tabel."></canvas>
             </div>
@@ -77,7 +77,7 @@
             ]) !!}</script>
         </div>
 
-        <div class="snp-table-panel" x-show="table" style="display: none">
+        <div class="snp-table-panel snp-view-panel" x-show="table" style="display: none">
             <div class="snp-table-scroll" tabindex="0" role="region" aria-label="{{ $title }}">
                 <table>
                     <thead>

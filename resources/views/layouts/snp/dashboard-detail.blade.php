@@ -51,14 +51,9 @@
             @endforeach
             <label for="snp-detail-keyword" class="sr-only">Cari</label>
             <input id="snp-detail-keyword" name="keyword" type="search" value="{{ $keyword }}" placeholder="Cari nomor surat, perihal, butir, atau unit">
-            <label for="snp-detail-period">Periode Dewas</label>
-            <select id="snp-detail-period" name="periode_dewas">
-                <option value="">Semua periode</option>
-                @foreach ($periods as $value => $label)
-                    <option value="{{ $value }}" @selected($period === $value)>{{ $label }}</option>
-                @endforeach
-            </select>
-            <button type="submit">Terapkan</button>
+            <div class="snp-period">
+                @include('layouts.snp.partials.dashboard-period', ['periodId' => 'snp-detail-period'])
+            </div>
         </form>
 
         <div class="snp-detail-choices" aria-label="Tahun terbit">
@@ -93,7 +88,8 @@
                         <thead>
                             <tr>
                                 @foreach ($columns as $key => $label)
-                                    <th scope="col" @if ($sort === $key && $key !== '') aria-sort="{{ $direction === 'naik' ? 'ascending' : 'descending' }}" @endif>
+                                    <th scope="col" @if (in_array($key, ['status', 'state'], true)) class="snp-detail-state-column" @endif
+                                        @if ($sort === $key && $key !== '') aria-sort="{{ $direction === 'naik' ? 'ascending' : 'descending' }}" @endif>
                                         @if (in_array($key, $sortable, true))
                                             <a href="{{ $detailUrl(['urut' => $key, 'arah' => $sort === $key && $direction === 'naik' ? 'turun' : 'naik']) }}">
                                                 {{ $label }} <span aria-hidden="true">{{ $sort === $key && $direction === 'naik' ? '▴' : '▾' }}</span>

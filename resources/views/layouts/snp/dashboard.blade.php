@@ -42,14 +42,7 @@
             <p class="snp-muted">Data dimuat {{ $loadedAt->translatedFormat('j F Y, H:i') }} WIB</p>
         </div>
         <form method="GET" action="{{ route('snp.dashboard') }}" class="snp-period">
-            <label for="snp-period">Periode Dewas</label>
-            <select id="snp-period" name="periode_dewas">
-                <option value="">Semua periode</option>
-                @foreach ($periods as $value => $label)
-                    <option value="{{ $value }}" @selected($period === $value)>{{ $label }}</option>
-                @endforeach
-            </select>
-            <button type="submit">Terapkan</button>
+            @include('layouts.snp.partials.dashboard-period', ['periodId' => 'snp-period'])
         </form>
     </section>
 

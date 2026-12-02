@@ -62,7 +62,7 @@
             @endphp
 
             <div x-show="view === '{{ $mode }}'" @if (! $isStatus) style="display: none" @endif>
-                <ul class="snp-chart-legend snp-area-legend">
+                <ul class="snp-chart-legend snp-area-legend snp-view-panel">
                     @foreach ($labels as $status => $label)
                         <li><i style="--segment: {{ $colors[$status] }}"></i>{{ $label }}</li>
                     @endforeach
@@ -86,7 +86,7 @@
                         </li>
                     @endforeach
                 </ol>
-                <div class="snp-table-panel" x-show="table" style="display: none">
+                <div class="snp-table-panel snp-view-panel" x-show="table" style="display: none">
                     <div class="snp-table-scroll" tabindex="0" role="region" aria-label="Tabel area {{ $modeLabel }}">
                         <table>
                             <thead>
