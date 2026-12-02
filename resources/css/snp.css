@@ -27,22 +27,30 @@
     font: 14px/1.55 var(--workspace-font);
 }
 
-.snp-workspace .workspace-masthead {
-    width: min(1440px, calc(100% - 2 * var(--gutter)));
-    column-gap: 10px;
+.snp-workspace .workspace-masthead { column-gap: 10px; }
+
+.snp-workspace .workspace-emblem {
+    /* Trim the transparent sides of the shared logo at its existing scale. */
+    width: clamp(64px, 6.6vw, 92px);
+    aspect-ratio: 458 / 242;
+    object-fit: cover;
 }
 .snp-workspace .workspace-navbar a { padding-inline: 9px; font-size: 12.5px; }
 .snp-workspace .workspace-menu-button { padding-inline: 12px; }
 .snp-workspace .workspace-account-name { max-width: 85px; }
 .snp-workspace:has(.snp-section-nav) .workspace-header { position: relative; }
 
-@container workspace-pane (max-width: 1400px) {
+@container workspace-pane (max-width: 1350px) {
     .snp-workspace .workspace-masthead {
         grid-template-columns: minmax(0, 1fr) auto;
         grid-template-areas: 'brand actions' 'navigation navigation';
         row-gap: 2px;
         padding-block: 9px 0;
     }
+}
+
+@media (max-width: 500px) {
+    .snp-workspace .workspace-emblem { width: clamp(46px, 14.2vw, 55px); }
 }
 
 .snp-workspace :is(.workspace-header, .snp-section-nav, .snp-dashboard) :focus-visible {

@@ -4,6 +4,8 @@ use App\Models\SnpRecord;
 use App\Models\SuratTahap;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Vite;
+use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
 uses(TestCase::class);
@@ -155,4 +157,17 @@ test('workspace has one SNP entry and the module navbar honors existing permissi
     $this->get(route('snp.perekaman'))->assertOk()
         ->assertSee('aria-label="Navigasi SNP Dewas"', false)
         ->assertSee('href="'.route('snp.tindak-lanjut.index').'"', false);
+});
+
+test('SNP navbar aligns with the dashboard and keeps its links reachable at different widths', function () {
+    setUpWorkflowTestDatabase();
+    config(['sidewas.reviu_putaran_enabled' => true, 'sidewas.alur_revisi_enabled' => true]);
+    Vite::useHotFile(storage_path('framework/testing/snp-navbar-vite.hot'));
+    $user = workflowUser('super_admin')->forceFill(['name' => 'Nama Pengguna yang Panjang di SIDEWAS']);
+    $dashboard = $this->actingAs($user)->get(route('snp.dashboard'))->assertOk();
+
+    $process = new Process(['node', base_path('tests/Unit/SnpNavbar.browser.mjs')], base_path());
+    $process->setInput($dashboard->getContent());
+    $process->setTimeout(60)->run();
+    expect($process->isSuccessful())->toBeTrue($process->getOutput().$process->getErrorOutput());
 });

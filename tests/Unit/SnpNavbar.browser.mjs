@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { extname, join } from 'node:path';
+import puppeteer from 'puppeteer';
+
+let dashboard = '';
+for await (const chunk of process.stdin) dashboard += chunk;
+
+const url = 'http://127.0.0.1/snp/dashboard';
+const contentTypes = { '.css': 'text/css', '.js': 'application/javascript', '.png': 'image/png', '.woff2': 'font/woff2' };
+const executablePath = [
+    process.env.PUPPETEER_EXECUTABLE_PATH,
+    await puppeteer.executablePath().catch(() => undefined),
+    'C:/Program Files/Google/Chrome/Application/chrome.exe',
+    'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+].find(path => path && existsSync(path));
+
+const browser = await puppeteer.launch({ headless: true, executablePath, ignoreDefaultArgs: ['--hide-scrollbars'] });
+try {
+    const page = await browser.newPage();
+    await page.setRequestInterception(true);
+    page.on('request', request => {
+        if (request.url() === url) {
+            return request.respond({
+                contentType: 'text/html; charset=utf-8',
+                body: dashboard.replace(/https?:\/\/[^/"\s]+\/build\//g, '/build/'),
+            });
+        }
+
+        const asset = /^\/build\/assets\/([\w.-]+)$/.exec(new URL(request.url()).pathname)?.[1];
+        const contentType = asset && contentTypes[extname(asset)];
+        if (contentType) {
+            const file = join('public/build/assets', asset);
+            if (existsSync(file)) return request.respond({ contentType, body: readFileSync(file) });
+        }
+
+        return request.abort();
+    });
+
+    await page.setViewport({ width: 1536, height: 900 });
+    await page.goto(url, { waitUntil: 'load' });
+    await page.evaluate(() => document.fonts.ready);
+
+    for (const width of [1536, 1440, 1366, 1280, 820, 390, 320]) {
+        await page.setViewport({ width, height: 900 });
+        const layout = await page.evaluate(() => {
+            const bounds = selector => document.querySelector(selector).getBoundingClientRect();
+            const navbar = document.querySelector('.workspace-navbar');
+            const dashboard = bounds('.snp-dashboard');
+            const masthead = bounds('.workspace-masthead');
+            const sectionLinks = bounds('.snp-section-links');
+            const brand = bounds('.workspace-brand');
+            return {
+                aligned: [masthead, sectionLinks].every(box => Math.abs(box.left - dashboard.left) < 1 && Math.abs(box.right - dashboard.right) < 1),
+                links: navbar.querySelectorAll('a').length,
+                separateRow: navbar.getBoundingClientRect().top >= brand.bottom,
+                navOverflow: navbar.scrollWidth - navbar.clientWidth,
+                pageFits: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+            };
+        });
+
+        assert.ok(layout.aligned && layout.pageFits, 'Header and dashboard must fit and align at ' + width);
+        assert.equal(layout.links, 8);
+        if (width >= 1440) assert.equal(layout.separateRow, false);
+        if (width <= 1280) assert.equal(layout.separateRow, true);
+        if (width >= 820) assert.equal(layout.navOverflow, 0);
+    }
+
+    await page.focus('.workspace-navbar li:last-child a');
+    await page.waitForFunction(() => {
+        const link = document.activeElement;
+        const navbar = link.closest('.workspace-navbar');
+        return navbar && navbar.scrollLeft > 0 && link.getBoundingClientRect().right <= navbar.getBoundingClientRect().right + 1;
+    });
+} finally {
+    await browser.close();
+}
