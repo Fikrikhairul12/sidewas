@@ -5,6 +5,8 @@ namespace App\Providers;
 use App\Models\Kunjungan\Visit;
 use App\Models\User;
 use App\Policies\VisitPolicy;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
@@ -25,5 +27,22 @@ class AppServiceProvider extends ServiceProvider
     {
         Gate::define('access-kunjungan', fn (User $user): bool => $user->canAccessKunjungan());
         Gate::policy(Visit::class, VisitPolicy::class);
+
+        Auth::viaRequest('snp-api', function (Request $request): ?User {
+            $userId = filter_var(config('sidewas.snp_api.user_id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            $tokenHash = config('sidewas.snp_api.token_sha256');
+            $token = $request->bearerToken();
+
+            if ($userId === false
+                || ! is_string($tokenHash) || preg_match('/\A[a-f0-9]{64}\z/', $tokenHash) !== 1
+                || ! is_string($token) || preg_match('/\A[a-f0-9]{64}\z/', $token) !== 1
+                || ! hash_equals($tokenHash, hash('sha256', $token))) {
+                return null;
+            }
+
+            $user = User::query()->where('status', 'active')->find($userId);
+
+            return $user !== null && ! $user->isSuperAdmin() && $user->canAccessSnpPerekaman() ? $user : null;
+        });
     }
 }

@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Snp;
 
 use App\Enums\SuratStatus;
 use App\Http\Controllers\Controller;
-use App\Models\DeleteRequest;
 use App\Models\Direktorat;
 use App\Models\Komite;
 use App\Models\LogActivity;
@@ -23,8 +22,10 @@ use App\Services\ClusterSelection;
 use App\Services\IsianUnitTahapService;
 use App\Services\ReviuPutaranService;
 use App\Services\SnpButirContent;
+use App\Services\SnpPerekamanService;
 use App\Services\SuratAwalStatusService;
 use App\Services\SuratTanggalService;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
@@ -34,6 +35,8 @@ use Illuminate\Validation\Rule;
 
 class PerekamanSnpController extends Controller
 {
+    public function __construct(private SnpPerekamanService $perekaman) {}
+
     public function index(Request $request)
     {
         $user = User::find(Auth::id());
@@ -205,7 +208,7 @@ class PerekamanSnpController extends Controller
         ));
     }
 
-    public function storeRecord(Request $request)
+    public function storeRecord(Request $request): RedirectResponse
     {
         $user = User::find(Auth::id());
 
@@ -213,55 +216,7 @@ class PerekamanSnpController extends Controller
             abort(403, 'Anda tidak memiliki akses untuk menambah perekaman SNP.');
         }
 
-        $validated = $request->validate([
-            'nomor_surat' => ['required', 'string', 'max:255'],
-            'tanggal_surat' => ['required', 'date'],
-            'periode_dewas' => ['nullable', Rule::in(array_keys(SnpRecord::PERIODE_DEWAS))],
-            'perihal_surat' => ['required', 'string'],
-            'cluster_id' => ['required', 'integer', new ClusterSelection('snp')],
-            'sub_cluster_id' => ['required', 'integer', new ClusterSelection('snp')],
-            'dokumen' => ['nullable', 'file', 'mimes:pdf,doc,docx,xls,xlsx,png,jpg,jpeg', 'max:5120'],
-            'dokumen_memo' => ['nullable', 'file', 'mimes:pdf,doc,docx,xls,xlsx,png,jpg,jpeg', 'max:5120'],
-        ]);
-
-        DB::connection('mysql_snp')->transaction(function () use ($request, $validated) {
-            $dokumenPath = null;
-            $dokumenMemoPath = null;
-
-            if ($request->hasFile('dokumen')) {
-                $dokumenPath = $request->file('dokumen')->store('dokumen/record-snp', 'public');
-            }
-
-            if ($request->hasFile('dokumen_memo')) {
-                $dokumenMemoPath = $request->file('dokumen_memo')->store('dokumen/memo-snp', 'public');
-            }
-
-            $record = SnpRecord::create([
-                'cluster_id' => $validated['cluster_id'],
-                'sub_cluster_id' => $validated['sub_cluster_id'],
-                'nomor_surat' => $validated['nomor_surat'],
-                'tanggal_surat' => $validated['tanggal_surat'],
-                ...Arr::only($validated, ['periode_dewas']),
-                'perihal_surat' => $validated['perihal_surat'],
-                'dokumen' => $dokumenPath,
-                'dokumen_memo' => $dokumenMemoPath,
-                'status' => 'draft',
-            ]);
-
-            LogActivity::create([
-                'user_id' => Auth::id(),
-                'type_code' => 'snp',
-                'database_name' => 'sidewas_snp',
-                'table_name' => 'tb_record',
-                'record_key' => $record->id_snp,
-                'action' => 'create',
-                'description' => 'User membuat perekaman surat SNP Dewas.',
-                'old_values' => null,
-                'new_values' => $record->toArray(),
-                'ip_address' => $request->ip(),
-                'user_agent' => $request->userAgent(),
-            ]);
-        });
+        $this->perekaman->create($request, $user);
 
         return redirect()
             ->route('snp.perekaman')
@@ -357,7 +312,7 @@ class PerekamanSnpController extends Controller
             ->with('success', 'Butir SNP berhasil ditambahkan.');
     }
 
-    public function update(Request $request, SnpRecord $record)
+    public function update(Request $request, SnpRecord $record): RedirectResponse
     {
         $user = User::find(Auth::id());
 
@@ -402,22 +357,10 @@ class PerekamanSnpController extends Controller
             ->where('id', $validated['butir_id'])
             ->firstOrFail();
 
-        if (! $user->isSuperAdmin()) {
-            $existingRequest = DeleteRequest::where('type_code', 'snp')
-                ->where('table_name', 'tb_record')
-                ->where('record_key', $record->id_snp)
-                ->where('reason', 'like', '%"action":"update_snp_perekaman"%')
-                ->whereIn('status', [
-                    'pending_admin_verification',
-                    'pending_super_admin_approval',
-                ])
-                ->first();
-
-            if ($existingRequest) {
-                return redirect()
-                    ->route('snp.perekaman')
-                    ->with('error', 'Pengajuan untuk data ini masih menunggu proses approval.');
-            }
+        if (! $user->isSuperAdmin() && $this->perekaman->hasPendingRequest($record)) {
+            return redirect()
+                ->route('snp.perekaman')
+                ->with('error', 'Pengajuan untuk data ini masih menunggu proses approval.');
         }
 
         $validated['butir_snp'] = app(SnpButirContent::class)->normalize($validated['butir_snp'], (int) $record->id);
@@ -431,41 +374,20 @@ class PerekamanSnpController extends Controller
                 ->with('success', 'Perekaman SNP berhasil diperbarui.');
         }
 
-        $status = $user->isSnpModerator()
-            ? 'pending_admin_verification'
-            : 'pending_super_admin_approval';
+        $submission = null;
+        try {
+            $submission = $this->perekaman->requestUpdate($record, $user, $request, $payload);
+        } finally {
+            if ($submission === null && $payload['files'] !== []) {
+                Storage::disk('public')->delete(array_filter(array_column($payload['files'], 'path')));
+            }
+        }
 
-        DeleteRequest::create([
-            'type_code' => 'snp',
-            'database_name' => 'sidewas_snp',
-            'table_name' => 'tb_record',
-            'record_key' => $record->id_snp,
-            'record_label' => $record->id_snp.' - '.$record->nomor_surat,
-            'reason' => json_encode([
-                'action' => 'update_snp_perekaman',
-                'payload' => $payload,
-            ]),
-            'requested_by' => $user->id,
-            'status' => $status,
-            'requested_at' => now(),
-        ]);
-
-        LogActivity::create([
-            'user_id' => $user->id,
-            'type_code' => 'snp',
-            'database_name' => 'sidewas_snp',
-            'table_name' => 'tb_record',
-            'record_key' => $record->id_snp,
-            'action' => 'request_update',
-            'description' => 'User mengajukan edit perekaman SNP.',
-            'old_values' => $record->load(['butirSnp.butirPics'])->toArray(),
-            'new_values' => [
-                'status_request' => $status,
-                'payload' => $payload,
-            ],
-            'ip_address' => $request->ip(),
-            'user_agent' => $request->userAgent(),
-        ]);
+        if ($submission === null) {
+            return redirect()
+                ->route('snp.perekaman')
+                ->with('error', 'Pengajuan untuk data ini masih menunggu proses approval.');
+        }
 
         return redirect()
             ->route('snp.perekaman')
@@ -518,17 +440,12 @@ class PerekamanSnpController extends Controller
 
     public function applySnpPerekamanUpdate(SnpRecord $record, array $payload, User $user, Request $request): void
     {
-        $selection = array_merge($record->only(['cluster_id', 'sub_cluster_id']), $payload['record'] ?? []);
-        validator($selection, [
-            'cluster_id' => ['required', 'integer', new ClusterSelection('snp', $record)],
-            'sub_cluster_id' => ['required', 'integer', new ClusterSelection('snp', $record)],
-        ])->validate();
-
         if (! empty($payload['butir']['id'])) {
             $payload['butir']['butir_snp'] = app(SnpButirContent::class)->normalize($payload['butir']['butir_snp'], (int) $record->id);
         }
         DB::connection('mysql_snp')->transaction(function () use ($record, $payload, $user, $request) {
             $record = $record->lockForWorkflowMutation();
+            $this->perekaman->validateClusterChange($record, $payload['record'] ?? []);
             $oldValues = $record->load([
                 'cluster',
                 'subCluster',
@@ -633,7 +550,7 @@ class PerekamanSnpController extends Controller
         });
     }
 
-    public function requestDelete(Request $request, SnpRecord $record)
+    public function requestDelete(Request $request, SnpRecord $record): RedirectResponse
     {
         $user = User::find(Auth::id());
 
@@ -744,53 +661,13 @@ class PerekamanSnpController extends Controller
                 ->with('success', 'Perekaman SNP berhasil dihapus.');
         }
 
-        // Cegah request duplicate
-        $existingRequest = DeleteRequest::where('type_code', 'snp')
-            ->where('table_name', 'tb_record')
-            ->where('record_key', $record->id_snp)
-            ->whereIn('status', [
-                'pending_admin_verification',
-                'pending_super_admin_approval',
-            ])
-            ->first();
+        $submission = $this->perekaman->requestDelete($record, $user, $request, $request->input('reason'));
 
-        if ($existingRequest) {
+        if ($submission === null) {
             return redirect()
                 ->route('snp.perekaman')
                 ->with('error', 'Pengajuan hapus untuk data ini masih menunggu proses approval.');
         }
-
-        $status = $user->isSnpModerator()
-            ? 'pending_admin_verification'
-            : 'pending_super_admin_approval';
-
-        DeleteRequest::create([
-            'type_code' => 'snp',
-            'database_name' => 'sidewas_snp',
-            'table_name' => 'tb_record',
-            'record_key' => $record->id_snp,
-            'record_label' => $record->id_snp.' - '.$record->nomor_surat,
-            'reason' => $request->input('reason'),
-            'requested_by' => $user->id,
-            'status' => $status,
-            'requested_at' => now(),
-        ]);
-
-        LogActivity::create([
-            'user_id' => $user->id,
-            'type_code' => 'snp',
-            'database_name' => 'sidewas_snp',
-            'table_name' => 'tb_record',
-            'record_key' => $record->id_snp,
-            'action' => 'request_delete',
-            'description' => 'User mengajukan penghapusan perekaman SNP.',
-            'old_values' => $record->toArray(),
-            'new_values' => [
-                'status_request' => $status,
-            ],
-            'ip_address' => $request->ip(),
-            'user_agent' => $request->userAgent(),
-        ]);
 
         return redirect()
             ->route('snp.perekaman')

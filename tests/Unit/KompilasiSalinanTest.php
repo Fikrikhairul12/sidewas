@@ -236,6 +236,52 @@ test('R3 hak kompilasi dan validasi bahan lama tetap dipertahankan', function (s
     expect($f['butir']->kompilasis()->count())->toBe(0);
 })->with(['snp', 'djsn']);
 
+test('API Monev dan API surat SNP memakai token terpisah dan kompilasi tetap masuk reviu', function () {
+    $fixture = compilationFixture('snp');
+    compilationRespond($fixture, 1);
+    $butir = $fixture['butir'];
+    $record = $butir->record->fresh();
+    $stage = $record->tahapAktif;
+    DB::table('tb_unit_kerja')->where('id', 1)->update(['kode_unit' => 'SBD']);
+    $monevUser = workflowUser('admin_snp');
+    $recordApiUser = workflowUser('moderator_snp');
+    $monevToken = str_repeat('a', 64);
+    $recordApiToken = str_repeat('b', 64);
+    config([
+        'services.monev_snp.token_hashes' => [
+            hash('sha256', $monevToken) => ['user_id' => $monevUser->id, 'record_ids' => [$record->id]],
+        ],
+        'sidewas.snp_api.user_id' => $recordApiUser->id,
+        'sidewas.snp_api.token_sha256' => hash('sha256', $recordApiToken),
+    ]);
+    $monevHeaders = ['Authorization' => 'Bearer '.$monevToken];
+    $recordApiHeaders = ['Authorization' => 'Bearer '.$recordApiToken];
+    $monevUrl = '/api/v1/monev/snp/butir/'.$butir->id.'/kompilasi';
+    $recordUrl = route('api.v1.snp.show', $record);
+    $data = [
+        'tahap_id' => $stage->id,
+        'putaran_id' => $stage->putaran_asal_id,
+        'tahap_kompilasi' => 'tanggapan',
+        'hasil_kompilasi' => 'Kompilasi melalui Monev SBD',
+    ];
+
+    $this->getJson($recordUrl, $monevHeaders)->assertUnauthorized();
+    $this->getJson($recordUrl, $recordApiHeaders)->assertOk()->assertJsonPath('data.id', $record->id);
+    $this->postJson($monevUrl, $data, $recordApiHeaders)->assertUnauthorized();
+    $compilationId = $this->postJson($monevUrl, $data, $monevHeaders)->assertCreated()
+        ->assertJsonPath('status', 'dalam_proses_reviu_dewas')
+        ->json('id');
+
+    $compilation = $butir->kompilasis()->sole();
+    expect($compilation->id)->toBe($compilationId)
+        ->and($compilation->created_by)->toBe($monevUser->id)
+        ->and($compilation->bahan()->count())->toBe(1)
+        ->and($butir->reviews()->sole()->kompilasi_id)->toBe($compilation->id);
+    $this->actingAs($fixture['actor'], 'web')
+        ->postJson(route('snp.kompilasi.store', $butir), $data)->assertUnprocessable();
+    expect($butir->kompilasis()->count())->toBe(1);
+});
+
 test('R3 gambar kompilasi mengikuti tahap dan putaran serta terkunci sesudah simpan', function (string $module) {
     $f = compilationFixture($module);
     $this->actingAs($f['actor']);

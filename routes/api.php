@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Snp\MonevSnpController;
+use App\Http\Controllers\Snp\SnpApiController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1/monev/snp')->middleware('throttle:60,1')->group(function (): void {
@@ -14,3 +15,17 @@ Route::prefix('v1/monev/snp')->middleware('throttle:60,1')->group(function (): v
     Route::get('/kompilasi/{id}/lampiran/{document}', [MonevSnpController::class, 'compilation'])
         ->whereNumber('id')->whereIn('document', ['dokumen', 'surat', 'memo']);
 });
+
+Route::prefix('v1/snp')
+    ->name('api.v1.snp.')
+    ->middleware(['auth:snp-api', 'throttle:60,1,snp-api:', 'cache.headers:private;no_store'])
+    ->group(function (): void {
+        Route::get('/ringkasan', [SnpApiController::class, 'summary'])->name('summary');
+        Route::get('/klaster', [SnpApiController::class, 'clusters'])->name('clusters');
+        Route::get('/surat', [SnpApiController::class, 'index'])->name('index');
+        Route::get('/surat/{record}', [SnpApiController::class, 'show'])->whereNumber('record')->name('show');
+        Route::post('/surat', [SnpApiController::class, 'store'])->name('store');
+        Route::patch('/surat/{record}', [SnpApiController::class, 'update'])->whereNumber('record')->name('update');
+        Route::delete('/surat/{record}', [SnpApiController::class, 'destroy'])->whereNumber('record')->name('destroy');
+        Route::get('/pengajuan/{pengajuan}', [SnpApiController::class, 'requestStatus'])->whereNumber('pengajuan')->name('request-status');
+    });
