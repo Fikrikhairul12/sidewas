@@ -159,10 +159,12 @@ test('workspace has one SNP entry and the module navbar honors existing permissi
         ->assertSee('href="'.route('snp.tindak-lanjut.index').'"', false);
 });
 
-test('SNP navbar aligns with the dashboard and keeps its links reachable at different widths', function () {
+test('SNP navigation stays aligned and follows the visible dashboard section', function () {
     setUpWorkflowTestDatabase();
     config(['sidewas.reviu_putaran_enabled' => true, 'sidewas.alur_revisi_enabled' => true]);
     Vite::useHotFile(storage_path('framework/testing/snp-navbar-vite.hot'));
+    $areaId = DB::connection('mysql_snp')->table('tb_cluster')->insertGetId(['nama_cluster' => 'Area pengawasan uji']);
+    workflowButir('snp')->record->update(['cluster_id' => $areaId, 'status' => 'terbit']);
     $user = workflowUser('super_admin')->forceFill(['name' => 'Nama Pengguna yang Panjang di SIDEWAS']);
     $dashboard = $this->actingAs($user)->get(route('snp.dashboard'))->assertOk();
 

@@ -6,9 +6,11 @@ function startSectionNavigation(navigation, dashboard) {
         .map(link => ({ link, section: document.getElementById(link.hash.slice(1)) }))
         .filter(({ section }) => section !== null);
     const last = sections.at(-1);
+    let activeLink = navigation.querySelector('[aria-current="location"]');
     let frame;
 
     const update = () => {
+        frame = undefined;
         const top = navigation.getBoundingClientRect().bottom;
         const edge = Math.max(top + 46, window.innerHeight / 3);
         const anchor = sections.find(({ link }) => link.hash === window.location.hash);
@@ -24,11 +26,12 @@ function startSectionNavigation(navigation, dashboard) {
             active = last;
         }
 
-        for (const item of sections) {
-            if (item === active) item.link.setAttribute('aria-current', 'location');
-            else item.link.removeAttribute('aria-current');
-        }
-        frame = undefined;
+        const nextLink = active?.link ?? null;
+        if (nextLink === activeLink) return;
+
+        activeLink?.removeAttribute('aria-current');
+        nextLink?.setAttribute('aria-current', 'location');
+        activeLink = nextLink;
     };
     const queueUpdate = () => {
         if (frame === undefined) frame = requestAnimationFrame(update);
@@ -46,10 +49,15 @@ function animateCount(element) {
     if (!Number.isSafeInteger(value) || value < 1) return;
 
     const start = performance.now();
+    let displayed;
     const step = (time) => {
         const progress = reducedMotion.matches ? 1 : Math.min(1, (time - start) / 640);
         const eased = 1 - (1 - progress) ** 3;
-        element.textContent = formatCount.format(Math.round(value * eased));
+        const count = Math.round(value * eased);
+        if (count !== displayed) {
+            element.textContent = formatCount.format(count);
+            displayed = count;
+        }
         if (progress < 1) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);

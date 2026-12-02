@@ -19,7 +19,7 @@
     background:
         radial-gradient(ellipse at 12% 39%, rgb(90 185 169 / .13), transparent 54%),
         radial-gradient(ellipse at 95% 26%, rgb(74 155 210 / .14), transparent 49%),
-        linear-gradient(135deg, #edf3fb, #edf7f6 61%, #f2f7eb) fixed;
+        linear-gradient(135deg, #edf3fb, #edf7f6 61%, #f2f7eb);
 }
 
 .snp-workspace .workspace-header {
@@ -39,6 +39,10 @@
 .snp-workspace .workspace-menu-button { padding-inline: 12px; }
 .snp-workspace .workspace-account-name { max-width: 85px; }
 .snp-workspace:has(.snp-section-nav) .workspace-header { position: relative; }
+
+.snp-workspace .dashboard-header,
+.snp-workspace .dashboard-header .workspace-nav-indicator { animation: none; }
+.snp-workspace .dashboard-header .workspace-menu-button::after { content: none; }
 
 @container workspace-pane (max-width: 1350px) {
     .snp-workspace .workspace-masthead {
@@ -141,8 +145,7 @@
     z-index: 25;
     top: 0;
     border-bottom: 1px solid var(--line);
-    background: rgb(243 248 251 / .95);
-    backdrop-filter: blur(12px);
+    background: #f3f8fb;
     color: var(--ink);
     font: 14px/1.35 var(--workspace-font);
 }
@@ -649,18 +652,13 @@ html:has(.snp-letter-dialog[open]) { overflow: hidden; }
     .snp-section-tabs a, .snp-detail-tabs a, .snp-rank-row { transition: background-color .2s ease, border-color .2s ease, color .2s ease; }
     .snp-card { transition: box-shadow .28s ease; }
     .snp-hero:hover { box-shadow: 0 16px 45px rgb(14 84 132 / .19); }
-    .snp-hero::before { animation: snp-hero-light 13s ease-in-out infinite alternate; }
-    .snp-revealed, .snp-letter-dialog[open] { animation: snp-appear .54s var(--motion-ease) both; }
+    .snp-revealed, .snp-letter-dialog[open] { animation: snp-appear .54s var(--motion-ease); }
     .snp-revealed .snp-view-panel,
-    .snp-revealed .snp-pending[open] > ul { animation: snp-appear .42s var(--motion-ease) both; }
-    .snp-revealed .snp-ranked { animation: snp-appear .42s var(--motion-ease) var(--row-delay) both; }
-    .snp-revealed :is(.snp-rank-fill, .snp-status-bar .snp-stack) { animation: snp-bar-load .68s var(--motion-ease) both; transform-origin: left center; }
+    .snp-revealed .snp-pending[open] > ul { animation: snp-appear .42s var(--motion-ease); }
+    .snp-revealed .snp-ranked { animation: snp-appear .42s var(--motion-ease) var(--row-delay) backwards; }
+    .snp-revealed :is(.snp-rank-fill, .snp-status-bar .snp-stack) { animation: snp-bar-load .68s var(--motion-ease); transform-origin: left center; }
 }
 
-@keyframes snp-hero-light {
-    from { transform: translate(-5%, 2%); }
-    to { transform: translate(8%, -4%) scale(1.16); }
-}
 @keyframes snp-appear {
     from { opacity: .42; transform: translateY(10px); }
     to { opacity: 1; transform: translateY(0); }

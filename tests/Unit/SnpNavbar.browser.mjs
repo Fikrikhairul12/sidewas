@@ -38,8 +38,35 @@ try {
     });
 
     await page.setViewport({ width: 1536, height: 900 });
+    await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
     await page.goto(url, { waitUntil: 'load' });
     await page.evaluate(() => document.fonts.ready);
+    await page.waitForFunction(() => {
+        const overview = document.querySelector('.snp-dashboard-overview.snp-revealed');
+        return overview && getComputedStyle(overview).transform === 'none';
+    });
+
+    const scrollWithinSummary = await page.evaluate(async () => {
+        const nav = document.querySelector('[data-snp-section-nav]');
+        let changes = 0;
+        const observer = new MutationObserver(records => { changes += records.length; });
+        observer.observe(nav, { subtree: true, attributes: true, attributeFilter: ['aria-current'] });
+        for (const top of [35, 70, 105, 140]) {
+            window.scrollTo({ top, behavior: 'instant' });
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        }
+        observer.disconnect();
+        return { active: nav.querySelector('[aria-current="location"]').hash, changes, scrollY };
+    });
+    assert.equal(scrollWithinSummary.scrollY, 140);
+    assert.equal(scrollWithinSummary.active, '#ringkasan');
+    assert.equal(scrollWithinSummary.changes, 0);
+
+    await page.click('[data-snp-section-nav] a[href="#komite"]');
+    await page.waitForFunction(() => document.querySelector('[data-snp-section-nav] a[aria-current="location"]').hash === '#komite');
+    await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
+    await page.waitForFunction(() => document.querySelector('[data-snp-section-nav] a[aria-current="location"]').hash === '#pic');
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
 
     for (const width of [1536, 1440, 1366, 1280, 820, 390, 320]) {
         await page.setViewport({ width, height: 900 });
