@@ -17,6 +17,26 @@
     @endphp
 
     <div class="space-y-8">
+        @if ($user->status === 'active' && ($user->canCreateSnpKompilasi() || $user->canAccessSnpPerekaman() || $user->canAccessSnpReview()))
+            <section class="rounded-md border border-blue-100 bg-white p-8 shadow-sm">
+                <h2 class="text-lg font-semibold">Akses Monev SNP</h2>
+                <p class="mt-2 text-sm">Membuat token baru menggantikan token sebelumnya.</p>
+                @if (session('status') === 'monev-snp-token-revoked')
+                    <p class="mt-2 text-sm" role="status">Token Monev telah dicabut.</p>
+                @endif
+                <div class="mt-4 flex flex-wrap gap-4">
+                    <form method="POST" action="{{ route('profile.monev-snp-token.store') }}">
+                        @csrf
+                        <button class="rounded bg-blue-700 px-3 py-2 text-sm text-white" type="submit">Buat token Monev</button>
+                    </form>
+                    <form method="POST" action="{{ route('profile.monev-snp-token.destroy') }}">
+                        @csrf
+                        @method('DELETE')
+                        <button class="rounded border px-3 py-2 text-sm" type="submit">Cabut token Monev</button>
+                    </form>
+                </div>
+            </section>
+        @endif
         <section class="rounded-md border border-blue-100 bg-white p-8 shadow-sm">
             <p class="text-sm font-semibold uppercase tracking-wide text-sidewas-blue">Profil</p>
             <div class="mt-3 flex flex-col gap-5 md:flex-row md:items-center md:justify-between">

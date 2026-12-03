@@ -5,6 +5,7 @@ use App\Http\Controllers\Administrasi\ManajemenDirektoratController;
 use App\Http\Controllers\Administrasi\ManajemenUserController;
 use App\Http\Controllers\Administrasi\PengajuanController;
 use App\Http\Controllers\Auth\GoogleAuthController;
+use App\Http\Controllers\Auth\MonevSnpTokenController;
 use App\Http\Controllers\ButirImageController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Djsn\PerekamanDjsnController;
@@ -64,6 +65,10 @@ Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+    Route::post('/profile/monev-snp-token', [MonevSnpTokenController::class, 'store'])
+        ->middleware(['verified', 'throttle:6,1'])->name('profile.monev-snp-token.store');
+    Route::delete('/profile/monev-snp-token', [MonevSnpTokenController::class, 'destroy'])
+        ->name('profile.monev-snp-token.destroy');
 });
 
 Route::prefix('kunjungan')->name('kunjungan.')->middleware(['auth', 'verified', 'can:access-kunjungan'])->group(function () {

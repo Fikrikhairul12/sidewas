@@ -4,7 +4,8 @@ use App\Http\Controllers\Snp\MonevSnpController;
 use App\Http\Controllers\Snp\SnpApiController;
 use Illuminate\Support\Facades\Route;
 
-Route::prefix('v1/monev/snp')->middleware('throttle:60,1')->group(function (): void {
+Route::prefix('v1/monev/snp')->middleware(['auth:monev-snp', 'throttle:60,1,monev-snp:', 'cache.headers:private;no_store'])->group(function (): void {
+    Route::get('/akun', [MonevSnpController::class, 'account']);
     Route::post('/butir/{butir}/kompilasi', [MonevSnpController::class, 'store'])->whereNumber('butir');
     Route::get('/lampiran/{type}/{id}/{document}', [MonevSnpController::class, 'source'])
         ->whereIn('type', ['surat', 'tanggapan', 'tindak-lanjut'])

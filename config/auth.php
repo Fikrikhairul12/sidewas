@@ -42,6 +42,10 @@ return [
             'driver' => 'session',
             'provider' => 'users',
         ],
+        'monev-snp' => [
+            'driver' => 'monev-snp',
+            'provider' => 'users',
+        ],
         'snp-api' => [
             'driver' => 'snp-api',
             'provider' => 'users',

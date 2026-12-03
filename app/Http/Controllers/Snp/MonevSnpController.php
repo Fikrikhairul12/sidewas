@@ -18,6 +18,11 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class MonevSnpController extends Controller
 {
+    public function account(Request $request): JsonResponse
+    {
+        return response()->json(['user_id' => $this->actor($request)->getKey()]);
+    }
+
     public function store(Request $request, KompilasiTahapService $service, int $butir): JsonResponse
     {
         $user = $this->actor($request);
@@ -33,7 +38,7 @@ class MonevSnpController extends Controller
         ]);
 
         $record = SnpButir::query()->findOrFail($butir);
-        $this->authorizeRecord($request, $record->record?->getKey());
+        abort_if($record->record === null, 404);
         $compilation = $service->compile($record, $user, $data, $request);
 
         return response()->json(['id' => $compilation->getKey(), 'status' => $compilation->status], 201);
@@ -45,14 +50,17 @@ class MonevSnpController extends Controller
 
         if ($type === 'surat') {
             abort_unless($user->canAccessSnpPerekaman(), 403);
-            $this->authorizeRecord($request, $id);
-            $path = SnpRecord::findOrFail($id)->getAttribute($document);
+            $record = SnpRecord::findOrFail($id);
+            abort_unless($record->butirSnp()->whereHas('butirPics', fn ($query) => $query
+                ->whereIn('unit_kerja_id', $user->unitKerjaIds())
+                ->orWhereIn('komite_id', $user->komiteIds()))->exists(), 404);
+            $path = $record->getAttribute($document);
         } else {
             abort_unless($user->canCreateSnpKompilasi(), 403);
             abort_unless($document === 'dokumen', 404);
             $model = $type === 'tanggapan' ? SnpTanggapan::class : SnpTindakLanjut::class;
             $input = $model::findOrFail($id);
-            $this->authorizeRecord($request, $input->butir?->record?->getKey());
+            abort_unless($input->butir?->butirPics()->whereIn('unit_kerja_id', $user->unitKerjaIds())->exists(), 404);
             $path = $input->dokumen;
         }
 
@@ -70,10 +78,12 @@ class MonevSnpController extends Controller
         abort_unless($user->canAccessSnpKompilasi() || $user->canAccessSnpReview(), 403);
 
         $compilation = SnpKompilasi::findOrFail($id);
-        $this->authorizeRecord($request, $compilation->butir?->record?->getKey());
-        abort_unless($user->canAccessSnpKompilasi()
-            || ($user->canAccessSnpReview() && $compilation->komite_id !== null
-                && in_array((int) $compilation->komite_id, array_map('intval', $user->komiteIds()), true)), 403);
+        abort_unless(
+            ($user->canAccessSnpKompilasi() && (int) $compilation->created_by === (int) $user->getKey())
+                || ($user->canAccessSnpReview() && $compilation->komite_id !== null
+                    && in_array((int) $compilation->komite_id, array_map('intval', $user->komiteIds()), true)),
+            404,
+        );
 
         $attachment = match ($document) {
             'dokumen' => data_get($compilation->salinan_konteks, 'kompilasi.dokumen'),
@@ -91,25 +101,10 @@ class MonevSnpController extends Controller
 
     private function actor(Request $request): User
     {
-        $token = $request->bearerToken();
-        abort_unless(is_string($token) && preg_match('/\A[a-f0-9]{64}\z/', $token) === 1, 401);
-
-        $actors = config('services.monev_snp.token_hashes');
-        $grant = is_array($actors) ? ($actors[hash('sha256', $token)] ?? null) : null;
-        $userId = $grant['user_id'] ?? null;
-        abort_unless(is_int($userId) && $userId > 0 && is_array($grant['record_ids'] ?? null) && $grant['record_ids'] !== [], 401);
-
-        $user = User::query()->where('status', 'active')->find($userId);
-        abort_unless($user instanceof User, 401);
-        $request->attributes->set('monev_snp_record_ids', $grant['record_ids']);
+        $user = $request->user();
+        abort_unless($user instanceof User && $user->status === 'active', 401);
 
         return $user;
-    }
-
-    private function authorizeRecord(Request $request, ?int $recordId): void
-    {
-        abort_unless($recordId !== null
-            && in_array($recordId, $request->attributes->get('monev_snp_record_ids', []), true), 404);
     }
 
     private function download(string $disk, ?string $path): StreamedResponse
