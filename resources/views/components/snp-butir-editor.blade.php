@@ -1,5 +1,5 @@
-@props(['contentExpression' => "''", 'recordExpression' => 'null', 'keyExpression' => "'new'", 'uploadUrlExpression' => 'null', 'name' => 'butir_snp', 'module' => 'snp', 'label' => 'Isi Butir SNP', 'optional' => false])
-<div data-snp-editor x-data="snpButirEditor(@js($module), @js($label), @js($optional))" x-effect="sync({{ $keyExpression }}, {{ $contentExpression }}, {{ $recordExpression }}, {{ $uploadUrlExpression }})"
+@props(['contentExpression' => "''", 'recordExpression' => 'null', 'keyExpression' => "'new'", 'uploadUrlExpression' => 'null', 'name' => 'butir_snp', 'module' => 'snp', 'label' => 'Isi Butir SNP', 'optional' => false, 'allowEmptyExpression' => 'false'])
+<div data-snp-editor x-data="snpButirEditor(@js($module), @js($label), @js($optional))" x-effect="sync({{ $keyExpression }}, {{ $contentExpression }}, {{ $recordExpression }}, {{ $uploadUrlExpression }}, {{ $allowEmptyExpression }})"
     x-bind:data-snp-editor-busy="busy ? 'true' : null" class="snp-editor">
     @if ($name)
         <input type="hidden" name="{{ $name }}" :value="value">

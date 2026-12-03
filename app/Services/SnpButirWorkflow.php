@@ -105,13 +105,22 @@ class SnpButirWorkflow
         abort_if($stages->contains(fn (SuratTahap $stage): bool => $stage->nomor_putaran === null || $stage->status_pemetaan !== 'terpetakan'),
             422, 'Rekonsiliasi riwayat tahap butir diperlukan sebelum membuka putaran berikutnya.');
 
-        if ($previous->butir_snp_id) {
-            $previous->forceFill(['archived_at' => now()])->save();
-            if (! $previous->putaranAsal->isLegacy()) {
-                $previous->putaranAsal->update(['archived_at' => now(), 'archived_by' => $user->id]);
-            }
+        $existing = $record->tahapanProses->firstWhere('kunci_asal', 'reviu:'.$review->id);
+        if ($existing !== null) {
+            $lastDecision = $existing->riwayatTanggal()->reorder('id', 'desc')->first();
+            abort_unless($this->ownsFollowUp($review, $existing) && $existing->archived_at !== null
+                && $lastDecision?->jenis === SuratTanggalService::FOLLOW_UP_CANCELLED && ! $this->hasSavedWork($existing),
+                422, 'Putaran yang sudah memiliki riwayat proses tidak dapat dibuka kembali.');
+
+            $this->archiveOwnedStage($previous, $user);
+            $this->restoreOwnedStage($existing);
+            app(SuratTanggalService::class)->assignFollowUp($existing, $review, $user, $data, resumed: true);
+            $this->setActive($butir, $existing);
+
+            return $existing->putaranAsal;
         }
 
+        $this->archiveOwnedStage($previous, $user);
         $number = ((int) $stages->max(fn (SuratTahap $stage) => $this->number($butir, $stage))) + 1;
         $round = $record->putaran()->create([
             'nomor_putaran' => ((int) $record->putaran->max('nomor_putaran')) + 1,
@@ -128,6 +137,86 @@ class SnpButirWorkflow
         $this->setActive($butir, $next);
 
         return $round;
+    }
+
+    public function cancellableFollowUp(SnpReview $review): ?SuratTahap
+    {
+        $butir = $review->butir;
+        $current = $this->active($butir);
+
+        return $butir->closed_review_id === null && $current !== null && $current->archived_at === null
+            && $this->ownsFollowUp($review, $current) && ! $this->hasSavedWork($current) ? $current : null;
+    }
+
+    /** Cancel an unused successor under the letter lock and return to the reviewed stage. */
+    public function cancelFollowUp(SnpReview $review, User $user): SuratTahap
+    {
+        $followUp = $this->cancellableFollowUp($review);
+        abort_unless($followUp !== null, 422, 'Putaran berikutnya sudah memiliki isian, kompilasi, atau reviu.');
+
+        $this->archiveOwnedStage($followUp, $user);
+        app(SuratTanggalService::class)->cancelFollowUp($followUp, $review, $user);
+        $this->restoreOwnedStage($review->tahapProses);
+        $this->setActive($review->butir, $review->tahapProses);
+
+        return $followUp;
+    }
+
+    private function ownsFollowUp(SnpReview $review, SuratTahap $stage): bool
+    {
+        return $stage->tahap_proses === TahapProses::TindakLanjut
+            && (int) $stage->butir_snp_id === (int) $review->butir->id
+            && $stage->kunci_asal === 'reviu:'.$review->id
+            && (int) ($stage->bukti_pemetaan['tahap_sebelumnya_id'] ?? 0) === (int) $review->tahap_id
+            && $stage->putaranAsal !== null && ! $stage->putaranAsal->isLegacy();
+    }
+
+    private function hasSavedWork(SuratTahap $stage): bool
+    {
+        return $stage->tindakLanjutSumber()->exists() || $stage->tanggapanSumber()->exists()
+            || $stage->kompilasi()->exists() || $stage->reviu()->exists() || $stage->bahan()->exists();
+    }
+
+    private function archiveOwnedStage(SuratTahap $stage, User $user): void
+    {
+        if (! $stage->butir_snp_id) {
+            return;
+        }
+        $stage->forceFill(['archived_at' => now()])->save();
+        if (! $stage->putaranAsal->isLegacy()) {
+            $stage->putaranAsal->update(['archived_at' => now(), 'archived_by' => $user->id]);
+        }
+    }
+
+    /** Restore only the archive markers affected by a correction. */
+    private function restoreOwnedStage(SuratTahap $stage): void
+    {
+        if (! $stage->butir_snp_id || $stage->archived_at === null) {
+            return;
+        }
+        $round = $stage->putaranAsal;
+        $stage->newQuery()->whereKey($stage->id)->update(['archived_at' => null]);
+        if (! $round->isLegacy()) {
+            $round->newQuery()->whereKey($round->id)->update(['archived_at' => null, 'archived_by' => null]);
+        }
+        $stage->refresh();
+    }
+
+    /** Reopen the affected butir and its letter after a terminal decision is corrected. */
+    public function reopenAfterCorrection(SnpButir $butir, User $user): void
+    {
+        $butir->forceFill(['closed_review_id' => null, 'closed_at' => null, 'updated_by' => $user->id])->saveQuietly();
+        $butir->unsetRelation('keputusanPenutupan');
+        $record = $butir->record;
+        $record->newQuery()->whereKey($record->id)->update([
+            'status' => SuratStatus::Proses->value,
+            'closed_at' => null,
+            'closed_by' => null,
+            'closed_review_id' => null,
+            'closed_putaran_id' => null,
+            'updated_by' => $user->id,
+        ]);
+        $record->unsetRelation('butirSnp')->refresh();
     }
 
     public function close(SnpReview $review, User $user): void

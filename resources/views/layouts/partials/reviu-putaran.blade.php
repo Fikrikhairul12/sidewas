@@ -30,6 +30,8 @@
                             @php
                                 $materials = $previewBahan[$review->id];
                                 $perButir = $module === 'snp' && \App\Services\SnpButirWorkflow::enabled();
+                                $correction = $perButir ? app(\App\Services\SnpReviewCorrection::class) : null;
+                                $canCorrect = $correction?->canCorrect(auth()->user(), $review) ?? false;
                                 $revised = \App\Services\IsianUnitTahapService::enabled($module);
                                 $compilation = $materials['compilation'] !== null ? $review->kompilasiPutaran : null;
                                 $legacySource = $review->tahap_review === 'tindak_lanjut' ? $review->tindakLanjut : $review->tanggapan;
@@ -55,13 +57,31 @@
                                     'alasan_jatuh_tempo' => '', 'alasan_keputusan_tgl' => '',
                                     'image_upload_url' => route($module.'.reviu.images.store', $review, false),
                                 ];
+                                if ($canCorrect) {
+                                    $correctionPayload = array_replace($payload, [
+                                        'action' => route('snp.reviu.correct', $review),
+                                        'is_correction' => true,
+                                        'versi_reviu' => $correction->version($review),
+                                        'status_awal' => $review->status,
+                                        'status_label_awal' => \App\Enums\ReviuStatus::labelFor($review->status),
+                                        'can_change_status' => $correction->canChangeStatus($review),
+                                        'show_review_date' => \App\Services\SnpButirWorkflow::terminal($review->status),
+                                        'has_review_date' => $review->tanggal_reviu !== null,
+                                        'has_review_result' => filled($review->hasil_review),
+                                        'attachments' => [
+                                            'dokumen' => $review->dokumen ? route('snp.reviu.hasil-dokumen', $review) : null,
+                                            'dokumen_memo' => $review->dokumen_memo ? route('snp.reviu.dokumen-memo', $review) : null,
+                                        ],
+                                        'remove_attachment' => ['dokumen' => false, 'dokumen_memo' => false],
+                                    ]);
+                                }
                             @endphp
                             <tr>
                                 <td class="px-6 py-5 align-top">
                                     <p class="font-bold text-blue-700">{{ $materials['letter_number'] ?? $review->butir?->record?->nomor_surat }}</p>
                                     <p class="mt-2 text-xs text-slate-600">{{ $review->{'id_butir_'.$module} }} · {{ $roundLabel }}</p>
                                     @if ($perButir ? (int) $review->tahap_id !== (int) $review->butir?->tahap_aktif_id : $review->putaran?->archived_at)
-                                        <p class="mt-2 text-xs font-semibold text-slate-500">Putaran lama (terkunci)</p>
+                                        <p class="mt-2 text-xs font-semibold text-slate-500">{{ $canCorrect ? 'Putaran sebelumnya' : 'Putaran lama (terkunci)' }}</p>
                                     @endif
                                     <p class="mt-2 text-xs text-slate-600">Status Surat: {{ $perButir ? \App\Services\SnpButirWorkflow::statusLabel($review->butir?->record?->status) : \App\Enums\SuratStatus::labelFor($review->butir?->record?->status) }}</p>
                                     @if ($perButir && $review->butir?->closed_review_id)
@@ -102,9 +122,10 @@
                                 </td>
                                 <td class="px-6 py-5 align-top text-sm">
                                     <p class="font-semibold text-blue-700">{{ \App\Enums\ReviuStatus::labelFor($review->status) }}</p>
-                                    @if ($revised)
-                                        @foreach ($review->riwayatTanggal->where('jenis', 'penetapan_tindak_lanjut') as $penetapan)
-                                            <p class="mt-2 text-xs text-slate-600">Jatuh Tempo Tindak Lanjut Putaran Berikutnya: {{ $penetapan->tanggal_baru->format('d/m/Y') }} 23.59 WIB. {{ $penetapan->alasan }}</p>
+                                    @if ($revised && (!$perButir || $review->status === \App\Enums\ReviuStatus::TindakLanjutBelumSesuai->value))
+                                        @php($penetapan = $review->riwayatTanggal->where('jenis', 'penetapan_tindak_lanjut'))
+                                        @foreach ($perButir ? $penetapan->take(-1) : $penetapan as $tanggal)
+                                            <p class="mt-2 text-xs text-slate-600">Jatuh Tempo Tindak Lanjut Putaran Berikutnya: {{ $tanggal->tanggal_baru->format('d/m/Y') }} 23.59 WIB. {{ $tanggal->alasan }}</p>
                                         @endforeach
                                     @endif
                                     <x-rich-content :content="$review->hasil_review" class="mt-3" />
@@ -120,6 +141,8 @@
                                 <td class="px-6 py-5 align-top">
                                     @if ($workflow->canReview(auth()->user(), $review))
                                         <button type="button" data-reviu-putaran @click="openMaterialModal(@js($payload))" class="rounded-xl bg-amber-500 px-4 py-2 text-sm font-bold text-white">Detail / Reviu</button>
+                                    @elseif ($canCorrect)
+                                        <button type="button" data-edit-reviu @click="openMaterialModal(@js($correctionPayload))" class="rounded-xl border border-blue-200 px-4 py-2 text-sm font-bold text-blue-700 hover:bg-blue-50">Edit Reviu</button>
                                     @else
                                         <span class="text-xs text-slate-500">Hanya dapat dibaca</span>
                                     @endif
@@ -134,10 +157,11 @@
             <div class="border-t p-4">@include('layouts.partials.compact-pagination', ['paginator' => $reviews])</div>
         </div>
         <div x-show="openModal" x-transition.opacity style="display: none;" class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/60 px-4 py-8">
-            <div class="w-full max-w-3xl rounded-2xl bg-white p-6 shadow-2xl" role="dialog" aria-modal="true" aria-label="Reviu tanggapan">
+            <div class="w-full max-w-3xl rounded-2xl bg-white p-6 shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="judul-dialog-reviu">
                 <div class="mb-5 flex justify-between gap-4">
                     <div>
-                        <h2 class="text-xl font-bold text-slate-800">Reviu {{ \App\Services\IsianUnitTahapService::enabled($module) ? 'Tanggapan & Tindak Lanjut' : 'Tanggapan' }}</h2>
+                        <h2 id="judul-dialog-reviu" class="text-xl font-bold text-slate-800"
+                            x-text="selected.is_correction ? 'Edit Reviu' : @js(\App\Services\IsianUnitTahapService::enabled($module) ? 'Reviu Tanggapan & Tindak Lanjut' : 'Reviu Tanggapan')">Reviu</h2>
                         <p data-workflow-context class="mt-1 text-sm text-slate-500" x-text="selected.butir_id + ' · ' + selected.round_label"></p>
                     </div>
                     <button type="button" @click="openModal = false" aria-label="Tutup modal" class="text-2xl text-slate-500">&times;</button>
@@ -146,21 +170,37 @@
                 <form method="POST" :action="selected.action" enctype="multipart/form-data" data-reviu-form>
                     @csrf
                     @method('PATCH')
+                    @if ($module === 'snp')
+                        <template x-if="selected.is_correction">
+                            <input type="hidden" name="versi_reviu" :value="selected.versi_reviu">
+                        </template>
+                    @endif
                     <x-butir-preview class="mb-5" content-expression="selected.butir" id-expression="selected.butir_id" />
                     <label class="mb-2 block text-sm font-semibold">Hasil Reviu</label>
                     <x-snp-butir-editor name="hasil_review" label="Hasil Reviu" :module="$module"
                         content-expression="selected.hasil_review" record-expression="selected.record_id"
-                        key-expression="openModal ? selected.image_upload_url : 'closed'" upload-url-expression="selected.image_upload_url" />
+                        key-expression="openModal ? selected.image_upload_url : 'closed'" upload-url-expression="selected.image_upload_url"
+                        allow-empty-expression="selected.is_correction && !selected.has_review_result" />
                     <label class="mb-2 mt-5 block text-sm font-semibold">Deliverables Reviu</label>
                     <textarea name="deliverables" rows="3" x-model="selected.deliverables" class="w-full rounded-xl border-slate-300"></textarea>
-                    <label class="mb-2 mt-5 block text-sm font-semibold">Dokumen Reviu</label>
-                    <input type="file" name="dokumen" accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png" class="w-full rounded-xl border p-3">
-                    @if ($module === 'snp')
-                        <label class="mb-2 mt-5 block text-sm font-semibold">Dokumen Memo Reviu</label>
-                        <input type="file" name="dokumen_memo" accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png" class="w-full rounded-xl border p-3">
-                    @endif
+                    @foreach ($module === 'snp' ? ['dokumen' => 'Dokumen Reviu', 'dokumen_memo' => 'Memo Reviu'] : ['dokumen' => 'Dokumen Reviu'] as $field => $label)
+                        <label for="reviu-{{ $field }}" class="mb-2 mt-5 block text-sm font-semibold">{{ $label }}</label>
+                        @if ($module === 'snp')
+                            <template x-if="selected.is_correction && selected.attachments[@js($field)]">
+                                <div class="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+                                    <a :href="selected.attachments[@js($field)]" target="_blank" rel="noopener" class="text-blue-700 underline">Lihat berkas saat ini</a>
+                                    <label class="flex items-center gap-2">
+                                        <input type="checkbox" name="lepas_{{ $field }}" value="1" x-model="selected.remove_attachment[@js($field)]" class="rounded border-slate-300">
+                                        Lepas berkas dari reviu
+                                    </label>
+                                </div>
+                            </template>
+                        @endif
+                        <input id="reviu-{{ $field }}" type="file" name="{{ $field }}" accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png"
+                            :disabled="selected.is_correction === true && selected.remove_attachment[@js($field)]" class="w-full rounded-xl border p-3 disabled:opacity-50">
+                    @endforeach
                     <p class="mt-1 text-xs text-slate-500">PDF, Word, Excel, JPG, PNG. Maksimal 5 MB per berkas.</p>
-                    <template x-if="selected.ubah_tgl{{ \App\Services\IsianUnitTahapService::enabled($module) ? ' && selected.can_decide_date' : '' }}">
+                    <template x-if="!selected.is_correction && selected.ubah_tgl{{ \App\Services\IsianUnitTahapService::enabled($module) ? ' && selected.can_decide_date' : '' }}">
                         <div class="mt-5">
                             <label class="mb-2 block text-sm font-semibold" x-text="'Pengajuan Jatuh Tempo: ' + selected.ubah_tgl"></label>
                             <select name="status_pengajuan_tgl" x-model="selected.status_pengajuan_tgl" class="w-full rounded-xl border-slate-300">
@@ -174,21 +214,30 @@
                             @endif
                         </div>
                     </template>
-                    <label for="status-reviu" class="mb-2 mt-5 block text-sm font-semibold">Status Reviu</label>
-                    <select id="status-reviu" name="status" x-model="selected.status" required class="w-full rounded-xl border-slate-300">
-                        @foreach ($statusOptions as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach
-                    </select>
+                    <div x-show="!selected.is_correction || selected.can_change_status">
+                        <label for="status-reviu" class="mb-2 mt-5 block text-sm font-semibold">Status Reviu</label>
+                        <select id="status-reviu" name="status" x-model="selected.status" :disabled="selected.is_correction === true && !selected.can_change_status"
+                            required class="w-full rounded-xl border-slate-300">
+                            @foreach ($statusOptions as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach
+                        </select>
+                    </div>
                     @if ($module === 'snp')
-                        <template x-if="(@js(\App\Models\SnpReview::CLOSING_STATUSES)).includes(selected.status)">
+                        <div x-show="selected.is_correction && !selected.can_change_status" class="mt-5 text-sm">
+                            <p class="font-semibold">Status Reviu</p>
+                            <p class="mt-2" x-text="selected.status_label_awal"></p>
+                            <p class="mt-1 text-slate-500">Status terkunci karena putaran sudah berlanjut atau bahan reviu perlu diperiksa.</p>
+                        </div>
+                        <template x-if="(@js(\App\Models\SnpReview::CLOSING_STATUSES)).includes(selected.status) || (selected.is_correction && !selected.can_change_status && selected.show_review_date)">
                             <div class="mt-5">
                                 <label for="tanggal-reviu" class="mb-2 block text-sm font-semibold">Tanggal Reviu</label>
-                                <input id="tanggal-reviu" name="tanggal_reviu" type="date" x-model="selected.tanggal_reviu" required
+                                <input id="tanggal-reviu" name="tanggal_reviu" type="date" x-model="selected.tanggal_reviu"
+                                    :required="!selected.is_correction || selected.status !== selected.status_awal || selected.has_review_date"
                                     class="w-full rounded-xl border-slate-300">
                             </div>
                         </template>
                     @endif
                     @if (\App\Services\IsianUnitTahapService::enabled($module))
-                        <template x-if="selected.status === 'tindak_lanjut_belum_sesuai'">
+                        <template x-if="selected.status === 'tindak_lanjut_belum_sesuai' && (!selected.is_correction || selected.status !== selected.status_awal)">
                             <div class="mt-5 rounded-xl border border-blue-100 bg-blue-50 p-4" data-next-deadline>
                                 <label class="block text-sm font-semibold">Jatuh Tempo Tindak Lanjut Putaran Berikutnya
                                     <input type="date" name="jatuh_tempo_tl" x-model="selected.jatuh_tempo_tl" required min="{{ now('Asia/Jakarta')->addDay()->toDateString() }}" class="mt-2 w-full rounded-xl border-slate-300">
@@ -203,7 +252,7 @@
                     @endif
                     <div class="mt-6 flex justify-end gap-3">
                         <button type="button" @click="openModal = false" class="rounded-xl border px-4 py-2">Batal</button>
-                        <button type="submit" class="rounded-xl bg-blue-700 px-4 py-2 font-semibold text-white">Simpan Reviu</button>
+                        <button type="submit" x-text="selected.is_correction ? 'Simpan Perubahan' : 'Simpan Reviu'" class="rounded-xl bg-blue-700 px-4 py-2 font-semibold text-white">Simpan Reviu</button>
                     </div>
                 </form>
             </div>

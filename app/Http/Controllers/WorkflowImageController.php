@@ -9,6 +9,7 @@ use App\Models\SnpReview;
 use App\Services\IsianUnitTahapService;
 use App\Services\KompilasiTahapService;
 use App\Services\ReviuPutaranService;
+use App\Services\SnpReviewCorrection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -41,7 +42,9 @@ class WorkflowImageController extends Controller
     {
         abort_unless($request->user()?->canReviewSnpByKomite($review->komite_id), 403);
         if (ReviuPutaranService::enabled('snp')) {
-            abort_unless(app(ReviuPutaranService::class)->canReview($request->user(), $review), 422, 'Reviu ini hanya dapat dibaca.');
+            $user = $request->user();
+            abort_unless(app(ReviuPutaranService::class)->canReview($user, $review)
+                || app(SnpReviewCorrection::class)->canCorrect($user, $review), 422, 'Reviu ini hanya dapat dibaca.');
 
             return $this->store($request, $review->butir?->record?->id, 'snp');
         }

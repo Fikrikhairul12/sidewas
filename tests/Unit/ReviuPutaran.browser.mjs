@@ -50,6 +50,8 @@ try {
         await page.waitForFunction((selector, name) => document.querySelector(`${selector} input[name="${name}"]`).value.includes('<strong>'), {}, form, field);
         if (data.kind === 'reviu') {
             assert.deepEqual(await page.$$eval('#status-reviu option', nodes => nodes.map(node => node.value)), fixture.statuses);
+            assert.equal(await page.$eval('#status-reviu', node => node.disabled), false);
+            assert.equal(await page.$eval(form + ' input[name="dokumen"]', node => node.disabled), false);
             await page.select('#status-reviu', 'tindak_lanjut_belum_sesuai');
             assert.ok(await page.$eval('[data-compilation-preview]', node => node.innerText.includes('Kompilasi sumber')));
         }

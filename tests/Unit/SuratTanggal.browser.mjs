@@ -60,6 +60,67 @@ try {
             await page.setViewport({ width: 390, height: 844 });
             assert.ok(await page.$eval(selector, node => node.scrollWidth <= node.clientWidth + 1));
             await page.setViewport({ width: 1366, height: 1100 });
+        } else if (data.kind === 'correction-review' || data.kind === 'correction-history') {
+            const form = '[data-reviu-form]';
+            await page.click('[data-edit-reviu]');
+            await page.waitForSelector(form + ' .tiptap', { visible: true });
+            await page.waitForSelector(form + ' input[name="versi_reviu"]');
+            assert.equal((await page.$$(form + ' [data-snp-editor]')).length, 1);
+            assert.equal(await page.$eval(form, node => node.enctype), 'multipart/form-data');
+
+            if (data.kind === 'correction-history') {
+                assert.equal(await page.$eval('#status-reviu', node => node.disabled), true);
+                assert.ok(await page.$eval(form, node => node.innerText.includes('Status terkunci')));
+                assert.equal(await page.$eval('#tanggal-reviu', node => node.required), false);
+                await page.focus(form + ' textarea[name="deliverables"]');
+                await page.keyboard.press('End');
+                await page.keyboard.type(' diperbarui');
+                const posted = await postData(form);
+                assert.equal(posted.status, undefined);
+                assert.equal(posted.hasil_review, '');
+                assert.equal(posted.deliverables, 'Bukti awal diperbarui');
+            } else {
+                assert.ok((await page.$eval(form, node => node.action)).endsWith(data.action));
+                assert.equal(await page.$eval('#status-reviu', node => node.value), 'tindak_lanjut_sesuai');
+                assert.equal(await page.$eval('#tanggal-reviu', node => node.value), '2025-12-10');
+                assert.ok((await page.$eval(form + ' a[target="_blank"]', node => node.href)).endsWith(data.memo));
+
+                await page.click(form + ' .tiptap');
+                await page.keyboard.press('End');
+                await page.keyboard.type(' diperbaiki');
+                await page.focus(form + ' textarea[name="deliverables"]');
+                await page.keyboard.press('End');
+                await page.keyboard.type(' diperbarui');
+                await setDate('#tanggal-reviu', '2025-12-12');
+
+                await page.$eval(form + ' input[name="dokumen"]', node => {
+                    const transfer = new DataTransfer();
+                    transfer.items.add(new File(['%PDF-1.4'], 'hasil-baru.pdf', { type: 'application/pdf' }));
+                    node.files = transfer.files;
+                });
+                assert.equal(await page.$eval(form + ' input[name="dokumen"]', node => node.files[0].name), 'hasil-baru.pdf');
+                await page.click(form + ' input[name="lepas_dokumen_memo"]');
+                await page.waitForFunction(() => document.querySelector('#reviu-dokumen_memo').disabled);
+
+                const content = await postData(form);
+                assert.equal(content.status, 'tindak_lanjut_sesuai');
+                assert.equal(content.tanggal_reviu, '2025-12-12');
+                assert.equal(content.jatuh_tempo_tl, undefined);
+                assert.match(content.hasil_review, /Keputusan reviu diperbaiki/);
+                assert.equal(content.deliverables, 'Bukti awal diperbarui');
+                assert.ok(content.dokumen);
+                assert.equal(content.dokumen_memo, undefined);
+                assert.equal(content.lepas_dokumen_memo, '1');
+
+                await page.select('#status-reviu', 'tindak_lanjut_belum_sesuai');
+                await page.waitForSelector(form + ' [name="jatuh_tempo_tl"]', { visible: true });
+                const posted = await postData(form);
+                assert.equal(posted.status, 'tindak_lanjut_belum_sesuai');
+                assert.equal(posted.jatuh_tempo_tl, data.suggestedDate);
+                assert.equal(posted.versi_reviu, data.version);
+                assert.equal(posted.tanggal_reviu, undefined);
+                assert.equal(posted.hasil_review, content.hasil_review);
+            }
         } else {
             const kind = data.kind.includes('compile') ? 'kompilasi' : 'reviu';
             const form = `[data-${kind}-form]`;

@@ -1,15 +1,20 @@
 <?php
 
 use App\Enums\TahapProses;
+use App\Models\LogActivity;
 use App\Models\SnpButir;
 use App\Models\SnpRecord;
 use App\Models\SnpReview;
 use App\Models\SuratTahap;
 use App\Models\User;
+use App\Services\SnpButirContent;
 use App\Services\SnpDashboard;
+use App\Services\SnpReviewCorrection;
 use App\Services\SuratTanggalService;
 use App\Services\WorkflowReadinessService;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
 uses(TestCase::class);
@@ -185,4 +190,290 @@ test('keputusan historis belum sesuai tanpa putaran lanjutan membuka tahap hanya
     snpWorkflowInput($actor, $b, $b1);
     snpWorkflowDecide($actor, snpWorkflowCompile($actor, $b, $b1), 'tindak_lanjut_sesuai');
     expect($b->fresh()->closed_review_id)->not->toBeNull()->and($record->fresh()->status)->toBe('proses');
+});
+
+function snpCorrectionData(SnpReview $review, string $status, array $extra = []): array
+{
+    return $extra + [
+        'versi_reviu' => app(SnpReviewCorrection::class)->version($review->fresh()),
+        'status' => $status,
+        'tanggal_reviu' => '2025-12-10',
+        'jatuh_tempo_tl' => app(SuratTanggalService::class)->suggestedDate(),
+    ];
+}
+
+test('Super Admin mengoreksi Close menjadi Tindak Lanjut hanya pada butir yang salah diputuskan', function (): void {
+    migrateSnpButirWorkflow();
+    [$admin, $record, $a, $b, $c] = snpWorkflowLetter();
+    foreach ([$b, $c] as $other) {
+        snpWorkflowDecide($admin, snpWorkflowCompile($admin, $other, $other->tahapAktif), 'tindak_lanjut_sesuai');
+    }
+    $review = snpWorkflowCompile($admin, $a, $a->tahapAktif);
+    snpWorkflowDecide($admin, $review, 'tindak_lanjut_sesuai');
+    $compilation = $review->kompilasiPutaran->getRawOriginal();
+    $beforeB = $b->fresh()->getRawOriginal();
+    $beforeC = $c->fresh()->getRawOriginal();
+    expect($record->fresh()->status)->toBe('selesai');
+
+    $list = route('snp.reviu.index', ['keyword' => $a->id_butir_snp]);
+    $correct = route('snp.reviu.correct', $review);
+    $payload = snpCorrectionData($review, 'tindak_lanjut_belum_sesuai');
+    $this->actingAs($admin)->get($list)->assertOk()->assertSee('Edit Reviu')->assertSee('data-edit-reviu', false);
+    $this->actingAs(workflowUser('pic_snp'))->get($list)->assertOk()->assertDontSee('data-edit-reviu', false);
+    $this->patchJson($correct, $payload)->assertForbidden();
+    $this->actingAs($admin)->patchJson($correct, ['versi_reviu' => str_repeat('0', 64)] + $payload)
+        ->assertUnprocessable()->assertJsonValidationErrors('status');
+
+    $this->patch($correct, $payload)
+        ->assertRedirect($list)->assertSessionHasNoErrors();
+    $item = $a->fresh();
+    expect($record->fresh()->status)->toBe('proses')
+        ->and($record->fresh()->closed_review_id)->toBeNull()
+        ->and($record->fresh()->closed_at)->toBeNull()
+        ->and($item->closed_review_id)->toBeNull()
+        ->and($item->closed_at)->toBeNull()
+        ->and($item->tahapAktif->nomor_putaran)->toBe(1)
+        ->and($item->tahapAktif->jatuh_tempo->toDateString())->toBe($payload['jatuh_tempo_tl'])
+        ->and($b->fresh()->getRawOriginal())->toBe($beforeB)
+        ->and($c->fresh()->getRawOriginal())->toBe($beforeC)
+        ->and($review->fresh()->status)->toBe('tindak_lanjut_belum_sesuai')
+        ->and($review->fresh()->hasil_review)->toBe('Keputusan reviu')
+        ->and($review->fresh()->tanggal_reviu)->toBeNull()
+        ->and($review->kompilasiPutaran->fresh()->getRawOriginal())->toBe($compilation);
+
+    $audit = LogActivity::where('action', 'koreksi_keputusan_reviu')->sole();
+    expect($audit->user_id)->toBe($admin->id)
+        ->and($audit->old_values['review']['status'])->toBe('tindak_lanjut_sesuai')
+        ->and($audit->new_values['review']['status'])->toBe('tindak_lanjut_belum_sesuai')
+        ->and($audit->new_values['putaran_dibuka_id'])->toBe($item->tahapAktif->putaran_asal_id);
+
+    snpWorkflowInput($admin, $item, $item->tahapAktif);
+    expect($item->tindakLanjuts()->count())->toBe(1);
+});
+
+test('Super Admin memperbarui hasil, deliverables, lampiran dan tanggal tanpa memindahkan tahap butir', function (): void {
+    migrateSnpButirWorkflow();
+    Storage::fake('local');
+    [$admin, $record, $a] = snpWorkflowLetter();
+    $review = snpWorkflowCompile($admin, $a, $a->tahapAktif);
+    snpWorkflowDecide($admin, $review, 'tindak_lanjut_sesuai', [
+        'deliverables' => 'Bukti awal',
+        'dokumen' => UploadedFile::fake()->create('hasil-awal.pdf', 3, 'application/pdf'),
+        'dokumen_memo' => UploadedFile::fake()->create('memo-awal.pdf', 4, 'application/pdf'),
+    ]);
+    $old = $review->fresh()->getRawOriginal();
+    $beforeButir = $a->fresh()->getRawOriginal();
+    $beforeLetter = $record->fresh()->getRawOriginal();
+    $beforeCompilation = $review->kompilasiPutaran->getRawOriginal();
+
+    $images = route('snp.reviu.images.store', $review);
+    $this->actingAs(workflowUser('pic_snp'))->postJson($images, ['image' => UploadedFile::fake()->image('bukti.png')])
+        ->assertUnprocessable();
+    $image = $this->actingAs($admin)->postJson($images, ['image' => UploadedFile::fake()->image('bukti.png')])
+        ->assertCreated()->json('url');
+
+    $correct = route('snp.reviu.correct', $review);
+    $this->patch($correct, [
+        'versi_reviu' => app(SnpReviewCorrection::class)->version($review->fresh()),
+        'status' => $old['status'],
+        'hasil_review' => SnpButirContent::PREFIX.'<p>Hasil yang sudah diperbaiki<img src="'.$image.'"></p>',
+        'deliverables' => 'Bukti hasil koreksi',
+        'dokumen' => UploadedFile::fake()->create('hasil-koreksi.pdf', 7, 'application/pdf'),
+        'dokumen_memo' => UploadedFile::fake()->create('memo-koreksi.pdf', 8, 'application/pdf'),
+        'tanggal_reviu' => '2025-12-12',
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    $updated = $review->fresh();
+    $content = app(SnpButirContent::class);
+    expect($content->plain($updated->hasil_review))->toBe('Hasil yang sudah diperbaiki')
+        ->and($content->images($updated->hasil_review)[0]['url'])->toBe($image)
+        ->and($updated->deliverables)->toBe('Bukti hasil koreksi')
+        ->and($updated->dokumen)->not->toBe($old['dokumen'])
+        ->and($updated->dokumen_memo)->not->toBe($old['dokumen_memo'])
+        ->and($updated->tanggal_reviu->toDateString())->toBe('2025-12-12')
+        ->and($updated->status)->toBe($old['status'])
+        ->and($a->fresh()->getRawOriginal())->toBe($beforeButir)
+        ->and($record->fresh()->getRawOriginal())->toBe($beforeLetter)
+        ->and($review->kompilasiPutaran->fresh()->getRawOriginal())->toBe($beforeCompilation);
+    Storage::disk('public')->assertExists([$old['dokumen'], $old['dokumen_memo'], $updated->dokumen, $updated->dokumen_memo]);
+
+    $audit = LogActivity::where('action', 'koreksi_keputusan_reviu')->sole();
+    expect($audit->old_values['review'])->toBe($old)
+        ->and($audit->new_values['review'])->toBe($updated->getRawOriginal())
+        ->and($audit->new_values['putaran_dibuka_id'])->toBeNull();
+
+    $this->patch($correct, [
+        'versi_reviu' => app(SnpReviewCorrection::class)->version($updated),
+        'deliverables' => null,
+        'lepas_dokumen_memo' => '1',
+    ])->assertRedirect()->assertSessionHasNoErrors();
+    expect($review->fresh()->deliverables)->toBeNull()
+        ->and($review->fresh()->dokumen_memo)->toBeNull()
+        ->and($review->fresh()->dokumen)->toBe($updated->dokumen)
+        ->and($review->fresh()->hasil_review)->toBe($updated->hasil_review);
+    Storage::disk('public')->assertExists($updated->dokumen_memo);
+});
+
+test('koreksi lampiran riwayat lama bisa disimpan meski hasil atau tanggal reviu belum tercatat', function (): void {
+    migrateSnpButirWorkflow();
+    [$admin, $record, $a] = snpWorkflowLetter();
+    $review = snpWorkflowCompile($admin, $a, $a->tahapAktif);
+    $review->newQuery()->whereKey($review->id)->update([
+        'tahap_id' => null, 'status' => 'selesai_tuntas', 'hasil_review' => null,
+    ]);
+    $before = $a->fresh()->getRawOriginal();
+    $correct = route('snp.reviu.correct', $review);
+    $this->actingAs($admin)->get(route('snp.reviu.index', ['keyword' => $a->id_butir_snp]))
+        ->assertOk()->assertSee('data-edit-reviu', false);
+    $this->patch($correct, [
+        'versi_reviu' => app(SnpReviewCorrection::class)->version($review->fresh()),
+        'hasil_review' => null,
+        'dokumen_memo' => UploadedFile::fake()->create('memo-arsip.pdf', 5, 'application/pdf'),
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    $updated = $review->fresh();
+    expect($updated->hasil_review)->toBeNull()
+        ->and($updated->tanggal_reviu)->toBeNull()
+        ->and($updated->status)->toBe('selesai_tuntas')
+        ->and($a->fresh()->getRawOriginal())->toBe($before);
+    Storage::disk('public')->assertExists($updated->dokumen_memo);
+});
+
+test('unggahan koreksi dilepas bila audit gagal dan reviu lama dipertahankan', function (): void {
+    migrateSnpButirWorkflow();
+    [$admin, $record, $a] = snpWorkflowLetter();
+    $review = snpWorkflowCompile($admin, $a, $a->tahapAktif);
+    snpWorkflowDecide($admin, $review, 'tindak_lanjut_sesuai', [
+        'dokumen' => UploadedFile::fake()->create('hasil-awal.pdf', 3, 'application/pdf'),
+    ]);
+    $old = $review->fresh()->getRawOriginal();
+    $beforeButir = $a->fresh()->getRawOriginal();
+    $beforeLetter = $record->fresh()->getRawOriginal();
+    LogActivity::creating(function (LogActivity $log): void {
+        if ($log->action === 'koreksi_keputusan_reviu') {
+            throw new RuntimeException('Audit koreksi sengaja gagal');
+        }
+    });
+    try {
+        $this->patch(route('snp.reviu.correct', $review), snpCorrectionData($review, 'tindak_lanjut_belum_sesuai', [
+            'hasil_review' => 'Perubahan sebelum kegagalan audit',
+            'dokumen' => UploadedFile::fake()->create('hasil-gagal.pdf', 5, 'application/pdf'),
+            'dokumen_memo' => UploadedFile::fake()->create('memo-gagal.pdf', 6, 'application/pdf'),
+        ]))->assertStatus(500);
+        expect($review->fresh()->getRawOriginal())->toBe($old)
+            ->and($a->fresh()->getRawOriginal())->toBe($beforeButir)
+            ->and($record->fresh()->getRawOriginal())->toBe($beforeLetter)
+            ->and(Storage::disk('public')->allFiles())->toBe([$old['dokumen']]);
+    } finally {
+        LogActivity::flushEventListeners();
+    }
+});
+
+test('koreksi membatalkan putaran kosong dan dapat membukanya kembali tanpa menambah nomor', function (): void {
+    migrateSnpButirWorkflow();
+    [$admin, $record, $a] = snpWorkflowLetter();
+    $reviewAwal = snpWorkflowCompile($admin, $a, $a->tahapAktif);
+    snpWorkflowDecide($admin, $reviewAwal, 'tindak_lanjut_belum_sesuai');
+    $putaranSatu = $a->fresh()->tahapAktif;
+    $review = snpWorkflowCompile($admin, $a, $putaranSatu);
+    snpWorkflowDecide($admin, $review, 'tindak_lanjut_belum_sesuai');
+    $putaranDua = $a->fresh()->tahapAktif;
+    $correct = route('snp.reviu.correct', $review);
+
+    $this->patch($correct, snpCorrectionData($review, 'tidak_dapat_ditindaklanjuti'))
+        ->assertRedirect()->assertSessionHasNoErrors();
+    expect($a->fresh()->closed_review_id)->toBe($review->id)
+        ->and($a->fresh()->tahap_aktif_id)->toBe($putaranSatu->id)
+        ->and($putaranSatu->fresh()->archived_at)->toBeNull()
+        ->and($putaranSatu->putaranAsal->fresh()->archived_at)->toBeNull()
+        ->and($putaranDua->fresh()->archived_at)->not->toBeNull()
+        ->and($putaranDua->putaranAsal->fresh()->archived_at)->not->toBeNull()
+        ->and($putaranDua->riwayatTanggal()->reorder('id', 'desc')->firstOrFail()->jenis)->toBe(SuratTanggalService::FOLLOW_UP_CANCELLED);
+
+    $newDate = now('Asia/Jakarta')->addDays(21)->toDateString();
+    $this->patch($correct, snpCorrectionData($review, 'tindak_lanjut_belum_sesuai', [
+        'jatuh_tempo_tl' => $newDate, 'alasan_jatuh_tempo' => 'Perlu waktu pemeriksaan tambahan.',
+    ]))->assertRedirect()->assertSessionHasNoErrors();
+    expect($a->fresh()->tahap_aktif_id)->toBe($putaranDua->id)
+        ->and($putaranDua->fresh()->archived_at)->toBeNull()
+        ->and($putaranDua->putaranAsal->fresh()->archived_at)->toBeNull()
+        ->and($putaranDua->fresh()->jatuh_tempo->toDateString())->toBe($newDate)
+        ->and($record->tahapanProses()->where('butir_snp_id', $a->id)->count())->toBe(3)
+        ->and($putaranDua->riwayatTanggal()->pluck('jenis')->all())->toBe([
+            'penetapan_tindak_lanjut', SuratTanggalService::FOLLOW_UP_CANCELLED, 'penetapan_tindak_lanjut',
+        ]);
+
+    snpWorkflowInput($admin, $a, $putaranDua->fresh());
+    $this->patchJson($correct, snpCorrectionData($review, 'tindak_lanjut_sesuai', ['hasil_review' => 'Ditolak bersama status']))
+        ->assertUnprocessable()->assertJsonValidationErrors('status');
+    expect($review->fresh()->hasil_review)->toBe('Keputusan reviu');
+
+    $reviewTerakhir = snpWorkflowCompile($admin, $a->fresh(), $putaranDua->fresh());
+    snpWorkflowDecide($admin, $reviewTerakhir, 'tindak_lanjut_sesuai');
+    $beforeButir = $a->fresh()->getRawOriginal();
+    $beforeLastReview = $reviewTerakhir->fresh()->getRawOriginal();
+    $this->patch($correct, [
+        'versi_reviu' => app(SnpReviewCorrection::class)->version($review->fresh()),
+        'hasil_review' => 'Revisi catatan putaran sebelumnya',
+    ])->assertRedirect()->assertSessionHasNoErrors();
+    expect($a->fresh()->getRawOriginal())->toBe($beforeButir)
+        ->and($reviewTerakhir->fresh()->getRawOriginal())->toBe($beforeLastReview)
+        ->and($review->fresh()->status)->toBe('tindak_lanjut_belum_sesuai')
+        ->and($review->fresh()->hasil_review)->toBe('Revisi catatan putaran sebelumnya')
+        ->and($a->tindakLanjuts()->count())->toBe(1);
+});
+
+test('reviu yang dikoreksi ke Belum Ditanggapi dapat diputuskan kembali oleh komite', function (): void {
+    migrateSnpButirWorkflow();
+    [$admin, $record, $a] = snpWorkflowLetter();
+    $review = snpWorkflowCompile($admin, $a, $a->tahapAktif);
+    snpWorkflowDecide($admin, $review, 'tindak_lanjut_belum_sesuai');
+    $existing = $a->fresh()->tahapAktif;
+
+    $this->patch(route('snp.reviu.correct', $review), snpCorrectionData($review, 'belum_ditanggapi'))
+        ->assertRedirect()->assertSessionHasNoErrors();
+    expect($review->fresh()->status)->toBe('belum_ditanggapi')
+        ->and($a->fresh()->tahap_aktif_id)->toBe($review->tahap_id)
+        ->and($existing->fresh()->archived_at)->not->toBeNull();
+
+    snpWorkflowDecide(workflowUser('pic_snp'), $review->fresh(), 'tindak_lanjut_belum_sesuai');
+    expect($a->fresh()->tahap_aktif_id)->toBe($existing->id)
+        ->and($existing->fresh()->archived_at)->toBeNull()
+        ->and($record->fresh()->status)->toBe('proses');
+});
+
+test('tombol Edit Reviu membuka formulir lengkap di browser', function (): void {
+    migrateSnpButirWorkflow();
+    [$admin, $record, $a] = snpWorkflowLetter();
+    $review = snpWorkflowCompile($admin, $a, $a->tahapAktif);
+    snpWorkflowDecide($admin, $review, 'tindak_lanjut_sesuai', [
+        'deliverables' => 'Bukti awal',
+        'dokumen_memo' => UploadedFile::fake()->create('memo-tes.pdf', 3, 'application/pdf'),
+    ]);
+    $page = $this->get(route('snp.reviu.index', ['keyword' => $a->id_butir_snp]))->assertOk();
+    $version = app(SnpReviewCorrection::class)->version($review->fresh());
+    $review->newQuery()->whereKey($review->id)->update([
+        'tahap_id' => null, 'status' => 'selesai_tuntas', 'hasil_review' => null, 'tanggal_reviu' => null,
+    ]);
+    $historyPage = $this->get(route('snp.reviu.index', ['keyword' => $a->id_butir_snp]))->assertOk();
+    $manifest = json_decode(file_get_contents(public_path('build/manifest.json')), true, flags: JSON_THROW_ON_ERROR);
+    $process = new Process(['node', base_path('tests/Unit/SuratTanggal.browser.mjs')], base_path());
+    $process->setInput(json_encode([
+        'module' => 'snp',
+        'pages' => [[
+            'kind' => 'correction-review',
+            'html' => $page->getContent(),
+            'action' => route('snp.reviu.correct', $review, false),
+            'suggestedDate' => app(SuratTanggalService::class)->suggestedDate(),
+            'version' => $version,
+            'memo' => route('snp.reviu.dokumen-memo', $review, false),
+        ], [
+            'kind' => 'correction-history',
+            'html' => $historyPage->getContent(),
+        ]],
+        'css' => $manifest['resources/css/app.css']['file'],
+        'js' => $manifest['resources/js/app.js']['file'],
+    ], JSON_THROW_ON_ERROR));
+    $process->setTimeout(60)->run();
+    expect($process->isSuccessful())->toBeTrue($process->getOutput().$process->getErrorOutput());
 });

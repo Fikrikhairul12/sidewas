@@ -277,6 +277,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::patch('/snp/reviu/{review}', [ReviuSnpController::class, 'update'])
         ->name('snp.reviu.update');
 
+    Route::patch('/snp/reviu/{review}/koreksi', [ReviuSnpController::class, 'correct'])
+        ->name('snp.reviu.correct');
+
     Route::post('/snp/reviu/{review}/gambar', [WorkflowImageController::class, 'snpReviu'])
         ->middleware('throttle:30,1')->name('snp.reviu.images.store');
 

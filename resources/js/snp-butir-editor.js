@@ -24,6 +24,7 @@ window.snpButirEditor = function (module = 'snp', label = 'Isi Butir SNP', optio
     let currentKey;
     let currentRecord;
     let currentUploadUrl;
+    let allowEmpty = optional;
     let originalValue = '';
     let form;
     let submitHandler;
@@ -39,7 +40,7 @@ window.snpButirEditor = function (module = 'snp', label = 'Isi Butir SNP', optio
                 form = root.closest('form');
                 canvas = root.querySelector('.snp-editor__canvas');
                 submitHandler = (event) => {
-                    if (this.busy || !editor || (!editor.getText().trim() && !editor.getHTML().includes('<img'))) {
+                    if (this.busy || !editor || (!allowEmpty && !editor.getText().trim() && !editor.getHTML().includes('<img'))) {
                         event.preventDefault();
                         this.error = this.busy ? 'Tunggu sampai gambar selesai diunggah.' : `${label} wajib diisi.`;
                         editor?.commands.focus();
@@ -49,8 +50,9 @@ window.snpButirEditor = function (module = 'snp', label = 'Isi Butir SNP', optio
                 this.ready = true;
             });
         },
-        sync(key, content, record, uploadUrl = null) {
+        sync(key, content, record, uploadUrl = null, allowEmptyContent = false) {
             if (!this.ready) return;
+            allowEmpty = optional || allowEmptyContent;
             currentUploadUrl = uploadUrl;
             if (currentKey === String(key)) return;
             uploadVersion++;
@@ -90,7 +92,7 @@ window.snpButirEditor = function (module = 'snp', label = 'Isi Butir SNP', optio
                 onUpdate: () => {
                     const html = editor.getHTML();
                     const hasContent = editor.getText().replace(/[\s\u200b]+/g, '') || html.includes('<img');
-                    this.value = optional && !hasContent ? '' : SNP_RICH_PREFIX + html;
+                    this.value = allowEmpty && !hasContent ? '' : SNP_RICH_PREFIX + html;
                     this.$dispatch('snp-editor-change', this.value);
                     this.error = '';
                 },

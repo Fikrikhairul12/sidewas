@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Snp;
 
+use App\Enums\ReviuStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\ReviuPutaranController;
 use App\Models\Direktorat;
@@ -16,10 +17,13 @@ use App\Services\ReportDocumentService;
 use App\Services\ReviuPutaranService;
 use App\Services\ReviuTahapService;
 use App\Services\SnpButirContent;
+use App\Services\SnpReviewCorrection;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 
 class ReviuSnpController extends Controller
 {
@@ -182,6 +186,32 @@ class ReviuSnpController extends Controller
         ));
 
         // return view('layouts.snp.reviu', compact('reviews'));
+    }
+
+    public function correct(Request $request, SnpReview $review, SnpReviewCorrection $correction): RedirectResponse
+    {
+        abort_unless($request->user()?->isSuperAdmin(), 403);
+        $attachmentRules = ['nullable', 'file', 'mimes:pdf,doc,docx,xls,xlsx,png,jpg,jpeg', 'max:5120'];
+        $data = $request->validate([
+            'versi_reviu' => ['required', 'string', 'size:64'],
+            'hasil_review' => ['sometimes', 'nullable', 'string'],
+            'deliverables' => ['nullable', 'string'],
+            'dokumen' => $attachmentRules,
+            'dokumen_memo' => $attachmentRules,
+            'lepas_dokumen' => ['sometimes', 'boolean'],
+            'lepas_dokumen_memo' => ['sometimes', 'boolean'],
+            'status' => ['sometimes', 'required', Rule::enum(ReviuStatus::class)],
+            'tanggal_reviu' => ['nullable', 'date_format:Y-m-d'],
+            'jatuh_tempo_tl' => ['nullable', 'date_format:Y-m-d'],
+            'alasan_jatuh_tempo' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $next = $correction->correct($review, $request->user(), $data, $request);
+        $message = $next !== null
+            ? 'Reviu diperbarui. Tindak Lanjut dibuka untuk butir ini.'
+            : 'Reviu berhasil diperbarui.';
+
+        return redirect()->route('snp.reviu.index', ['keyword' => $review->id_butir_snp])->with('success', $message);
     }
 
     public function update(Request $request, SnpReview $review)

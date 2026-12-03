@@ -7,6 +7,8 @@ use Tests\TestCase;
 
 uses(TestCase::class);
 
+require_once __DIR__.'/WorkflowTestSetup.php';
+
 test('SNP previews preserve complete plain text and escape markup', function () {
     $content = "Paragraf pertama & kutipan \"asli\".\n\n".str_repeat('Isi panjang. ', 80).'<img src=x onerror=alert(1)>';
     $html = Blade::render('<x-snp-butir-preview :content="$content" butir-id="SNP.01" />', compact('content'));
@@ -38,6 +40,8 @@ test('SNP expanded previews use the complete dynamic butir instead of a shortene
 });
 
 test('SNP reading room works with Alpine forms reports and pending edits in a browser', function () {
+    setUpWorkflowTestDatabase();
+
     $content = "Butir asli: O'Brien & \"peserta\".\n\n".str_repeat("Paragraf lengkap untuk dibaca, bukan dipotong.\n\n", 24).'<img src=x onerror="window.injected=true">';
     $items = [
         ['id' => 1, 'id_butir_snp' => 'SNP.01', 'butir_snp' => $content, 'pic_pendukung' => []],

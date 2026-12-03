@@ -17,10 +17,13 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\LazyCollection;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class SuratTanggalService
 {
+    public const FOLLOW_UP_CANCELLED = 'pembatalan_tindak_lanjut';
+
     public function enabled(string $connection): bool
     {
         return IsianUnitTahapService::enabled($connection) && DB::connection($connection)->getSchemaBuilder()->hasTable('tb_surat_tanggal_riwayat');
@@ -183,15 +186,23 @@ class SuratTanggalService
     }
 
     /** @param array<string, mixed> $data */
-    public function assignFollowUp(SuratTahap $stage, SnpReview|DjsnReview $review, User $user, array $data): void
+    public function assignFollowUp(SuratTahap $stage, SnpReview|DjsnReview $review, User $user, array $data, bool $resumed = false): void
     {
+        $previousDate = $resumed ? $stage->jatuh_tempo?->toDateString() : null;
         $stage->saveTanggal([
             'jatuh_tempo' => $data['jatuh_tempo_tl'], 'tanggal_ditetapkan_at' => now(), 'tanggal_ditetapkan_by' => $user->id,
             'bukti_tanggal' => ['aturan' => 'BRD_1_4_R5', 'review_id' => $review->id, 'saran_sistem' => $this->suggestedDate()],
         ]);
-        $this->history($stage, 'penetapan_tindak_lanjut', 'penetapan:'.$stage->id, null, $data['jatuh_tempo_tl'],
+        $key = 'penetapan:'.$stage->id.($resumed ? ':'.Str::uuid() : '');
+        $this->history($stage, 'penetapan_tindak_lanjut', $key, $previousDate, $data['jatuh_tempo_tl'],
             filled($data['alasan_jatuh_tempo'] ?? null) ? $data['alasan_jatuh_tempo'] : 'Usulan sistem: tanggal reviu ditambah 14 hari kalender.',
             $user->id, ['review_id' => $review->id, 'saran_sistem' => $this->suggestedDate()], $review);
+    }
+
+    public function cancelFollowUp(SuratTahap $stage, SnpReview $review, User $user): void
+    {
+        $this->history($stage, self::FOLLOW_UP_CANCELLED, 'pembatalan:'.$stage->id.':'.Str::uuid(), $stage->jatuh_tempo?->toDateString(), null,
+            'Putaran dibatalkan setelah keputusan reviu dikoreksi.', $user->id, ['review_id' => $review->id], $review);
     }
 
     /** @param array<string, mixed> $data */
