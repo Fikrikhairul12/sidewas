@@ -1,0 +1,291 @@
+<?php
+
+use App\Models\SnpArsip;
+use App\Models\SnpRecord;
+use App\Services\SuratAwalStatusService;
+use Illuminate\Foundation\Vite;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Symfony\Component\Process\Process;
+use Tests\TestCase;
+
+require_once __DIR__.'/WorkflowTestSetup.php';
+
+uses(TestCase::class);
+
+beforeEach(function (): void {
+    $this->withoutVite();
+    setUpWorkflowTestDatabase();
+    (require database_path('migrations/2026_12_03_094640_create_snp_archive_tables.php'))->up();
+
+    DB::connection('mysql_snp')->table('tb_cluster')->insert([
+        ['id' => 1, 'nama_cluster' => 'Cluster lama', 'status' => 'inactive'],
+        ['id' => 2, 'nama_cluster' => 'Cluster aktif', 'status' => 'active'],
+    ]);
+    DB::connection('mysql_snp')->table('tb_sub_cluster')->insert([
+        'id' => 1, 'cluster_id' => 1, 'nama_sub_cluster' => 'Sub Cluster lama', 'status' => 'inactive',
+    ]);
+});
+
+function drafArsipSnp(): array
+{
+    return test()->get(route('snp.arsip.create'))->assertOk()->viewData('formData');
+}
+
+function unggahArsipSnp(string $uuid, string $name): string
+{
+    return test()->post(route('snp.arsip.upload', ['archiveKey' => $uuid, 'jenis' => 'dokumen']), [
+        'file' => UploadedFile::fake()->create($name, 8, 'application/pdf'),
+    ], ['Accept' => 'application/json'])->assertCreated()->json('token');
+}
+
+test('admin can save an incomplete archive with manual historic dates then edit its items and rounds without activating SNP', function (): void {
+    $admin = workflowUser('admin_snp');
+    $this->actingAs($admin);
+    $data = drafArsipSnp();
+    $data['surat']['perihal_surat'] = 'Pengawasan kepatuhan 2022';
+    $data['surat']['tanggal_surat'] = '2022-06-29';
+    $data['riwayat_belum_lengkap'] = true;
+    $firstButir = Str::uuid()->toString();
+    $secondButir = Str::uuid()->toString();
+    $data['butir'] = [
+        ['key' => $firstButir, 'butir_snp' => 'Rekomendasi 1', 'direktorat_id' => 1, 'unit_kerja_utama_id' => 1, 'komite_id' => 1],
+        ['key' => $secondButir, 'butir_snp' => 'Rekomendasi 2', 'unit_kerja_pendukung_id' => [1]],
+    ];
+    $this->postJson(route('snp.arsip.store'), $data)->assertCreated()->assertJsonPath('redirect', route('snp.arsip.index'));
+
+    $arsip = SnpArsip::sole();
+    expect($arsip->belumLengkap())->toBeTrue()
+        ->and($arsip->nomor_surat)->toBeNull()
+        ->and($arsip->putaran[0]['mulai'])->toBeNull()
+        ->and($arsip->putaran[0]['batas'])->toBeNull()
+        ->and(SnpRecord::count())->toBe(0);
+    $this->get(route('snp.arsip.index', ['keyword' => 'kepatuhan']))->assertOk()->assertSee('Pengawasan kepatuhan 2022')->assertSee('Riwayat belum lengkap');
+
+    $editUrl = route('snp.arsip.edit', ['arsip' => $arsip->uuid]);
+    $edit = $this->get($editUrl)->assertOk()->assertSee('Edit Arsip SNP')->viewData('formData');
+    $edit['surat'] = [
+        'nomor_surat' => '42/SNP/2022',
+        'tanggal_surat' => '2022-06-29',
+        'periode_dewas' => '2021-2026',
+        'perihal_surat' => 'Pengawasan kepatuhan 2022',
+        'cluster_id' => 1,
+        'sub_cluster_id' => 1,
+    ];
+    $edit['riwayat_belum_lengkap'] = false;
+    $responseKey = Str::uuid()->toString();
+    $edit['putaran'][0] = [
+        ...$edit['putaran'][0],
+        'mulai' => '2022-07-08',
+        'batas' => '2022-07-23',
+        'riwayat' => [
+            $firstButir => [
+                'isian' => [['key' => $responseKey, 'unit_kerja_id' => 1, 'isi' => '<!--snp-rich:v1--><p><strong>Tanggapan lama</strong></p>', 'deliverables' => 'Dokumen awal', 'tanggal' => '2022-07-12']],
+                'kompilasi' => ['hasil_kompilasi' => 'Ringkasan', 'deliverables' => 'Laporan', 'tanggal' => '2022-07-20'],
+                'reviu' => ['hasil_review' => 'Perlu perbaikan', 'deliverables' => 'Bukti penyelesaian', 'status' => 'tindak_lanjut_belum_sesuai', 'tanggal_reviu' => '2022-07-22'],
+            ],
+        ],
+    ];
+    $followUpKey = Str::uuid()->toString();
+    $edit['putaran'][] = [
+        'key' => $followUpKey,
+        'nomor_putaran' => 2,
+        'mulai' => null,
+        'batas' => '2022-09-05',
+        'riwayat' => [
+            $secondButir => [
+                'isian' => [['key' => Str::uuid()->toString(), 'isi' => 'Tindak lanjut kedua', 'deliverables' => 'Rekaman hasil']],
+                'reviu' => ['status' => 'tindak_lanjut_sesuai'],
+            ],
+        ],
+    ];
+    $prefix = $edit['putaran'][0]['key'].'-'.$firstButir;
+    $edit['berkas'] = [];
+    foreach (['dokumen-surat', 'dokumen-memo', $prefix.'-isian-'.$responseKey, $prefix.'-kompilasi', $prefix.'-reviu', $prefix.'-memo-reviu'] as $index => $slot) {
+        $edit['berkas'][$slot] = unggahArsipSnp($arsip->uuid, 'arsip-'.$index.'.pdf');
+    }
+
+    $this->patchJson(route('snp.arsip.update', ['arsip' => $arsip->uuid]), $edit)->assertOk();
+
+    $arsip->refresh();
+    expect(SnpArsip::count())->toBe(1)
+        ->and($arsip->versi)->toBe(2)
+        ->and($arsip->belumLengkap())->toBeFalse()
+        ->and($arsip->tanggal_surat->toDateString())->toBe('2022-06-29')
+        ->and($arsip->periode_dewas)->toBe('2021-2026')
+        ->and($arsip->putaran[0]['mulai'])->toBe('2022-07-08')
+        ->and($arsip->putaran[0]['batas'])->toBe('2022-07-23')
+        ->and($arsip->putaran[0]['riwayat'][$firstButir]['isian'][0]['isi'])->toContain('<strong>Tanggapan lama</strong>')
+        ->and($arsip->putaran[0]['riwayat'][$firstButir]['kompilasi']['deliverables'])->toBe('Laporan')
+        ->and($arsip->putaran[0]['riwayat'][$firstButir]['reviu']['tanggal_reviu'])->toBe('2022-07-22')
+        ->and($arsip->putaran[1]['nomor_putaran'])->toBe(2)
+        ->and($arsip->putaran[1]['mulai'])->toBeNull()
+        ->and($arsip->putaran[1]['riwayat'][$secondButir]['reviu']['status'])->toBe('tindak_lanjut_sesuai')
+        ->and(count($arsip->berkas))->toBe(6);
+
+    $history = $arsip->getConnection()->table('tb_arsip_snp_riwayat')->where('arsip_id', $arsip->id)->orderBy('versi')->get();
+    expect($history->pluck('versi')->all())->toBe([1, 2])
+        ->and($history->last()->user_id)->toBe($admin->id)
+        ->and(json_decode($history->first()->data, true)['nomor_surat'])->toBeNull();
+    foreach (['tb_record', 'tb_butir_snp', 'tb_butir_pic', 'tb_tanggapan', 'tb_tindak_lanjut', 'tb_kompilasi', 'tb_review', 'tb_surat_tahap'] as $table) {
+        expect(DB::connection('mysql_snp')->table($table)->count())->toBe(0);
+    }
+    expect(app(SuratAwalStatusService::class)->statistics('snp')['total'])->toBe(0);
+
+    foreach ($arsip->berkas as $slot => $document) {
+        Storage::disk('local')->assertExists($document['path']);
+        $this->get(route('snp.arsip.dokumen', ['arsip' => $arsip->uuid, 'slot' => $slot]))
+            ->assertOk()->assertDownload($document['nama']);
+    }
+    $reopened = $this->get($editUrl)->assertOk()->assertSee('Riwayat perubahan')->viewData('formData');
+    expect($reopened['putaran'][1]['riwayat'][$secondButir]['isian'][0]['isi'])->toBe('Tindak lanjut kedua')
+        ->and($reopened['berkas']['dokumen-surat']['url'])->toContain('/dokumen/dokumen-surat');
+
+    $this->patchJson(route('snp.arsip.update', ['arsip' => $arsip->uuid]), $edit)
+        ->assertUnprocessable()->assertJsonValidationErrors('versi');
+});
+
+test('archive authorization, historical images and documents stay within their own archive', function (): void {
+    $this->get(route('snp.arsip.index'))->assertRedirect(route('login'));
+    $this->actingAs(workflowUser('moderator_snp'));
+    $this->get(route('snp.arsip.create'))->assertForbidden();
+    $this->postJson(route('snp.arsip.store'), [])->assertForbidden();
+
+    $admin = workflowUser('super_admin');
+    $this->actingAs($admin);
+    $first = drafArsipSnp();
+    $second = drafArsipSnp();
+    $token = unggahArsipSnp($first['uuid'], 'surat.pdf');
+    $second['berkas']['dokumen-surat'] = $token;
+    $this->postJson(route('snp.arsip.store'), $second)->assertUnprocessable()->assertJsonValidationErrors('berkas.dokumen-surat');
+
+    $image = $this->post(route('snp.arsip.upload', ['archiveKey' => $first['uuid'], 'jenis' => 'gambar']), [
+        'image' => UploadedFile::fake()->image('gambar.png', 20, 20),
+    ], ['Accept' => 'application/json'])->assertCreated()->json('url');
+    $this->get($image)->assertOk()->assertHeader('Content-Type', 'image/png');
+    $this->actingAs(workflowUser('viewer_snp'))->get($image)->assertNotFound();
+    $this->actingAs($admin);
+
+    $second['berkas'] = [];
+    $butirKey = Str::uuid()->toString();
+    $content = '<!--snp-rich:v1--><p><img src="'.$image.'" data-width="50" alt="Bukti"></p>';
+    $second['butir'] = [['key' => $butirKey, 'butir_snp' => $content]];
+    $this->postJson(route('snp.arsip.store'), $second)->assertUnprocessable()->assertJsonValidationErrors('butir.0.butir_snp');
+
+    $first['butir'] = $second['butir'];
+    $first['berkas']['dokumen-surat'] = $token;
+    $this->postJson(route('snp.arsip.store'), $first)->assertCreated();
+    expect(SnpArsip::sole()->butir[0]['butir_snp'])->toContain($image);
+    $download = route('snp.arsip.dokumen', ['arsip' => $first['uuid'], 'slot' => 'dokumen-surat']);
+    $this->actingAs(workflowUser('viewer_snp'));
+    $this->get($image)->assertOk();
+    $this->get($download)->assertOk()->assertDownload('surat.pdf');
+    $this->get(route('snp.arsip.edit', ['arsip' => $first['uuid']]))->assertForbidden();
+    $this->post(route('snp.arsip.upload', ['archiveKey' => $first['uuid'], 'jenis' => 'gambar']))->assertForbidden();
+
+    $this->actingAs(workflowUser('viewer_djsn'));
+    $this->get($image)->assertForbidden();
+    $this->get($download)->assertForbidden();
+});
+
+test('invalid round membership and mismatched cluster are rejected before recording an archive', function (): void {
+    $this->actingAs(workflowUser('admin_snp'));
+    $data = drafArsipSnp();
+    $data['surat']['cluster_id'] = 2;
+    $data['surat']['sub_cluster_id'] = 1;
+    $data['putaran'][0]['riwayat'][Str::uuid()->toString()] = ['isian' => []];
+    $data['putaran'][] = ['key' => Str::uuid()->toString(), 'nomor_putaran' => 0, 'riwayat' => []];
+    $this->postJson(route('snp.arsip.store'), $data)->assertUnprocessable()
+        ->assertJsonValidationErrors(['surat.sub_cluster_id', 'putaran.0.riwayat', 'putaran']);
+    expect(SnpArsip::count())->toBe(0);
+});
+
+test('the single page submits multiple items and rounds from the existing SNP rich editor', function (): void {
+    $this->withVite();
+    app(Vite::class)->useHotFile(base_path('tests/Unit/snp-arsip-vite-hot'));
+    $this->actingAs(workflowUser('admin_snp'));
+    $page = $this->get(route('snp.arsip.create'))->assertOk();
+    $browser = new Process(['node', base_path('tests/Unit/SnpArsip.browser.mjs')], base_path());
+    $browser->setInput($page->getContent());
+    $browser->setTimeout(90);
+    $browser->run();
+    expect($browser->isSuccessful())->toBeTrue($browser->getOutput().$browser->getErrorOutput());
+
+    $submitted = json_decode($browser->getOutput(), true, flags: JSON_THROW_ON_ERROR);
+    $this->postJson(route('snp.arsip.store'), $submitted)->assertCreated();
+    $arsip = SnpArsip::sole();
+    expect(count($arsip->butir))->toBe(2)
+        ->and(count($arsip->putaran))->toBe(2)
+        ->and($arsip->nomor_surat)->toBeNull()
+        ->and($arsip->butir[1]['butir_snp'])->toContain('Butir kedua');
+});
+
+test('Perekaman lists and paginates regular letters with tagged archives while keeping active statistics', function (): void {
+    $this->travelTo(Carbon::parse('2026-12-03 10:00:00', 'Asia/Jakarta'));
+    $admin = workflowUser('admin_snp');
+    $this->actingAs($admin);
+
+    $letter = SnpRecord::create(['nomor_surat' => 'Surat biasa 2026', 'tanggal_surat' => '2026-11-30']);
+    $letter->forceFill(['created_at' => '2026-12-01 08:00:00'])->saveQuietly();
+    $olderLetter = SnpRecord::create(['nomor_surat' => 'Surat biasa berikutnya', 'tanggal_surat' => '2026-11-25']);
+    $olderLetter->forceFill(['created_at' => '2026-11-27 08:00:00'])->saveQuietly();
+
+    $archive = SnpArsip::factory()->create([
+        'nomor_surat' => 'ARK/42/2022',
+        'perihal_surat' => 'Arsip pengawasan',
+        'tanggal_surat' => '2022-06-29',
+        'created_at' => '2026-12-02 08:00:00',
+        'created_by' => $admin->id,
+        'updated_by' => $admin->id,
+        'cluster_id' => 1,
+        'sub_cluster_id' => 1,
+        'butir' => [[
+            'key' => Str::uuid()->toString(), 'butir_snp' => 'Rekomendasi pengawasan lama', 'direktorat_id' => 1,
+            'unit_kerja_utama_id' => '1', 'unit_kerja_pendukung_id' => [1], 'komite_id' => 1,
+        ]],
+        'putaran' => [['key' => Str::uuid()->toString(), 'nomor_putaran' => 0, 'mulai' => '2022-07-08', 'batas' => '2022-07-23', 'riwayat' => []]],
+    ]);
+    SnpArsip::factory()->create([
+        'nomor_surat' => 'Arsip lama berikutnya', 'created_at' => '2026-11-26 08:00:00',
+        'created_by' => $admin->id, 'updated_by' => $admin->id,
+    ]);
+
+    $perekaman = route('snp.perekaman');
+    $edit = route('snp.arsip.edit', ['arsip' => $archive->uuid]);
+    $pageOne = $this->get($perekaman)->assertOk()
+        ->assertSeeInOrder(['ARK/42/2022-SNP', 'Arsip lama', 'Surat biasa 2026-SNP'])
+        ->assertSee('data-snp-jenis="arsip"', false)
+        ->assertSee('data-snp-jenis="aktif"', false)
+        ->assertSee('Rekomendasi pengawasan lama')
+        ->assertSee('Mulai: 08/07/2022')
+        ->assertSee('Batas: 23/07/2022')
+        ->assertSee($edit)
+        ->assertDontSee('Surat biasa berikutnya');
+    expect($pageOne->viewData('records')->total())->toBe(4)
+        ->and($pageOne->viewData('statistik')['total'])->toBe(4)
+        ->and(app(SuratAwalStatusService::class)->statistics('snp')['total'])->toBe(2)
+        ->and($pageOne->viewData('archiveDetails')[$archive->id]['butirs'][0]['pic_pendukung'])->toBe(['Unit Uji']);
+
+    $this->get(route('snp.perekaman', ['page' => 2]))->assertOk()
+        ->assertSeeInOrder(['Surat biasa berikutnya-SNP', 'Arsip lama berikutnya-SNP'])
+        ->assertDontSee('ARK/42/2022-SNP');
+    foreach ([
+        ['keyword' => 'ARK/42/2022-SNP'],
+        ['keyword' => 'Rekomendasi pengawasan'],
+        ['tanggal_mulai' => '2022-06-28', 'tanggal_selesai' => '2022-06-30', 'cluster_id' => 1, 'sub_cluster_id' => 1],
+        ['direktorat_id' => 1, 'unit_kerja_utama_id' => 1, 'unit_kerja_pendukung_id' => 1, 'komite_id' => 1],
+    ] as $filters) {
+        $this->get(route('snp.perekaman', $filters))->assertOk()->assertSee('ARK/42/2022-SNP')
+            ->assertDontSee('Surat biasa 2026-SNP')->assertDontSee('Arsip lama berikutnya-SNP');
+    }
+    $this->get(route('snp.perekaman', ['status' => 'draft']))->assertOk()
+        ->assertDontSee('data-snp-jenis="arsip"', false)->assertSee('Surat biasa 2026-SNP');
+    $this->get(route('snp.perekaman', ['keterlambatan' => 'terlambat']))->assertOk()
+        ->assertDontSee('data-snp-jenis="arsip"', false);
+
+    $this->actingAs(workflowUser('viewer_snp'))->get($perekaman)->assertOk()
+        ->assertSee('ARK/42/2022-SNP')->assertSee('Arsip lama')->assertDontSee($edit);
+});

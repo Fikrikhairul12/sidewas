@@ -29,9 +29,10 @@ class SnpButirContent
         };
     }
 
-    public function normalize(string $value, int $recordId, string $module = 'snp', ?string $field = null, string $label = 'Isi butir'): string
+    public function normalize(string $value, int|string $recordId, string $module = 'snp', ?string $field = null, string $label = 'Isi butir'): string
     {
         $field ??= self::contentField($module);
+        $recordId = $module === 'snp-arsip' ? $recordId : (int) $recordId;
         if (strlen($value) > 500000) {
             throw ValidationException::withMessages([$field => $label.' terlalu panjang (maksimal 500 KB).']);
         }
@@ -80,9 +81,13 @@ class SnpButirContent
         return trim(html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
     }
 
-    /** @return array{module: string, record_id: int, path: string, url: string}|null */
+    /** @return array{module: string, record_id: int|string, path: string, url: string}|null */
     public static function imageReference(string $source): ?array
     {
+        if (preg_match('~^/snp/arsip/([a-f0-9-]{36})/gambar/([a-f0-9-]{36}\.(?:png|jpg))$~D', $source, $archive)) {
+            return ['module' => 'snp-arsip', 'record_id' => $archive[1], 'path' => 'snp-arsip/'.$archive[1].'/gambar/'.$archive[2], 'url' => $source];
+        }
+
         if (! preg_match('~^/(snp|ragab|rawas|djsn|eksternal)/perekaman/([1-9][0-9]*)/gambar/([a-f0-9-]{36}\.(?:png|jpg))$~D', $source, $matches)) {
             return null;
         }
@@ -90,7 +95,7 @@ class SnpButirContent
         return ['module' => $matches[1], 'record_id' => (int) $matches[2], 'path' => $matches[1].'-images/'.$matches[2].'/'.$matches[3], 'url' => $source];
     }
 
-    /** @return list<array{module: string, record_id: int, path: string, url: string, width: int}> */
+    /** @return list<array{module: string, record_id: int|string, path: string, url: string, width: int}> */
     public function images(?string $value): array
     {
         $images = [];

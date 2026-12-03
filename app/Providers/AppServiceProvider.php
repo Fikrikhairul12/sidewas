@@ -27,6 +27,8 @@ class AppServiceProvider extends ServiceProvider
     {
         Gate::define('access-kunjungan', fn (User $user): bool => $user->canAccessKunjungan());
         Gate::policy(Visit::class, VisitPolicy::class);
+        Gate::define('manage-snp-archive', fn (User $user): bool => $user->canManageSnpArchive());
+        Gate::define('view-snp-archive', fn (User $user): bool => $user->canAccessSnpPerekaman());
 
         Auth::viaRequest('snp-api', function (Request $request): ?User {
             $userId = filter_var(config('sidewas.snp_api.user_id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);

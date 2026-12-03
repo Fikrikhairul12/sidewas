@@ -21,6 +21,7 @@ class SnpNavigation
             ['Dashboard', 'snp.dashboard', 'snp.dashboard', $perekaman],
             ['Detil TL SNP', 'snp.dashboard.detail', 'snp.dashboard.detail', $perekaman],
             ['Perekaman', 'snp.perekaman', 'snp.perekaman', $perekaman],
+            ['Arsip SNP', 'snp.arsip.index', 'snp.arsip.*', $user->canManageSnpArchive()],
             ['Tanggapan', 'snp.tanggapan.index', 'snp.tanggapan.*', $user->canAccessSnpTanggapan()],
             ['Kompilasi', 'snp.kompilasi.index', 'snp.kompilasi.*', $user->canAccessSnpKompilasi()],
             ['Reviu', 'snp.reviu.index', 'snp.reviu.*', $user->canAccessSnpReview()],

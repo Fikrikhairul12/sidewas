@@ -211,6 +211,11 @@ class User extends Authenticatable
         return $this->hasRoleType('admin_snp');
     }
 
+    public function canManageSnpArchive(): bool
+    {
+        return $this->status === 'active' && ($this->isSuperAdmin() || $this->isSnpAdmin());
+    }
+
     public function isSnpModerator(): bool
     {
         return $this->hasRoleType('moderator_snp');

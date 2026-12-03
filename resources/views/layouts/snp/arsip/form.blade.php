@@ -1,0 +1,145 @@
+<x-app-layout>
+    <div class="snp-archive" data-snp-archive x-data="snpArchiveForm(@js($formData), @js($catalogue), @js($uploadDocumentUrl), @js($uploadImageUrl))">
+        <a href="{{ route('snp.arsip.index') }}" class="archive-back archive-link">← Kembali ke Arsip SNP</a>
+        <noscript><p class="archive-notice archive-notice-error">Aktifkan JavaScript untuk mengisi arsip.</p></noscript>
+
+        <form action="{{ $arsip ? route('snp.arsip.update', ['arsip' => $arsip->uuid]) : route('snp.arsip.store') }}" method="post" @submit.prevent="save($el)">
+            @csrf
+            <header class="archive-heading">
+                <div>
+                    <h1>{{ $arsip ? 'Edit Arsip SNP' : 'Tambah Arsip SNP' }}</h1>
+                    <div class="archive-badges">
+                        <span class="archive-badge archive-tag">{{ \App\Models\SnpArsip::TAG }}</span>
+                        <span class="archive-badge" :class="incomplete ? 'archive-incomplete' : 'archive-complete'"
+                            x-text="incomplete ? 'Riwayat belum lengkap' : 'Riwayat lengkap'"></span>
+                    </div>
+                </div>
+                <button type="submit" class="archive-btn archive-btn-primary" :disabled="saving"
+                    x-text="saving ? 'Menyimpan…' : @js($arsip ? 'Simpan perubahan' : 'Simpan arsip')">{{ $arsip ? 'Simpan perubahan' : 'Simpan arsip' }}</button>
+            </header>
+
+            <div data-arsip-errors tabindex="-1" role="alert" class="archive-notice archive-notice-error" x-show="errors.length" style="display: none">
+                <ul>
+                    <template x-for="(error, index) in errors" :key="index">
+                        <li x-text="error"></li>
+                    </template>
+                </ul>
+            </div>
+
+            <section class="archive-card" aria-labelledby="arsip-data-heading">
+                <header class="archive-section-heading">
+                    <div class="archive-section-label">
+                        <span class="archive-section-icon">@include('layouts.sidebar-icon', ['icon' => 'document', 'iconClass' => 'h-4 w-4'])</span>
+                        <h2 id="arsip-data-heading">Data surat</h2>
+                    </div>
+                </header>
+                <div class="archive-body archive-stack">
+                    <div class="archive-grid archive-grid-three">
+                        <label class="archive-field">
+                            <span class="archive-field-label">Nomor Surat</span>
+                            <input type="text" maxlength="255" class="archive-input" x-model="form.surat.nomor_surat">
+                        </label>
+                        <label class="archive-field">
+                            <span class="archive-field-label">Tanggal Surat</span>
+                            <input type="date" class="archive-input" x-model="form.surat.tanggal_surat">
+                        </label>
+                        <label class="archive-field">
+                            <span class="archive-field-label">Periode Dewas</span>
+                            <select class="archive-input" x-model="form.surat.periode_dewas">
+                                <option value="">Belum diketahui</option>
+                                @foreach ($periods as $value => $label)
+                                    <option value="{{ $value }}">{{ $label }}</option>
+                                @endforeach
+                            </select>
+                        </label>
+                    </div>
+                    <label class="archive-field">
+                        <span class="archive-field-label">Perihal Surat</span>
+                        <textarea class="archive-input" rows="2" x-model="form.surat.perihal_surat" placeholder="Gunakan judul sementara jika perihal belum diketahui"></textarea>
+                    </label>
+                    <div class="archive-grid">
+                        @include('layouts.snp.arsip.berkas', ['slotExpression' => "'dokumen-surat'", 'label' => 'Dokumen Surat'])
+                        @include('layouts.snp.arsip.berkas', ['slotExpression' => "'dokumen-memo'", 'label' => 'Dokumen Memo'])
+                    </div>
+                    <div class="archive-grid">
+                        <label class="archive-field">
+                            <span class="archive-field-label">Cluster</span>
+                            <select class="archive-input" x-model="form.surat.cluster_id" @change="changeCluster($event.target.value)">
+                                <option value="">Pilih Cluster</option>
+                                <template x-for="cluster in catalogue.clusters" :key="cluster.id">
+                                    <option :value="cluster.id" x-text="label(cluster, 'nama_cluster')"></option>
+                                </template>
+                            </select>
+                        </label>
+                        <label class="archive-field">
+                            <span class="archive-field-label">Sub Cluster</span>
+                            <select class="archive-input" x-model="form.surat.sub_cluster_id">
+                                <option value="">Pilih Sub Cluster</option>
+                                <template x-for="cluster in subClusters()" :key="cluster.id">
+                                    <option :value="cluster.id" x-text="label(cluster, 'nama_sub_cluster')"></option>
+                                </template>
+                            </select>
+                        </label>
+                    </div>
+                </div>
+            </section>
+
+            <section class="archive-card" aria-labelledby="arsip-butir-heading">
+                <header class="archive-section-heading">
+                    <div class="archive-section-label">
+                        <span class="archive-section-icon">@include('layouts.sidebar-icon', ['icon' => 'submission', 'iconClass' => 'h-4 w-4'])</span>
+                        <h2 id="arsip-butir-heading">Daftar butir</h2>
+                        <span class="archive-muted" x-text="form.butir.length + ' butir'"></span>
+                    </div>
+                    <button type="button" class="archive-btn archive-btn-soft" @click="addButir()">+ Tambah butir</button>
+                </header>
+                <p class="archive-empty archive-divider" x-show="!form.butir.length">Belum ada butir.</p>
+                <template x-for="(butir, index) in form.butir" :key="butir.key">
+                    @include('layouts.snp.arsip.butir')
+                </template>
+            </section>
+
+            <section class="archive-card" aria-labelledby="arsip-putaran-heading">
+                <header class="archive-section-heading">
+                    <div class="archive-section-label">
+                        <span class="archive-section-icon">@include('layouts.sidebar-icon', ['icon' => 'refresh', 'iconClass' => 'h-4 w-4'])</span>
+                        <h2 id="arsip-putaran-heading">Riwayat putaran</h2>
+                    </div>
+                    <button type="button" class="archive-btn archive-btn-soft" @click="addRound()">+ Tambah putaran</button>
+                </header>
+                <template x-for="round in form.putaran" :key="round.key">
+                    @include('layouts.snp.arsip.putaran')
+                </template>
+            </section>
+
+            <footer class="archive-footer">
+                <div>
+                    <label class="archive-checkbox">
+                        <input type="checkbox" x-model="form.riwayat_belum_lengkap">
+                        Tandai riwayat belum lengkap
+                    </label>
+                    <p class="archive-muted">Tanggal dan dokumen yang belum ditemukan bisa dilengkapi nanti.</p>
+                </div>
+                <button type="submit" class="archive-btn archive-btn-primary" :disabled="saving"
+                    x-text="saving ? 'Menyimpan…' : @js($arsip ? 'Simpan perubahan' : 'Simpan arsip')">{{ $arsip ? 'Simpan perubahan' : 'Simpan arsip' }}</button>
+            </footer>
+        </form>
+
+        @if ($history->isNotEmpty())
+            <details class="archive-card archive-detail">
+                <summary>
+                    <span class="archive-detail-title">Riwayat perubahan</span>
+                    @include('layouts.sidebar-icon', ['icon' => 'chevron', 'iconClass' => 'archive-chevron h-4 w-4'])
+                </summary>
+                <ol class="archive-detail-body archive-history">
+                    @foreach ($history as $revision)
+                        <li>
+                            {{ $revision->versi === 1 ? 'Dibuat' : 'Diperbarui' }} oleh {{ $revision->nama_pengubah }}
+                            · {{ \Illuminate\Support\Carbon::parse($revision->created_at)->format('d/m/Y H:i') }} WIB
+                        </li>
+                    @endforeach
+                </ol>
+            </details>
+        @endif
+    </div>
+</x-app-layout>

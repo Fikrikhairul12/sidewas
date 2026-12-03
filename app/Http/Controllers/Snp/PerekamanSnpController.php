@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Direktorat;
 use App\Models\Komite;
 use App\Models\LogActivity;
+use App\Models\SnpArsip;
 use App\Models\SnpButir;
 use App\Models\SnpButirPic;
 use App\Models\SnpCluster;
@@ -22,6 +23,7 @@ use App\Services\ClusterSelection;
 use App\Services\IsianUnitTahapService;
 use App\Services\ReviuPutaranService;
 use App\Services\SnpButirContent;
+use App\Services\SnpPerekamanList;
 use App\Services\SnpPerekamanService;
 use App\Services\SuratAwalStatusService;
 use App\Services\SuratTanggalService;
@@ -37,7 +39,7 @@ class PerekamanSnpController extends Controller
 {
     public function __construct(private SnpPerekamanService $perekaman) {}
 
-    public function index(Request $request)
+    public function index(Request $request, SnpPerekamanList $list)
     {
         $user = User::find(Auth::id());
 
@@ -176,10 +178,9 @@ class PerekamanSnpController extends Controller
             });
         }
 
-        $records = $recordsQuery
-            ->latest()
-            ->paginate(2)
-            ->withQueryString();
+        $arsipTersedia = $list->arsipTersedia();
+        $records = $list->paginate($recordsQuery, $request, $arsipTersedia);
+        $archiveDetails = $list->detailArsip($records->getCollection()->whereInstanceOf(SnpArsip::class));
 
         $clusters = SnpCluster::with('subClusters')
             ->orderBy('nama_cluster')
@@ -196,9 +197,13 @@ class PerekamanSnpController extends Controller
         $komites = Komite::orderBy('nama_komite')->get();
 
         $statistik = $statusService->statistics('snp');
+        if ($arsipTersedia) {
+            $statistik['total'] += SnpArsip::query()->count();
+        }
 
         return view('layouts.snp.perekaman', compact(
             'records',
+            'archiveDetails',
             'clusters',
             'direktorats',
             'unitKerjas',

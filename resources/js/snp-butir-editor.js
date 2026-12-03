@@ -18,7 +18,7 @@ const ButirImage = Image.extend({
     },
 }).configure({ inline: true, allowBase64: false });
 
-window.snpButirEditor = function (module = 'snp', label = 'Isi Butir SNP') {
+window.snpButirEditor = function (module = 'snp', label = 'Isi Butir SNP', optional = false) {
     let editor;
     let canvas;
     let currentKey;
@@ -45,7 +45,7 @@ window.snpButirEditor = function (module = 'snp', label = 'Isi Butir SNP') {
                         editor?.commands.focus();
                     }
                 };
-                form?.addEventListener('submit', submitHandler);
+                if (!optional) form?.addEventListener('submit', submitHandler);
                 this.ready = true;
             });
         },
@@ -88,7 +88,9 @@ window.snpButirEditor = function (module = 'snp', label = 'Isi Butir SNP') {
                     },
                 },
                 onUpdate: () => {
-                    this.value = SNP_RICH_PREFIX + editor.getHTML();
+                    const html = editor.getHTML();
+                    const hasContent = editor.getText().replace(/[\s\u200b]+/g, '') || html.includes('<img');
+                    this.value = optional && !hasContent ? '' : SNP_RICH_PREFIX + html;
                     this.$dispatch('snp-editor-change', this.value);
                     this.error = '';
                 },

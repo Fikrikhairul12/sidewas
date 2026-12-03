@@ -1,6 +1,7 @@
 @php
     $isSnp = request()->routeIs('snp.*');
     $isSnpDashboard = request()->routeIs('snp.dashboard', 'snp.dashboard.detail');
+    $isSnpArchive = request()->routeIs('snp.arsip.*');
 @endphp
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
@@ -10,7 +11,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
-    <title>{{ request()->routeIs('snp.dashboard.detail') ? 'Detil TL SNP | SIDEWAS' : ($isSnpDashboard ? 'Dashboard SNP Dewas | SIDEWAS' : config('app.name', 'Laravel')) }}</title>
+    <title>{{ request()->routeIs('snp.dashboard.detail') ? 'Detil TL SNP | SIDEWAS' : ($isSnpDashboard ? 'Dashboard SNP Dewas | SIDEWAS' : ($isSnpArchive ? 'Arsip SNP | SIDEWAS' : config('app.name', 'Laravel'))) }}</title>
     <link rel="icon" href="{{ asset('storage/images/icon-sidewas.png') }}">
 
     <!-- Fonts -->
@@ -130,7 +131,7 @@
             @endisset
 
             {{-- Page Content --}}
-            <main @class(['flex-1', 'workspace-container snp-dashboard' => $isSnpDashboard, 'p-8' => ! $isSnpDashboard])>
+            <main @class(['flex-1', 'workspace-container snp-dashboard' => $isSnpDashboard, 'workspace-container py-6 sm:py-8' => $isSnpArchive, 'p-8' => ! $isSnpDashboard && ! $isSnpArchive])>
                 {{ $slot }}
             </main>
 

@@ -36,6 +36,7 @@ use App\Http\Controllers\Rawas\ReviuRawasController;
 use App\Http\Controllers\Rawas\TindakLanjutRawasController;
 use App\Http\Controllers\ReportDocumentController;
 use App\Http\Controllers\ReviuPutaranController;
+use App\Http\Controllers\Snp\ArsipSnpController;
 use App\Http\Controllers\Snp\DashboardSnpController;
 use App\Http\Controllers\Snp\KompilasiSnpController;
 use App\Http\Controllers\Snp\PerekamanSnpController;
@@ -191,6 +192,23 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::get('/produk-hukum/file/{file}/preview', [ProdukHukumController::class, 'previewFile'])
         ->name('produk-hukum.file.preview');
+});
+
+Route::prefix('snp/arsip')->name('snp.arsip.')->middleware(['auth', 'verified', 'can:manage-snp-archive'])->group(function () {
+    Route::get('/', [ArsipSnpController::class, 'index'])->name('index');
+    Route::get('/tambah', [ArsipSnpController::class, 'create'])->name('create');
+    Route::post('/', [ArsipSnpController::class, 'store'])->name('store');
+    Route::get('/{arsip:uuid}/edit', [ArsipSnpController::class, 'edit'])->whereUuid('arsip')->name('edit');
+    Route::patch('/{arsip:uuid}', [ArsipSnpController::class, 'update'])->whereUuid('arsip')->name('update');
+    Route::post('/{archiveKey}/unggah/{jenis}', [ArsipSnpController::class, 'upload'])
+        ->whereUuid('archiveKey')->whereIn('jenis', ['dokumen', 'gambar'])->name('upload');
+});
+
+Route::prefix('snp/arsip')->name('snp.arsip.')->middleware(['auth', 'verified', 'can:view-snp-archive'])->group(function () {
+    Route::get('/{arsip:uuid}/dokumen/{slot}', [ArsipSnpController::class, 'dokumen'])
+        ->whereUuid('arsip')->where('slot', '[a-z0-9-]+')->name('dokumen');
+    Route::get('/{archiveKey}/gambar/{filename}', [ArsipSnpController::class, 'gambar'])
+        ->whereUuid('archiveKey')->where('filename', '[a-f0-9-]{36}\.(png|jpg)')->name('gambar');
 });
 
 // TODO: SNP

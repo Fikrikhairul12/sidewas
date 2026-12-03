@@ -1,7 +1,10 @@
-@props(['contentExpression' => "''", 'recordExpression' => 'null', 'keyExpression' => "'new'", 'uploadUrlExpression' => 'null', 'name' => 'butir_snp', 'module' => 'snp', 'label' => 'Isi Butir SNP'])
-<div data-snp-editor x-data="snpButirEditor(@js($module), @js($label))" x-effect="sync({{ $keyExpression }}, {{ $contentExpression }}, {{ $recordExpression }}, {{ $uploadUrlExpression }})" class="snp-editor">
-    <input type="hidden" name="{{ $name }}" :value="value">
-    <input type="hidden" name="editor_record_id" :value="{{ $recordExpression }}">
+@props(['contentExpression' => "''", 'recordExpression' => 'null', 'keyExpression' => "'new'", 'uploadUrlExpression' => 'null', 'name' => 'butir_snp', 'module' => 'snp', 'label' => 'Isi Butir SNP', 'optional' => false])
+<div data-snp-editor x-data="snpButirEditor(@js($module), @js($label), @js($optional))" x-effect="sync({{ $keyExpression }}, {{ $contentExpression }}, {{ $recordExpression }}, {{ $uploadUrlExpression }})"
+    x-bind:data-snp-editor-busy="busy ? 'true' : null" class="snp-editor">
+    @if ($name)
+        <input type="hidden" name="{{ $name }}" :value="value">
+        <input type="hidden" name="editor_record_id" :value="{{ $recordExpression }}">
+    @endif
     <div x-ref="surface" class="snp-editor__surface" :aria-busy="busy">
         <div class="snp-editor__toolbar" role="toolbar" aria-label="Format {{ $label }}" @mousedown.prevent>
             <select aria-label="Ukuran huruf" :value="fontSize()" @mousedown.stop @change="command('setFontSize', $event.target.value)" :disabled="busy">

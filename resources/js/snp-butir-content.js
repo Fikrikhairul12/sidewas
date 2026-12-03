@@ -3,6 +3,8 @@ import DOMPurify from 'dompurify';
 export const SNP_RICH_PREFIX = '<!--snp-rich:v1-->';
 const imagePattern = /^\/(snp|ragab|rawas|djsn|eksternal)\/perekaman\/[1-9]\d*\/gambar\/[a-f0-9-]{36}\.(png|jpg)$/;
 
+const archiveImagePattern = /^\/snp\/arsip\/[a-f0-9-]{36}\/gambar\/[a-f0-9-]{36}\.(png|jpg)$/;
+
 export function snpButirHtml(value = '', pasted = false) {
     value = String(value ?? '');
     if (!value.startsWith(SNP_RICH_PREFIX)) {
@@ -35,7 +37,8 @@ export function snpButirHtml(value = '', pasted = false) {
         if (['12px', '14px', '16px', '18px', '20px', '24px'].includes(size)) element.style.fontSize = size;
         if (element.tagName === 'P' && ['left', 'center', 'right', 'justify'].includes(alignment)) element.style.textAlign = alignment;
         if (element.tagName === 'IMG') {
-            if (!imagePattern.test(element.getAttribute('src') ?? '')) {
+            const source = element.getAttribute('src') ?? '';
+            if (!imagePattern.test(source) && !archiveImagePattern.test(source)) {
                 element.remove();
                 return;
             }
