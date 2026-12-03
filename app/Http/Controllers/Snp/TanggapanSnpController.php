@@ -30,7 +30,7 @@ class TanggapanSnpController extends Controller
             $perPage = $pageSizeOptions[0];
         }
 
-        if (IsianUnitTahapService::enabled()) {
+        if (IsianUnitTahapService::enabled('snp')) {
             return app(IsianUnitTahapController::class)->index($request, 'snp', TahapProses::TanggapanAwal, $perPage, $pageSizeOptions);
         }
         $user = User::find(Auth::id());
@@ -53,7 +53,7 @@ class TanggapanSnpController extends Controller
         ])
             ->whereHas('record');
 
-        if (ReviuPutaranService::enabled()) {
+        if (ReviuPutaranService::enabled('snp')) {
             $query->with([
                 'tanggapanUnit.creator', 'tanggapanUnit.updater', 'tanggapanUnit.unitKerja',
                 'kompilasis.creator', 'reviews.creator', 'reviews.updater',
@@ -181,7 +181,7 @@ class TanggapanSnpController extends Controller
 
     public function store(Request $request, SnpButir $butir)
     {
-        if (IsianUnitTahapService::enabled()) {
+        if (IsianUnitTahapService::enabled('snp')) {
             return app(IsianUnitTahapController::class)->store($request, 'snp', TahapProses::TanggapanAwal, $butir);
         }
         $user = User::find(Auth::id());
@@ -200,7 +200,7 @@ class TanggapanSnpController extends Controller
 
     public function update(Request $request, SnpTanggapan $tanggapan)
     {
-        if (IsianUnitTahapService::enabled()) {
+        if (IsianUnitTahapService::enabled('snp')) {
             return app(IsianUnitTahapController::class)->update($request, $tanggapan);
         }
         $user = User::find(Auth::id());

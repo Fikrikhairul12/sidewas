@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Enums\ReviuStatus;
+use App\Enums\SuratStatus;
 use App\Models\Komite;
 use App\Models\SnpArsip;
 use App\Models\SnpRecord;
@@ -27,7 +29,8 @@ class SnpPerekamanList
 
     public function paginate(Builder $records, Request $request, bool $arsipTersedia): LengthAwarePaginator
     {
-        if (! $arsipTersedia || $request->filled('status') || $request->filled('keterlambatan')) {
+        $hasArchiveStatus = $arsipTersedia && $records->getModel()->getConnection()->getSchemaBuilder()->hasColumn('tb_arsip_snp', 'status');
+        if (! $arsipTersedia || $request->filled('status') && ! $hasArchiveStatus || $request->filled('keterlambatan')) {
             return $records->latest()->orderByDesc('id')->paginate(2)->withQueryString();
         }
 
@@ -66,15 +69,20 @@ class SnpPerekamanList
             ->mapWithKeys(fn (Komite $komite): array => [$komite->id => $this->namaMaster($komite->kode_komite, $komite->nama_komite)]);
 
         return $archives->mapWithKeys(function (SnpArsip $arsip) use ($units, $committees): array {
-            $initial = collect($arsip->putaran)->first(fn (array $round): bool => in_array($round['nomor_putaran'] ?? null, [0, '0'], true));
+            $rounds = collect($arsip->putaranPerButir());
+            $initial = $rounds->filter(fn (array $round): bool => in_array($round['nomor_putaran'] ?? null, [0, '0'], true))
+                ->first(fn (array $round): bool => filled($round['mulai'] ?? null) || filled($round['batas'] ?? null));
+            $status = $arsip->statusSuratArsip();
             $start = $initial['mulai'] ?? null;
             $due = $initial['batas'] ?? null;
 
             return [$arsip->id => [
                 'id_snp' => filled($arsip->nomor_surat) ? SnpRecord::generateIdSnp($arsip->nomor_surat) : 'Arsip tanpa nomor',
-                'status_label' => SnpArsip::TAG,
-                'status_color' => '#e8f2fc',
-                'status_text_color' => '#155a96',
+                'status_label' => SnpButirWorkflow::statusLabel($status),
+                'status_color' => SuratStatus::colorFor($status),
+                'status_text_color' => SuratStatus::textColorFor($status),
+                'arsip_tag' => SnpArsip::TAG,
+                'closed_count' => collect($arsip->butir)->filter(fn (array $butir): bool => SnpButirWorkflow::terminal($arsip->keputusanButir($butir['key'], $rounds->all())))->count(),
                 'dates' => ($start || $due) ? [
                     'label' => 'Tanggapan Awal',
                     'mulai' => $start ? Carbon::parse($start)->format('d/m/Y') : null,
@@ -87,6 +95,18 @@ class SnpPerekamanList
                     'id' => $butir['key'],
                     'id_butir_snp' => 'Butir '.($index + 1),
                     'butir_snp' => $butir['butir_snp'] ?? null,
+                    'status_label' => ReviuStatus::tryFrom($arsip->keputusanButir($butir['key'], $rounds->all()) ?? '')?->label() ?? 'Dalam proses',
+                    'putaran' => $rounds->where('butir_key', $butir['key'])->map(fn (array $round): array => [
+                        'key' => $round['key'],
+                        'label' => match (true) {
+                            in_array($round['nomor_putaran'], [0, '0'], true) => 'Tanggapan Awal',
+                            $round['nomor_putaran'] === null => 'Tindak Lanjut',
+                            default => 'Tindak Lanjut Putaran '.$round['nomor_putaran'],
+                        },
+                        'mulai' => empty($round['mulai']) ? null : Carbon::parse($round['mulai'])->format('d/m/Y'),
+                        'batas' => empty($round['batas']) ? null : Carbon::parse($round['batas'])->format('d/m/Y'),
+                        'keputusan' => ReviuStatus::tryFrom($round['riwayat'][$butir['key']]['reviu']['status'] ?? '')?->label(),
+                    ])->values()->all(),
                     'ringkasan' => Str::limit($this->content->plain($butir['butir_snp'] ?? null), 90),
                     'pic_utama' => $units->get($butir['unit_kerja_utama_id'] ?? '', '-'),
                     'pic_pendukung' => collect($butir['unit_kerja_pendukung_id'] ?? [])
@@ -100,6 +120,9 @@ class SnpPerekamanList
     private function filterArsip(Request $request): Builder
     {
         $query = SnpArsip::query();
+        if ($request->filled('status')) {
+            app(SuratAwalStatusService::class)->applyFilter($query, $request->string('status')->toString());
+        }
         if ($request->filled('tanggal_mulai')) {
             $query->whereDate('tanggal_surat', '>=', $request->tanggal_mulai);
         }

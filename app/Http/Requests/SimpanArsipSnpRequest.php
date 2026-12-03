@@ -59,9 +59,10 @@ class SimpanArsipSnpRequest extends FormRequest
             'butir.*.unit_kerja_pendukung_id' => ['nullable', 'array', 'list'],
             'butir.*.unit_kerja_pendukung_id.*' => $unit,
             'butir.*.komite_id' => ['nullable', 'integer', 'exists:mysql.tb_komite,id'],
-            'putaran' => ['required', 'array', 'list'],
-            'putaran.*' => ['array:key,nomor_putaran,mulai,batas,riwayat'],
-            'putaran.*.key' => ['required', 'uuid', 'distinct:strict'],
+            'putaran' => ['present', 'array', 'list'],
+            'putaran.*' => ['array:key,butir_key,nomor_putaran,mulai,batas,riwayat'],
+            'putaran.*.key' => ['required', 'uuid'],
+            'putaran.*.butir_key' => ['nullable', 'uuid'],
             'putaran.*.nomor_putaran' => ['present', 'nullable', 'integer', 'min:0'],
             'putaran.*.mulai' => $date,
             'putaran.*.batas' => $date,
@@ -102,19 +103,36 @@ class SimpanArsipSnpRequest extends FormRequest
             }
 
             $butirKeys = array_column($this->input('butir'), 'key');
-            $nomorPutaran = [];
+            $roundKeys = [];
+            $roundNumbers = [];
             foreach ($this->input('putaran') as $index => $putaran) {
-                $nomor = $putaran['nomor_putaran'];
-                if (filled($nomor)) {
-                    $nomorPutaran[] = (int) $nomor;
+                $owner = $putaran['butir_key'] ?? null;
+                $legacy = ! array_key_exists('butir_key', $putaran);
+                $allowed = $legacy ? $butirKeys : ($owner === null ? [] : [$owner]);
+                if (($owner !== null && ! in_array($owner, $butirKeys, true))
+                    || array_diff(array_keys($putaran['riwayat']), $allowed) !== []) {
+                    $validator->errors()->add('putaran.'.$index.'.riwayat', 'Riwayat harus terhubung ke butir pemilik putaran pada arsip ini.');
                 }
-                if (array_diff(array_keys($putaran['riwayat']), $butirKeys) !== []) {
-                    $validator->errors()->add('putaran.'.$index.'.riwayat', 'Riwayat harus terhubung ke butir pada arsip ini.');
+
+                $scope = $owner ?? 'tanpa-butir';
+                $nomor = $putaran['nomor_putaran'];
+                if (isset($roundKeys[$scope][$putaran['key']])
+                    || $nomor !== null && ($owner !== null || $legacy) && isset($roundNumbers[$scope][(int) $nomor])) {
+                    $validator->errors()->add('putaran', 'Gunakan satu Tanggapan Awal dan nomor yang berbeda untuk setiap putaran pada butir yang sama.');
+                }
+                $roundKeys[$scope][$putaran['key']] = true;
+                if ($nomor !== null) {
+                    $roundNumbers[$scope][(int) $nomor] = true;
                 }
             }
-
-            if (! in_array(0, $nomorPutaran, true) || count(array_unique($nomorPutaran)) !== count($nomorPutaran)) {
-                $validator->errors()->add('putaran', 'Gunakan satu Tanggapan Awal dan nomor yang berbeda untuk setiap putaran Tindak Lanjut.');
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
+            $owned = collect(SnpArsip::pisahkanPutaran($this->input('putaran'), $this->input('butir'), $this->input('berkas')))
+                ->whereNotNull('butir_key')->groupBy('butir_key');
+            if ($owned->contains(fn ($rounds): bool => $rounds->pluck('key')->duplicates()->isNotEmpty()
+                || $rounds->whereNotNull('nomor_putaran')->pluck('nomor_putaran')->map(fn ($number): int => (int) $number)->duplicates()->isNotEmpty())) {
+                $validator->errors()->add('putaran', 'Gunakan satu Tanggapan Awal dan nomor yang berbeda untuk setiap putaran pada butir yang sama.');
             }
         }];
     }

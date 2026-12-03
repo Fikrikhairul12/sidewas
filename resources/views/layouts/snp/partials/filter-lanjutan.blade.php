@@ -30,7 +30,7 @@
             @endisset
 
             <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                <x-filter-keterlambatan />
+                <x-filter-keterlambatan module="snp" />
                 {{-- Status --}}
                 <div>
                     <label class="mb-2 block text-sm font-medium text-slate-700">Status</label>

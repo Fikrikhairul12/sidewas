@@ -16,6 +16,7 @@ use App\Services\IsianUnitTahapService;
 use App\Services\KompilasiTahapService;
 use App\Services\ReviuBahanPreviewService;
 use App\Services\ReviuPutaranService;
+use App\Services\SnpButirWorkflow;
 use App\Services\SuratAwalStatusService;
 use App\Services\SuratTanggalService;
 use Illuminate\Database\Eloquent\Builder;
@@ -32,23 +33,32 @@ class ReviuPutaranController extends Controller
 
     public function kompilasiIndex(Request $request, string $module = 'djsn'): View
     {
-        abort_unless(ReviuPutaranService::enabled(), 404);
+        abort_unless(ReviuPutaranService::enabled($module), 404);
         $class = $this->workflow->butirClass($module);
         $permission = 'canAccess'.ucfirst($module).'Kompilasi';
         abort_unless($request->user()?->{$permission}(), 403);
-        if (IsianUnitTahapService::enabled()) {
+        if (IsianUnitTahapService::enabled($module)) {
             app(SuratAwalStatusService::class)->synchronizeModule($module);
         }
         $query = $class::with(['record.putaran', 'butirPics.unitKerja', 'kompilasis', 'reviews', 'tanggapanAktif.unitKerja', 'tanggapanAktif.creator'])->whereHas('record');
-        if (IsianUnitTahapService::enabled()) {
+        if (IsianUnitTahapService::enabled($module)) {
             $query->with(['record.tahapanProses', 'record.tahapAktif', 'tanggapanUnit.unitKerja', 'tanggapanUnit.creator', 'tindakLanjuts.unitKerja', 'tindakLanjuts.creator']);
+        }
+        $perButir = $module === 'snp' && SnpButirWorkflow::enabled();
+        if ($perButir) {
+            $query->with(['tahapAktif.riwayatTanggal', 'keputusanPenutupan'])->where('status', '!=', 'draft');
         }
         $this->filters($query, $request, $module, false);
         if ($request->filled('status')) {
-            $hasSubmitted = IsianUnitTahapService::enabled()
-                ? fn (Builder $q) => $q->whereHas('tahapProses.surat', fn (Builder $record) => $record->whereColumn('tb_record.tahap_aktif_id', 'tb_kompilasi.tahap_id'))
-                    ->where('status', 'dalam_proses_reviu_dewas')
-                : fn (Builder $q) => $q->padaPutaranAktif()->where('tahap_kompilasi', 'tanggapan')->where('status', 'dalam_proses_reviu_dewas');
+            $hasSubmitted = match (true) {
+                $perButir => fn (Builder $q) => $q->whereColumn('tb_butir_snp.tahap_aktif_id', 'tb_kompilasi.tahap_id')->where('status', 'dalam_proses_reviu_dewas'),
+                IsianUnitTahapService::enabled($module) => fn (Builder $q) => $q->whereHas('tahapProses.surat', fn (Builder $record) => $record->whereColumn('tb_record.tahap_aktif_id', 'tb_kompilasi.tahap_id'))
+                    ->where('status', 'dalam_proses_reviu_dewas'),
+                default => fn (Builder $q) => $q->padaPutaranAktif()->where('tahap_kompilasi', 'tanggapan')->where('status', 'dalam_proses_reviu_dewas'),
+            };
+            if ($perButir) {
+                $query->whereNull('closed_review_id');
+            }
             match ($request->status) {
                 'belum_dikompilasi' => $query->whereDoesntHave('kompilasis', $hasSubmitted),
                 'dalam_proses_reviu_dewas' => $query->whereHas('kompilasis', $hasSubmitted),
@@ -66,14 +76,14 @@ class ReviuPutaranController extends Controller
 
     public function kompilasiStore(Request $request, int $butir, string $module = 'djsn'): RedirectResponse
     {
-        abort_unless(ReviuPutaranService::enabled(), 404);
+        abort_unless(ReviuPutaranService::enabled($module), 404);
         $class = $this->workflow->butirClass($module);
         $permission = 'canCreate'.ucfirst($module).'Kompilasi';
         abort_unless($request->user()?->{$permission}(), 403);
         $validated = $request->validate([
             'putaran_id' => ['nullable', 'integer', 'min:1'],
             'tahap_id' => ['nullable', 'integer', 'min:1'],
-            'tahap_kompilasi' => ['required', IsianUnitTahapService::enabled() ? 'in:tanggapan,tindak_lanjut' : 'in:tanggapan'],
+            'tahap_kompilasi' => ['required', IsianUnitTahapService::enabled($module) ? 'in:tanggapan,tindak_lanjut' : 'in:tanggapan'],
             'hasil_kompilasi' => ['required', 'string'], 'deliverables' => ['nullable', 'string'],
             'dokumen' => ['nullable', 'file', 'mimes:pdf,doc,docx,xls,xlsx,png,jpg,jpeg', 'max:5120'],
             'ubah_tgl' => ['nullable', 'date'],
@@ -86,10 +96,10 @@ class ReviuPutaranController extends Controller
 
     public function reviewIndex(Request $request, string $module): View
     {
-        abort_unless(ReviuPutaranService::enabled(), 404);
+        abort_unless(ReviuPutaranService::enabled($module), 404);
         $permission = 'canAccess'.ucfirst($module).'Review';
         abort_unless($request->user()?->{$permission}(), 403);
-        if (IsianUnitTahapService::enabled()) {
+        if (IsianUnitTahapService::enabled($module)) {
             app(SuratAwalStatusService::class)->synchronizeModule($module);
         }
         $class = $this->workflow->reviewClass($module);
@@ -97,8 +107,15 @@ class ReviuPutaranController extends Controller
             'butir.record.putaran', 'butir.tanggapanUnit.unitKerja', 'butir.tanggapanUnit.creator',
             'kompilasiPutaran.creator', 'kompilasiPutaran.updater', 'putaran', 'komite', 'creator', 'updater', 'tanggapan', 'tindakLanjut',
         ])->whereHas('butir.record');
-        if (IsianUnitTahapService::enabled()) {
+        if (IsianUnitTahapService::enabled($module)) {
             $query->with(['tahapProses', 'butir.record.tahapanProses', 'kompilasiPutaran.bahan', 'riwayatTanggal']);
+        }
+        if ($module === 'snp' && SnpButirWorkflow::enabled()) {
+            $query->with(['butir.tahapAktif', 'butir.kompilasis', 'butir.reviews', 'butir.tindakLanjuts', 'butir.butirPics']);
+            if ($request->input('status') === ReviuStatus::BelumDitanggapi->value) {
+                $query->whereHas('butir', fn (Builder $butir) => $butir->whereNull('closed_review_id')
+                    ->whereColumn('tb_butir_snp.tahap_aktif_id', 'tb_review.tahap_id'));
+            }
         }
         if (! $request->user()->isSuperAdmin()) {
             $query->whereIn('komite_id', $request->user()->komiteIds());
@@ -126,8 +143,9 @@ class ReviuPutaranController extends Controller
 
     public function reviewUpdate(Request $request, SnpReview|DjsnReview $review): RedirectResponse
     {
-        abort_unless(ReviuPutaranService::enabled(), 404);
-        $permission = 'canReview'.ucfirst($this->workflow->module($review)).'ByKomite';
+        $module = $this->workflow->module($review);
+        abort_unless(ReviuPutaranService::enabled($module), 404);
+        $permission = 'canReview'.ucfirst($module).'ByKomite';
         abort_unless($request->user()?->{$permission}($review->komite_id), 403);
         abort_unless($this->workflow->canReview($request->user(), $review), 422, 'Reviu ini hanya dapat dibaca atau belum memiliki kompilasi yang valid.');
         $rules = [
@@ -149,8 +167,20 @@ class ReviuPutaranController extends Controller
         }
         $nextRound = $this->workflow->review($review, $request->user(), $request->validate($rules), $request);
 
-        return redirect()->route($this->workflow->module($review).'.reviu.index')->with('success', $nextRound
-            ? (IsianUnitTahapService::enabled()
+        if ($review instanceof SnpReview && SnpButirWorkflow::enabled()) {
+            $butir = $review->fresh()->butir;
+            $message = match (true) {
+                $nextRound !== null => 'Reviu disimpan. Tindak Lanjut Putaran '.$butir->tahapAktif->nomor_putaran.' dibuka untuk butir ini.',
+                $butir->record->isWorkflowClosed() => 'Reviu disimpan. Semua butir ditutup dan surat berstatus Selesai.',
+                $butir->closed_review_id !== null => 'Reviu disimpan dan butir ini ditutup. Surat masih Dalam proses.',
+                default => 'Reviu berhasil disimpan.',
+            };
+
+            return redirect()->route('snp.reviu.index')->with('success', $message);
+        }
+
+        return redirect()->route($module.'.reviu.index')->with('success', $nextRound
+            ? (IsianUnitTahapService::enabled($module)
                 ? 'Reviu berhasil disimpan. Tindak Lanjut Putaran '.$review->fresh()->butir->record->tahapAktif->nomor_putaran.' dibuka untuk seluruh unit pada surat ini. Perbaikan diisi melalui halaman Tindak Lanjut. Tanggapan Awal tetap terkunci.'
                 : 'Reviu berhasil disimpan. Putaran '.$nextRound->nomor_putaran.' dibuka untuk seluruh unit pada surat ini. Tanggapan baru diisi melalui halaman Tanggapan.')
             : ($review->fresh()->butir->record->closed_at !== null
@@ -160,7 +190,7 @@ class ReviuPutaranController extends Controller
 
     public function kompilasiDokumen(Request $request, int $kompilasi, string $module = 'djsn'): StreamedResponse
     {
-        abort_unless(ReviuPutaranService::enabled(), 404);
+        abort_unless(ReviuPutaranService::enabled($module), 404);
         $permission = 'canAccess'.ucfirst($module).'Kompilasi';
         abort_unless($request->user()?->{$permission}(), 403);
         $class = $module === 'snp' ? SnpKompilasi::class : DjsnKompilasi::class;
@@ -170,7 +200,7 @@ class ReviuPutaranController extends Controller
 
     public function reviewDokumen(Request $request, int $review, string $module): StreamedResponse
     {
-        abort_unless(ReviuPutaranService::enabled(), 404);
+        abort_unless(ReviuPutaranService::enabled($module), 404);
         $class = $this->workflow->reviewClass($module);
         $model = $class::findOrFail($review);
         $permission = 'canReview'.ucfirst($module).'ByKomite';
@@ -188,8 +218,15 @@ class ReviuPutaranController extends Controller
 
     private function filters(Builder $query, Request $request, string $module, bool $reviews): void
     {
-        if (IsianUnitTahapService::enabled() && $request->filled('keterlambatan')) {
-            $query->whereHas($reviews ? 'butir.record' : 'record', fn ($record) => app(SuratTanggalService::class)->applyFilter($record, $request->string('keterlambatan')->toString()));
+        if (IsianUnitTahapService::enabled($module) && $request->filled('keterlambatan')) {
+            $dates = app(SuratTanggalService::class);
+            $value = $request->string('keterlambatan')->toString();
+            if ($module === 'snp' && SnpButirWorkflow::enabled()) {
+                $reviews ? $query->whereHas('butir', fn ($butir) => $dates->applyButirFilter($butir, $value))
+                    : $dates->applyButirFilter($query, $value);
+            } else {
+                $query->whereHas($reviews ? 'butir.record' : 'record', fn ($record) => $dates->applyFilter($record, $value));
+            }
         }
         $prefix = $reviews ? 'butir.' : '';
         foreach (['cluster_id', 'sub_cluster_id'] as $field) {

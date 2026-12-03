@@ -1,5 +1,5 @@
 @php
-    $revision = \App\Services\IsianUnitTahapService::enabled();
+    $revision = \App\Services\IsianUnitTahapService::enabled($module);
 @endphp
 <x-app-layout :compact-header="$revision">
     <div data-workflow-page x-data="reviuBahanPage({ deliverables: '', ubah_tgl: '' })" @keydown.escape.window="openModal = false" class="space-y-6">
@@ -33,6 +33,8 @@
                     <tbody class="divide-y divide-slate-100">
                         @forelse ($butirs as $butir)
                             @php
+                                $butirWorkflow = app(\App\Services\IsianUnitTahapService::class);
+                                $perButir = $butirWorkflow->usesButirWorkflow($butir);
                                 $stage = $revision ? $snapshotWorkflow->stage($butir) : null;
                                 $stageType = $stage?->tahap_proses === \App\Enums\TahapProses::TindakLanjut ? 'tindak_lanjut' : 'tanggapan';
                                 $stageLabel = $revision ? $snapshotWorkflow->label($butir) : $workflow->roundLabel($butir);
@@ -57,12 +59,14 @@
                             <tr>
                                 <td class="px-6 py-5 align-top">
                                     <p class="font-bold text-blue-700">{{ $butir->record->nomor_surat }}</p>
-                                    @if ($butir->record->closed_at)
+                                    @if ($perButir && $butir->closed_review_id)
+                                        <p class="mt-2 text-xs font-semibold text-blue-700">Butir ditutup · {{ app(\App\Services\SnpButirWorkflow::class)->closedLabel($butir) }}</p>
+                                    @elseif (!$perButir && $butir->record->closed_at)
                                         <p class="mt-2 text-xs font-semibold text-blue-700">Close: {{ \App\Enums\SuratStatus::labelFor($butir->record->status) }} · {{ $butir->record->closed_at->format('d/m/Y H:i') }}.</p>
                                         <p class="mt-1 text-xs text-slate-500">Bahan kompilasi terkunci. Tanggapan setelah penutupan tersedia melalui Detail di halaman Tanggapan.</p>
                                     @endif
                                     <p class="mt-2 text-xs text-slate-600">{{ $butir->{'id_butir_'.$module} }} · {{ $stageLabel }}</p>
-                                    @if ($revision)<x-surat-tenggat :record="$butir->record" :stage="$stage" />@endif
+                                    @if ($revision)<x-surat-tenggat :record="$butir->record" :stage="$stage" :butir="$butir" />@endif
                                     <x-butir-preview class="mt-3" :content="$butir->{'butir_'.$module}" :butir-id="$butir->{'id_butir_'.$module}" />
                                 </td>
                                 <td class="px-6 py-5 align-top text-sm text-slate-700">
@@ -133,11 +137,11 @@
                         key-expression="openModal ? selected.image_upload_url : 'closed'" upload-url-expression="selected.image_upload_url" />
                     <label class="mb-2 mt-5 block text-sm font-semibold">Deliverables Kompilasi</label>
                     <textarea name="deliverables" rows="3" x-model="selected.deliverables" class="w-full rounded-xl border-slate-300"></textarea>
-                    <template x-if="{{ \App\Services\IsianUnitTahapService::enabled() ? "selected.tahap_kompilasi === 'tindak_lanjut'" : 'true' }}">
+                    <template x-if="{{ \App\Services\IsianUnitTahapService::enabled($module) ? "selected.tahap_kompilasi === 'tindak_lanjut'" : 'true' }}">
                         <div>
                             <label class="mb-2 mt-5 block text-sm font-semibold">Pengajuan Ubah Tanggal Jatuh Tempo</label>
                             <input type="date" name="ubah_tgl" x-model="selected.ubah_tgl" class="w-full rounded-xl border-slate-300">
-                            @if (\App\Services\IsianUnitTahapService::enabled())
+                            @if (\App\Services\IsianUnitTahapService::enabled($module))
                                 <label class="mb-2 mt-3 block text-sm font-semibold">Alasan pengajuan perubahan tanggal</label>
                                 <textarea name="alasan_pengajuan_tgl" x-model="selected.alasan_pengajuan_tgl" :required="!!selected.ubah_tgl" rows="2" maxlength="2000" class="w-full rounded-xl border-slate-300"></textarea>
                             @endif

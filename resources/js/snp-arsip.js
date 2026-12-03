@@ -12,9 +12,10 @@ export function snpArchiveForm(initial, catalogue, uploadDocumentUrl, uploadImag
 
         init() {
             this.form.berkas = { ...this.form.berkas };
-            this.form.putaran.forEach(round => {
-                round.riwayat = { ...round.riwayat };
-                this.form.butir.forEach(butir => this.initializeEntry(round, butir));
+            this.form.butir.forEach(butir => {
+                butir.unit_kerja_pendukung_id ??= [];
+                for (const round of this.roundsFor(butir)) this.initializeEntry(round, butir);
+                this.ensureInitial(butir);
             });
         },
 
@@ -51,14 +52,14 @@ export function snpArchiveForm(initial, catalogue, uploadDocumentUrl, uploadImag
         addButir() {
             const butir = { key: this.newKey(), unit_kerja_pendukung_id: [] };
             this.form.butir.push(butir);
-            this.form.putaran.forEach(round => this.initializeEntry(round, butir));
+            this.ensureInitial(butir);
             this.openDetails(butir.key);
         },
 
         removeButir(butir) {
             if (!window.confirm('Hapus butir ini beserta riwayatnya dari isian arsip?')) return;
             this.form.butir = this.form.butir.filter(item => item.key !== butir.key);
-            this.form.putaran.forEach(round => delete round.riwayat[butir.key]);
+            this.form.putaran = this.form.putaran.filter(round => round.butir_key !== butir.key);
         },
 
         isInitial(round) {
@@ -67,20 +68,62 @@ export function snpArchiveForm(initial, catalogue, uploadDocumentUrl, uploadImag
 
         roundTitle(round) {
             if (this.isInitial(round)) return 'Tanggapan Awal';
-            return round.nomor_putaran ? 'Tindak Lanjut ' + round.nomor_putaran : 'Tindak Lanjut';
+            return round.nomor_putaran ? 'Tindak Lanjut Putaran ' + round.nomor_putaran : 'Tindak Lanjut · Nomor belum tercatat';
         },
 
-        addRound() {
-            const number = Math.max(0, ...this.form.putaran.map(round => Number(round.nomor_putaran) || 0)) + 1;
-            const round = { key: this.newKey(), nomor_putaran: number, mulai: null, batas: null, riwayat: {} };
-            this.form.butir.forEach(butir => this.initializeEntry(round, butir));
+        roundsFor(butir) {
+            return this.form.putaran.filter(round => round.butir_key === butir.key);
+        },
+
+        roundKey(round) {
+            return (round.butir_key ?? 'tanpa-butir') + '-' + round.key;
+        },
+
+        ensureInitial(butir) {
+            if (!this.roundsFor(butir).some(round => this.isInitial(round))) this.newRound(butir, 0);
+        },
+
+        newRound(butir, number) {
+            const round = { key: this.newKey(), butir_key: butir.key, nomor_putaran: number, mulai: null, batas: null, riwayat: {} };
+            this.initializeEntry(round, butir);
             this.form.putaran.push(round);
-            this.openDetails(round.key);
+            return round;
+        },
+
+        addRound(butir) {
+            const number = Math.max(0, ...this.roundsFor(butir).map(round => Number(round.nomor_putaran) || 0)) + 1;
+            this.openDetails(this.roundKey(this.newRound(butir, number)));
+        },
+
+        unlinkedRounds() {
+            return this.form.putaran.filter(round => !round.butir_key);
+        },
+
+        assignRound(round, butirKey) {
+            const butir = this.form.butir.find(item => item.key === butirKey);
+            if (!butir) return;
+            if (this.isInitial(round)) {
+                const initial = this.roundsFor(butir).find(item => this.isInitial(item));
+                if (initial) {
+                    if (['mulai', 'batas'].some(field => initial[field] && round[field] && initial[field] !== round[field])) {
+                        this.errors = ['Tanggal Tanggapan Awal pada butir ini berbeda. Sesuaikan tanggal sebelum menghubungkan riwayat.'];
+                        return;
+                    }
+                    initial.mulai ||= round.mulai;
+                    initial.batas ||= round.batas;
+                    this.form.putaran = this.form.putaran.filter(item => item !== round);
+                    this.openDetails(butir.key);
+                    return;
+                }
+            }
+            round.butir_key = butir.key;
+            this.initializeEntry(round, butir);
+            this.openDetails(butir.key);
         },
 
         removeRound(round) {
             if (!window.confirm('Hapus putaran ini dari isian arsip?')) return;
-            this.form.putaran = this.form.putaran.filter(item => item.key !== round.key);
+            this.form.putaran = this.form.putaran.filter(item => this.roundKey(item) !== this.roundKey(round));
         },
 
         addResponse(history) {
@@ -138,17 +181,24 @@ export function snpArchiveForm(initial, catalogue, uploadDocumentUrl, uploadImag
                     || response.tanggal || this.form.berkas[this.slot(round, butir, 'isian', response)]);
         },
 
-        roundCount(round) {
-            return this.form.butir.filter(butir => this.hasHistory(round, butir)).length;
+        isClosed(butir) {
+            const last = this.roundsFor(butir).filter(round => round.mulai || round.batas || this.hasHistory(round, butir))
+                .sort((first, second) => (first.nomor_putaran ?? Infinity) - (second.nomor_putaran ?? Infinity)).at(-1);
+            return ['tindak_lanjut_sesuai', 'tidak_dapat_ditindaklanjuti'].includes(last?.riwayat[butir.key]?.reviu.status);
+        },
+
+        get suratStatus() {
+            if (!this.form.butir.length) return 'Draft';
+            return this.form.butir.every(butir => this.isClosed(butir)) ? 'Selesai' : 'Dalam proses';
         },
 
         validDocumentSlots() {
             const slots = ['dokumen-surat', 'dokumen-memo'];
             for (const round of this.form.putaran) {
-                for (const butir of this.form.butir) {
-                    for (const type of ['kompilasi', 'reviu', 'memo-reviu']) slots.push(this.slot(round, butir, type));
-                    for (const response of round.riwayat[butir.key].isian) slots.push(this.slot(round, butir, 'isian', response));
-                }
+                const butir = this.form.butir.find(item => item.key === round.butir_key);
+                if (!butir) continue;
+                for (const type of ['kompilasi', 'reviu', 'memo-reviu']) slots.push(this.slot(round, butir, type));
+                for (const response of round.riwayat[butir.key].isian) slots.push(this.slot(round, butir, 'isian', response));
             }
             return slots;
         },

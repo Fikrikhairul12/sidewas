@@ -1,9 +1,9 @@
-@props(['statistics'])
+@props(['statistics', 'statusOptions' => null])
 
 @php
     $cards = ['total' => 'Total Perekaman'];
-    foreach (\App\Enums\SuratStatus::options() as $value => $label) {
-        if (in_array($value, ['draft', 'terbit', 'belum_ditindaklanjuti', 'proses'], true) || ($statistics[$value] ?? 0) > 0) {
+    foreach (($statusOptions ?? \App\Enums\SuratStatus::options()) as $value => $label) {
+        if ($statusOptions !== null || in_array($value, ['draft', 'terbit', 'belum_ditindaklanjuti', 'proses'], true) || ($statistics[$value] ?? 0) > 0) {
             $cards[$value] = $label;
         }
     }

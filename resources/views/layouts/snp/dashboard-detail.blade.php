@@ -117,10 +117,7 @@
                                     <td><a class="snp-record-link" href="{{ $recordUrl }}">{{ $record->nomor_surat }}</a></td>
                                     <td class="snp-detail-subject">{{ $record->perihal_surat ?: '-' }}</td>
                                     @if ($isProcess)
-                                        @php
-                                            $stage = $record->getRelations()['tahapAktif'] ?? null;
-                                            $deadline = $stage ? $stage->jatuh_tempo : $record->jth_tempo;
-                                        @endphp
+                                        @php($deadline = $item['deadline'])
                                         <td class="snp-detail-subject">
                                             {{ Str::limit(trim(strip_tags($item['butir']->butir_snp ?? '')), 170) ?: '-' }}
                                             <a class="snp-record-link snp-butir-link" href="{{ $recordUrl }}">Lihat butir</a>
@@ -149,7 +146,7 @@
                                             <td>{{ $number($rowCounts['selesai']) }}</td>
                                             <td>{{ $number($rowCounts['tidak_dapat']) }}</td>
                                             <td>{{ $number($entry['items']->count()) }}</td>
-                                            <td><span class="snp-detail-state">{{ \App\Enums\SuratStatus::labelFor($record->status) }}</span></td>
+                                            <td><span class="snp-detail-state">{{ $record->statusLabel() }}</span></td>
                                         @endif
                                     @endif
                                 </tr>

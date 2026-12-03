@@ -17,6 +17,7 @@ use App\Models\SnpRecord;
 use App\Models\UnitKerja;
 use App\Models\User;
 use App\Services\IsianUnitTahapService;
+use App\Services\SnpButirWorkflow;
 use App\Services\SuratAwalStatusService;
 use App\Services\SuratTanggalService;
 use Illuminate\Http\Request;
@@ -206,7 +207,7 @@ class DashboardController extends Controller
             'selesai_tuntas' => $this->countButirsByStatus($module, $filters, 'selesai_tuntas'),
         ];
         $letterStatus = in_array($typeCode, ['snp', 'djsn'], true);
-        $closedLetters = ($statusSurat['tindak_lanjut_sesuai'] ?? 0) + ($statusSurat['tidak_dapat_ditindaklanjuti'] ?? 0) + ($statusSurat['tuntas'] ?? 0);
+        $closedLetters = ($statusSurat['tindak_lanjut_sesuai'] ?? 0) + ($statusSurat['tidak_dapat_ditindaklanjuti'] ?? 0) + ($statusSurat['tuntas'] ?? 0) + ($statusSurat['selesai'] ?? 0);
         $progress = $letterStatus
             ? ($totalSurat > 0 ? round($closedLetters / $totalSurat * 100, 1) : 0)
             : ($totalButir > 0 ? round($statusButir['selesai_tuntas'] / $totalButir * 100, 1) : 0);
@@ -282,8 +283,11 @@ class DashboardController extends Controller
     private function countOverdueButirs(array $module, array $filters): int
     {
         if (in_array($module['record_model'], [SnpRecord::class, DjsnRecord::class], true)) {
-            if (IsianUnitTahapService::enabled()) {
-                $code = $module['record_model'] === SnpRecord::class ? 'snp' : 'djsn';
+            $code = $module['record_model'] === SnpRecord::class ? 'snp' : 'djsn';
+            if ($code === 'snp' && SnpButirWorkflow::enabled()) {
+                return $this->butirQuery($module, $filters)->whereKey(app(SuratTanggalService::class)->lateButirIds())->count();
+            }
+            if (IsianUnitTahapService::enabled($code)) {
                 $ids = app(SuratTanggalService::class)->lateRecordIds($code);
 
                 return $this->butirQuery($module, $filters)->whereHas($module['record_relation'], fn ($record) => $record
@@ -317,8 +321,11 @@ class DashboardController extends Controller
                 $module = $modules[$typeCode];
                 $letterStatus = in_array($typeCode, ['snp', 'djsn'], true);
 
+                $perButir = $typeCode === 'snp' && SnpButirWorkflow::enabled();
+
                 return $this->butirQuery($module, $filters)
                     ->with([$module['record_relation'], 'butirPics'])
+                    ->when($perButir, fn ($query) => $query->whereNull('closed_review_id')->with(['tahapAktif.riwayatTanggal', 'reviews']))
                     ->where(function ($query) use ($module, $letterStatus): void {
                         $query
                             ->whereHas($module['record_relation'], function ($recordQuery) use ($letterStatus): void {
@@ -339,23 +346,25 @@ class DashboardController extends Controller
                     ->latest()
                     ->limit(5)
                     ->get()
-                    ->map(function ($butir) use ($typeCode, $module, $sender): array {
+                    ->map(function ($butir) use ($typeCode, $module, $sender, $perButir): array {
                         $record = $butir->{$module['record_relation']};
                         $letterStatus = in_array($typeCode, ['snp', 'djsn'], true);
                         $recipientEmails = $this->picEmailsForButir($butir);
+                        $dates = app(SuratTanggalService::class);
+                        $deadline = $perButir ? $dates->deadline($butir->tahapAktif, $butir) : $dates->recordDeadline($record);
 
                         return [
                             'id' => $record->{$module['record_key']},
                             'jenis' => $module['label'],
                             'butir' => $butir->{$module['butir_key']},
                             'perihal' => str($record->perihal_surat ?? '-')->limit(60)->toString(),
-                            'status' => $letterStatus ? SuratStatus::labelFor($record->status) : $this->statusLabel($butir->status),
+                            'status' => $letterStatus ? $this->letterStatusLabel($record) : $this->statusLabel($butir->status),
                             'status_class' => $this->statusClass($letterStatus ? $record->status : $butir->status),
-                            'jatuh_tempo' => app(SuratTanggalService::class)->recordDeadline($record)?->format('d/m/Y') ?? '-',
+                            'jatuh_tempo' => $deadline?->format('d/m/Y') ?? '-',
                             'reminder_mailto' => $this->reminderMailto($recipientEmails, $sender, $record, $butir, $module),
                             'reminder_gmail_url' => $this->reminderGmailUrl($recipientEmails, $sender, $record, $butir, $module),
                             'reminder_recipients' => $recipientEmails,
-                            'timestamp' => app(SuratTanggalService::class)->recordDeadline($record)?->timestamp ?? PHP_INT_MAX,
+                            'timestamp' => $deadline?->timestamp ?? PHP_INT_MAX,
                             'type_code' => $typeCode,
                         ];
                     });
@@ -430,7 +439,7 @@ class DashboardController extends Controller
             'No Surat: '.$record->{$module['record_key']},
             'ID Butir: '.$butir->{$module['butir_key']},
             'Perihal: '.($record->perihal_surat ?? '-'),
-            'Status: '.(in_array($module['record_model'], [SnpRecord::class, DjsnRecord::class], true) ? SuratStatus::labelFor($record->status) : $this->statusLabel($butir->status)),
+            'Status: '.(in_array($module['record_model'], [SnpRecord::class, DjsnRecord::class], true) ? $this->letterStatusLabel($record) : $this->statusLabel($butir->status)),
             'Jatuh Tempo: '.(app(SuratTanggalService::class)->recordDeadline($record)?->format('d/m/Y') ?? '-'),
             '',
             'Dikirim oleh: '.$sender->email,
@@ -464,7 +473,7 @@ class DashboardController extends Controller
             'No Surat: '.$record->{$module['record_key']},
             'ID Butir: '.$butir->{$module['butir_key']},
             'Perihal: '.($record->perihal_surat ?? '-'),
-            'Status: '.(in_array($module['record_model'], [SnpRecord::class, DjsnRecord::class], true) ? SuratStatus::labelFor($record->status) : $this->statusLabel($butir->status)),
+            'Status: '.(in_array($module['record_model'], [SnpRecord::class, DjsnRecord::class], true) ? $this->letterStatusLabel($record) : $this->statusLabel($butir->status)),
             'Jatuh Tempo: '.(app(SuratTanggalService::class)->recordDeadline($record)?->format('d/m/Y') ?? '-'),
             '',
             'Dikirim oleh: '.$sender->email,
@@ -514,6 +523,11 @@ class DashboardController extends Controller
                 });
             }
         }
+    }
+
+    private function letterStatusLabel(SnpRecord|DjsnRecord $record): string
+    {
+        return $record instanceof SnpRecord ? $record->statusLabel() : SuratStatus::labelFor($record->status);
     }
 
     private function statusLabel(?string $status): string

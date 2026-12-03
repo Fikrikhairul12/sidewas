@@ -16,13 +16,14 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\LazyCollection;
 use Illuminate\Validation\ValidationException;
 
 class SuratTanggalService
 {
     public function enabled(string $connection): bool
     {
-        return IsianUnitTahapService::enabled() && DB::connection($connection)->getSchemaBuilder()->hasTable('tb_surat_tanggal_riwayat');
+        return IsianUnitTahapService::enabled($connection) && DB::connection($connection)->getSchemaBuilder()->hasTable('tb_surat_tanggal_riwayat');
     }
 
     public function suggestedDate(): string
@@ -35,15 +36,36 @@ class SuratTanggalService
         return Carbon::parse($date, 'Asia/Jakarta')->endOfDay();
     }
 
-    public function deadline(?SuratTahap $stage): ?Carbon
+    public function deadline(?SuratTahap $stage, SnpButir|DjsnButir|null $butir = null): ?Carbon
     {
-        return $stage?->tanggal_ditetapkan_at !== null && $stage->jatuh_tempo !== null
+        if ($stage === null) {
+            return null;
+        }
+        if ($butir instanceof SnpButir && ! $stage->butir_snp_id && SnpButirWorkflow::enabled()
+            && $stage->tahap_proses === TahapProses::TindakLanjut) {
+            $approvals = $stage->riwayatTanggal->where('jenis', 'pengajuan_disetujui');
+            $ownApproval = $approvals->whereIn('review_id', $butir->reviews->pluck('id'))->last();
+            if ($ownApproval !== null) {
+                return $this->endOfDate($ownApproval->tanggal_baru->toDateString());
+            }
+            $base = $approvals->first()?->tanggal_lama;
+            if ($base !== null) {
+                return $this->endOfDate($base->toDateString());
+            }
+        }
+
+        return $stage->tanggal_ditetapkan_at !== null && $stage->jatuh_tempo !== null
             ? $this->endOfDate($stage->jatuh_tempo->toDateString()) : null;
     }
 
     public function recordDeadline(Model $record): ?Carbon
     {
-        if (IsianUnitTahapService::enabled() && ($record instanceof SnpRecord || $record instanceof DjsnRecord)) {
+        if ($record instanceof SnpRecord && SnpButirWorkflow::enabled()) {
+            $butir = $this->nearestButir($record);
+
+            return $this->deadline($butir?->tahapAktif, $butir);
+        }
+        if (IsianUnitTahapService::enabled($record->getConnectionName()) && ($record instanceof SnpRecord || $record instanceof DjsnRecord)) {
             return $this->deadline($record->tahapAktif ?? $record->tahapanProses->firstWhere('tahap_proses', TahapProses::TanggapanAwal));
         }
 
@@ -58,6 +80,12 @@ class SuratTanggalService
         }
         $butir->getConnection()->transaction(function () use ($butir): void {
             $record = $butir->record()->lockForUpdate()->firstOrFail();
+            if ($butir instanceof SnpButir && SnpButirWorkflow::enabled()) {
+                $butir->setRelation('record', $record);
+                app(SnpButirWorkflow::class)->prepareInitial($butir, $butir->created_by);
+
+                return;
+            }
             if ($record->isWorkflowClosed() || $record->pernah_terbit || $record->putaran_aktif_id !== null) {
                 return;
             }
@@ -92,8 +120,10 @@ class SuratTanggalService
         }
         $butir->getConnection()->transaction(function () use ($butir, $pic): void {
             $record = $butir->record()->lockForUpdate()->firstOrFail();
-            $stage = $record->tahapanProses()->where('tahap_proses', TahapProses::TanggapanAwal->value)->lockForUpdate()->first();
-            if ($record->isWorkflowClosed() || $record->putaran_aktif_id !== null || $stage === null
+            $scoped = $butir instanceof SnpButir && SnpButirWorkflow::enabled();
+            $stage = $scoped ? $butir->tahapAktif()->where('butir_snp_id', $butir->id)->lockForUpdate()->first()
+                : $record->tahapanProses()->where('tahap_proses', TahapProses::TanggapanAwal->value)->lockForUpdate()->first();
+            if ($record->isWorkflowClosed() || ($scoped ? $butir->closed_review_id !== null : $record->putaran_aktif_id !== null) || $stage === null
                 || $stage->archived_at !== null || $stage->mulai_at !== null || $stage->tanggal_ditetapkan_at !== null
                 || ! ($stage->bukti_tanggal['menunggu_publikasi_R5'] ?? false)) {
                 return;
@@ -105,7 +135,9 @@ class SuratTanggalService
                 'bukti_tanggal' => array_merge($stage->bukti_tanggal ?? [], ['aturan' => 'BRD_1_4_R5', 'menunggu_publikasi_R5' => false,
                     'butir_id' => $butir->id, 'butir_pic_id' => $pic->id, 'tersedia_at' => $start->toISOString()]),
             ]);
-            $record->forceFill(['tahap_aktif_id' => $stage->id])->save();
+            if (! $scoped) {
+                $record->forceFill(['tahap_aktif_id' => $stage->id])->save();
+            }
             $this->history($stage, 'publikasi_awal', 'publikasi:'.$stage->id, null, $stage->jatuh_tempo->toDateString(),
                 'Batas respons awal 14 hari kalender sejak butir pertama tersedia bagi unit.', Auth::id() ?? $pic->created_by, ['butir_id' => $butir->id, 'butir_pic_id' => $pic->id]);
             app(SuratAwalStatusService::class)->synchronizeRecord($record);
@@ -113,12 +145,12 @@ class SuratTanggalService
     }
 
     /** @param array<string, mixed> $data */
-    public function validateCompilation(?SuratTahap $stage, array $data): void
+    public function validateCompilation(?SuratTahap $stage, array $data, SnpButir|DjsnButir|null $butir = null): void
     {
         if (empty($data['ubah_tgl'])) {
             return;
         }
-        if ($stage?->tahap_proses !== TahapProses::TindakLanjut || $this->deadline($stage) === null) {
+        if ($stage?->tahap_proses !== TahapProses::TindakLanjut || $this->deadline($stage, $butir) === null) {
             throw ValidationException::withMessages(['ubah_tgl' => 'Pengajuan tanggal hanya untuk putaran Tindak Lanjut dengan jatuh tempo terverifikasi. Batas respons awal tidak dapat diubah.']);
         }
         validator($data, ['ubah_tgl' => ['required', 'date_format:Y-m-d', 'after:'.now('Asia/Jakarta')->toDateString()],
@@ -171,40 +203,58 @@ class SuratTanggalService
         }
         $stage = $review->tahapProses;
         $compilation = $review->kompilasiPutaran;
-        $oldDate = $stage->jatuh_tempo?->toDateString();
+        $scoped = $review instanceof SnpReview && SnpButirWorkflow::enabled();
+        $oldDate = $this->deadline($stage, $review->butir)?->toDateString();
         $compilation->forceFill(['status_pengajuan_tgl' => $decision, 'updated_by' => $user->id])->save();
-        if ($decision === 'disetujui') {
+        if ($decision === 'disetujui' && (! $scoped || $stage->butir_snp_id)) {
             $stage->saveTanggal(['jatuh_tempo' => $compilation->ubah_tgl, 'tanggal_ditetapkan_at' => now(), 'tanggal_ditetapkan_by' => $user->id]);
         }
         $this->history($stage, 'pengajuan_'.$decision, 'pengajuan:'.$compilation->id, $oldDate, $compilation->ubah_tgl->toDateString(),
             $data['alasan_keputusan_tgl'], $user->id, ['status' => $decision, 'alasan_pengajuan' => $compilation->alasan_pengajuan_tgl], $review);
     }
 
-    public function markSubmission(Model $source, SuratTahap $stage): void
+    public function markSubmission(Model $source, SuratTahap $stage, SnpButir|DjsnButir|null $butir = null): void
     {
         if (! $this->enabled($source->getConnectionName())) {
             return;
         }
-        $deadline = $this->deadline($stage);
+        $deadline = $this->deadline($stage, $butir);
         $source->forceFill(['jatuh_tempo_saat_pengisian' => $deadline?->toDateString(),
             'submitted_late_at' => $deadline !== null && now('Asia/Jakarta')->greaterThan($deadline) ? now() : null]);
     }
 
     /** @return array<string, mixed> */
-    public function presentation(SnpRecord|DjsnRecord $record, ?SuratTahap $stage = null): array
+    public function presentation(SnpRecord|DjsnRecord $record, ?SuratTahap $stage = null, SnpButir|DjsnButir|null $butir = null): array
     {
-        $stage ??= $record->tahapAktif ?? $record->tahapanProses->firstWhere('tahap_proses', TahapProses::TanggapanAwal);
-        $deadline = $this->deadline($stage);
-        $late = $stage !== null && ! $record->isWorkflowClosed() && $record->status !== 'tuntas' && $stage->archived_at === null
-            && (int) $record->tahap_aktif_id === (int) $stage->id && $stage->tahap_proses === TahapProses::TindakLanjut
-            && $deadline !== null && now('Asia/Jakarta')->greaterThan($deadline) && $this->hasOutstandingOrLate($record, $stage);
+        $scoped = $record instanceof SnpRecord && SnpButirWorkflow::enabled();
+        $recordSummary = $scoped && $butir === null && $stage === null;
+        if ($scoped) {
+            $butir ??= $stage === null ? $this->nearestButir($record) : null;
+            $stage ??= $butir?->tahapAktif;
+        } else {
+            $stage ??= $record->tahapAktif ?? $record->tahapanProses->firstWhere('tahap_proses', TahapProses::TanggapanAwal);
+        }
+        $deadline = $this->deadline($stage, $butir);
+        $late = $scoped ? ($recordSummary
+            ? $record->butirSnp->contains(fn (SnpButir $item): bool => $this->butirIsLate($item))
+            : ($butir instanceof SnpButir && $this->butirIsLate($butir, $stage)))
+            : $stage !== null && ! $record->isWorkflowClosed() && $record->status !== 'tuntas' && $stage->archived_at === null
+                && (int) $record->tahap_aktif_id === (int) $stage->id && $stage->tahap_proses === TahapProses::TindakLanjut
+                && $deadline !== null && now('Asia/Jakarta')->greaterThan($deadline) && $this->hasOutstandingOrLate($record, $stage);
+        $history = $stage === null || ! $this->enabled($record->getConnectionName()) ? collect() : $stage->riwayatTanggal;
+        if ($scoped && $butir instanceof SnpButir && ! $stage?->butir_snp_id) {
+            $reviewIds = $butir->reviews->pluck('id');
+            $history = $history->filter(fn ($entry): bool => ! str_starts_with($entry->jenis, 'pengajuan_') || $reviewIds->contains($entry->review_id));
+        }
+        $label = $stage === null ? ($record->isWorkflowClosed() && $scoped ? 'Semua butir selesai' : 'Belum ada tahap')
+            : app(ReviuTahapService::class)->label($stage, $butir);
 
         return [
-            'label' => $stage === null ? 'Belum ada tahap' : $stage->tahap_proses->label().($stage->tahap_proses === TahapProses::TindakLanjut ? ' Putaran '.$stage->nomor_putaran : ''),
+            'label' => $recordSummary && $butir !== null ? $label.' · '.$butir->id_butir_snp : $label,
             'mulai' => $stage?->mulai_at === null ? null : $stage->mulai_at->setTimezone('Asia/Jakarta')->format('d/m/Y H:i').' WIB',
             'batas' => $deadline === null ? null : $deadline->format('d/m/Y').' 23.59 WIB', 'verified' => $deadline !== null,
             'late' => $late, 'historis' => $record->jth_tempo?->format('d/m/Y'),
-            'history' => $stage === null || ! $this->enabled($record->getConnectionName()) ? [] : $stage->riwayatTanggal->map(fn ($entry): array => [
+            'history' => $history->values()->map(fn ($entry): array => [
                 'jenis' => str_replace('_', ' ', $entry->jenis), 'lama' => $entry->tanggal_lama?->format('d/m/Y') ?? '-',
                 'diterapkan' => $entry->jenis !== 'pengajuan_ditolak',
                 'baru' => $entry->tanggal_baru?->format('d/m/Y') ?? '-', 'alasan' => $entry->alasan,
@@ -214,20 +264,41 @@ class SuratTanggalService
         ];
     }
 
-    private function hasOutstandingOrLate(SnpRecord|DjsnRecord $record, SuratTahap $stage): bool
+    private function nearestButir(SnpRecord $record): ?SnpButir
+    {
+        $record->loadMissing(['butirSnp.tahapAktif.riwayatTanggal', 'butirSnp.reviews']);
+
+        return $record->butirSnp->whereNull('closed_review_id')->filter(fn (SnpButir $butir): bool => $butir->tahapAktif !== null)
+            ->sortBy(fn (SnpButir $butir): int => $this->deadline($butir->tahapAktif, $butir)?->timestamp ?? PHP_INT_MAX)->first();
+    }
+
+    private function butirIsLate(SnpButir $butir, ?SuratTahap $stage = null): bool
+    {
+        $stage ??= $butir->tahapAktif;
+        $deadline = $this->deadline($stage, $butir);
+
+        return $butir->closed_review_id === null && $stage?->tahap_proses === TahapProses::TindakLanjut
+            && (int) $butir->tahap_aktif_id === (int) $stage->id && $deadline !== null
+            && now('Asia/Jakarta')->greaterThan($deadline) && $this->hasOutstandingOrLate($butir->record, $stage, $butir);
+    }
+
+    private function hasOutstandingOrLate(SnpRecord|DjsnRecord $record, SuratTahap $stage, ?SnpButir $butir = null): bool
     {
         $db = $record->getConnection();
         foreach (['tb_tanggapan', 'tb_tindak_lanjut'] as $table) {
-            if ($db->table($table)->where('tahap_id', $stage->id)->whereNotNull('submitted_late_at')->exists()) {
+            if ($db->table($table)->where('tahap_id', $stage->id)->when($butir, fn ($query) => $query->where('id_butir_snp', $butir->id_butir_snp))->whereNotNull('submitted_late_at')->exists()) {
                 return true;
             }
         }
         $module = SuratTahap::moduleFor($record->getConnectionName());
         $assigned = $db->table('tb_butir_pic as p')->join('tb_butir_'.$module.' as b', 'p.id_butir_'.$module, '=', 'b.id_butir_'.$module)
-            ->where('b.id_'.$module, $record->{'id_'.$module})->whereIn('p.jenis_pic', ['utama', 'pendukung'])->whereNotNull('p.unit_kerja_id')
+            ->where('b.id_'.$module, $record->{'id_'.$module})->when($butir, fn ($query) => $query->where('b.id', $butir->id))->whereIn('p.jenis_pic', ['utama', 'pendukung'])->whereNotNull('p.unit_kerja_id')
             ->get(['p.id_butir_'.$module.' as butir_key', 'p.unit_kerja_id'])
             ->map(fn ($pic): string => $pic->butir_key.':'.$pic->unit_kerja_id);
         foreach ($stage->penugasan_unit ?? [] as $key => $units) {
+            if ($butir !== null && $key !== $butir->id_butir_snp) {
+                continue;
+            }
             foreach ($units as $unit) {
                 $assigned->push($key.':'.$unit['id']);
             }
@@ -239,8 +310,25 @@ class SuratTanggalService
     }
 
     /** @return list<int> */
+    public function lateButirIds(): array
+    {
+        return $this->lateSnpButirs()->pluck('id')->values()->all();
+    }
+
+    private function lateSnpButirs(): LazyCollection
+    {
+        return SnpButir::whereNull('closed_review_id')->whereHas('tahapAktif', fn (Builder $stage) => $stage
+            ->where('tahap_proses', TahapProses::TindakLanjut->value)->whereNotNull('tanggal_ditetapkan_at'))
+            ->with('record', 'tahapAktif.riwayatTanggal', 'reviews')->lazyById()
+            ->filter(fn (SnpButir $butir): bool => $this->butirIsLate($butir));
+    }
+
+    /** @return list<int> */
     public function lateRecordIds(string $module): array
     {
+        if ($module === 'snp' && SnpButirWorkflow::enabled()) {
+            return $this->lateSnpButirs()->pluck('record.id')->unique()->values()->all();
+        }
         $class = $module === 'snp' ? SnpRecord::class : DjsnRecord::class;
 
         return $class::with('tahapAktif')->whereNull('closed_at')->whereNotIn('status', ['tuntas', 'tindak_lanjut_sesuai', 'tidak_dapat_ditindaklanjuti'])
@@ -248,6 +336,14 @@ class SuratTanggalService
                 ->where('tahap_proses', TahapProses::TindakLanjut->value)->whereNull('archived_at')->whereNotNull('tanggal_ditetapkan_at')
                 ->where('jatuh_tempo', '<', now('Asia/Jakarta')->toDateString()))->get()
             ->filter(fn ($record): bool => $this->hasOutstandingOrLate($record, $record->tahapAktif))->pluck('id')->map(fn ($id): int => (int) $id)->all();
+    }
+
+    public function applyButirFilter(Builder $query, string $value): void
+    {
+        if (in_array($value, ['terlambat', 'tidak_terlambat'], true)) {
+            $ids = $this->lateButirIds();
+            $value === 'terlambat' ? $query->whereKey($ids) : $query->whereKeyNot($ids);
+        }
     }
 
     public function applyFilter(Builder $query, string $value): void

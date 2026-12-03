@@ -2,7 +2,7 @@
     <div data-workflow-page x-data="reviuBahanPage({ status: 'belum_ditanggapi', deliverables: '', status_pengajuan_tgl: 'pending' })" @keydown.escape.window="openModal = false" class="space-y-6">
         <div class="rounded-2xl border border-blue-100 bg-white p-6 shadow-sm">
             <p class="text-sm font-semibold text-blue-700">{{ $moduleLabel }}</p>
-            <h1 class="mt-2 text-3xl font-bold text-slate-800">Reviu Tanggapan{{ \App\Services\IsianUnitTahapService::enabled() ? ' & Tindak Lanjut' : '' }} {{ strtoupper($module) }}</h1>
+            <h1 class="mt-2 text-3xl font-bold text-slate-800">Reviu Tanggapan{{ \App\Services\IsianUnitTahapService::enabled($module) ? ' & Tindak Lanjut' : '' }} {{ strtoupper($module) }}</h1>
             <p class="mt-2 text-sm text-slate-500">Reviu dilakukan oleh komite berwenang atas kompilasi pada tahap dan putaran yang sedang diproses.</p>
         </div>
         @if (session('success'))
@@ -29,11 +29,14 @@
                         @forelse ($reviews as $review)
                             @php
                                 $materials = $previewBahan[$review->id];
-                                $revised = \App\Services\IsianUnitTahapService::enabled();
+                                $perButir = $module === 'snp' && \App\Services\SnpButirWorkflow::enabled();
+                                $revised = \App\Services\IsianUnitTahapService::enabled($module);
                                 $compilation = $materials['compilation'] !== null ? $review->kompilasiPutaran : null;
                                 $legacySource = $review->tahap_review === 'tindak_lanjut' ? $review->tindakLanjut : $review->tanggapan;
                                 $number = $review->putaran?->nomor_putaran;
-                                $roundLabel = $materials['round_label'] ?? ($number ? 'Putaran '.$number : 'Putaran awal');
+                                $roundLabel = $perButir && $review->tahapProses
+                                    ? app(\App\Services\ReviuTahapService::class)->label($review->tahapProses, $review->butir)
+                                    : ($materials['round_label'] ?? ($number ? 'Putaran '.$number : 'Putaran awal'));
                                 $butirContent = $materials['butir_content'] ?? $review->butir?->{'butir_'.$module} ?? '';
                                 $payload = [
                                     'preview' => $materials,
@@ -57,11 +60,13 @@
                                 <td class="px-6 py-5 align-top">
                                     <p class="font-bold text-blue-700">{{ $materials['letter_number'] ?? $review->butir?->record?->nomor_surat }}</p>
                                     <p class="mt-2 text-xs text-slate-600">{{ $review->{'id_butir_'.$module} }} · {{ $roundLabel }}</p>
-                                    @if ($review->putaran?->archived_at)
+                                    @if ($perButir ? (int) $review->tahap_id !== (int) $review->butir?->tahap_aktif_id : $review->putaran?->archived_at)
                                         <p class="mt-2 text-xs font-semibold text-slate-500">Putaran lama (terkunci)</p>
                                     @endif
-                                    <p class="mt-2 text-xs text-slate-600">Status Surat: {{ \App\Enums\SuratStatus::labelFor($review->butir?->record?->status) }}</p>
-                                    @if ($review->butir?->record?->closed_at)
+                                    <p class="mt-2 text-xs text-slate-600">Status Surat: {{ $perButir ? \App\Services\SnpButirWorkflow::statusLabel($review->butir?->record?->status) : \App\Enums\SuratStatus::labelFor($review->butir?->record?->status) }}</p>
+                                    @if ($perButir && $review->butir?->closed_review_id)
+                                        <p class="mt-2 text-xs font-semibold text-blue-700">Butir ditutup · {{ app(\App\Services\SnpButirWorkflow::class)->closedLabel($review->butir) }}</p>
+                                    @elseif (!$perButir && $review->butir?->record?->closed_at)
                                         <p class="mt-2 text-xs font-semibold text-blue-700">Close · {{ $review->butir->record->closed_at->format('d/m/Y H:i') }}. Bahan dan keputusan reviu terkunci.</p>
                                     @endif
                                     @if ($module === 'snp' && $review->tanggal_reviu)
@@ -69,7 +74,7 @@
                                     @endif
                                     <p class="mt-2 text-xs text-slate-600">Komite: {{ $review->komite?->nama_komite ?? 'Belum ditetapkan' }}</p>
                                     <x-butir-preview class="mt-3" :content="$butirContent" :butir-id="$review->{'id_butir_'.$module}" />
-                                    @if ($revised)<x-surat-tenggat :record="$review->butir->record" :stage="$review->tahapProses" />@endif
+                                    @if ($revised)<x-surat-tenggat :record="$review->butir->record" :stage="$review->tahapProses" :butir="$review->butir" />@endif
                                 </td>
                                 <td class="px-6 py-5 align-top text-sm">
                                     @if ($compilation)
@@ -132,7 +137,7 @@
             <div class="w-full max-w-3xl rounded-2xl bg-white p-6 shadow-2xl" role="dialog" aria-modal="true" aria-label="Reviu tanggapan">
                 <div class="mb-5 flex justify-between gap-4">
                     <div>
-                        <h2 class="text-xl font-bold text-slate-800">Reviu {{ \App\Services\IsianUnitTahapService::enabled() ? 'Tanggapan & Tindak Lanjut' : 'Tanggapan' }}</h2>
+                        <h2 class="text-xl font-bold text-slate-800">Reviu {{ \App\Services\IsianUnitTahapService::enabled($module) ? 'Tanggapan & Tindak Lanjut' : 'Tanggapan' }}</h2>
                         <p data-workflow-context class="mt-1 text-sm text-slate-500" x-text="selected.butir_id + ' · ' + selected.round_label"></p>
                     </div>
                     <button type="button" @click="openModal = false" aria-label="Tutup modal" class="text-2xl text-slate-500">&times;</button>
@@ -155,13 +160,13 @@
                         <input type="file" name="dokumen_memo" accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png" class="w-full rounded-xl border p-3">
                     @endif
                     <p class="mt-1 text-xs text-slate-500">PDF, Word, Excel, JPG, PNG. Maksimal 5 MB per berkas.</p>
-                    <template x-if="selected.ubah_tgl{{ \App\Services\IsianUnitTahapService::enabled() ? ' && selected.can_decide_date' : '' }}">
+                    <template x-if="selected.ubah_tgl{{ \App\Services\IsianUnitTahapService::enabled($module) ? ' && selected.can_decide_date' : '' }}">
                         <div class="mt-5">
                             <label class="mb-2 block text-sm font-semibold" x-text="'Pengajuan Jatuh Tempo: ' + selected.ubah_tgl"></label>
                             <select name="status_pengajuan_tgl" x-model="selected.status_pengajuan_tgl" class="w-full rounded-xl border-slate-300">
                                 <option value="pending">Pending</option><option value="disetujui">Disetujui</option><option value="ditolak">Ditolak</option>
                             </select>
-                            @if (\App\Services\IsianUnitTahapService::enabled())
+                            @if (\App\Services\IsianUnitTahapService::enabled($module))
                                 <p class="mt-2 text-xs text-slate-500" x-text="'Alasan pengajuan: ' + selected.date_proposal_reason"></p>
                                 <label class="mt-3 block text-sm font-semibold">Alasan keputusan tanggal
                                     <textarea name="alasan_keputusan_tgl" x-model="selected.alasan_keputusan_tgl" :required="['disetujui', 'ditolak'].includes(selected.status_pengajuan_tgl)" maxlength="2000" rows="2" class="mt-2 w-full rounded-xl border-slate-300"></textarea>
@@ -182,7 +187,7 @@
                             </div>
                         </template>
                     @endif
-                    @if (\App\Services\IsianUnitTahapService::enabled())
+                    @if (\App\Services\IsianUnitTahapService::enabled($module))
                         <template x-if="selected.status === 'tindak_lanjut_belum_sesuai'">
                             <div class="mt-5 rounded-xl border border-blue-100 bg-blue-50 p-4" data-next-deadline>
                                 <label class="block text-sm font-semibold">Jatuh Tempo Tindak Lanjut Putaran Berikutnya

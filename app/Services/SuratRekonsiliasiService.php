@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\TahapProses;
 use App\Models\KompilasiBahan;
 use App\Models\LogActivity;
+use App\Models\SnpRecord;
 use App\Models\SuratRekonsiliasi;
 use App\Models\SuratTahap;
 use App\Models\UnitKerja;
@@ -64,7 +65,10 @@ class SuratRekonsiliasiService
                     $stage = $compilation->tahapProses;
                 } else {
                     $closed = $record->isWorkflowClosed() || $record->status === 'tuntas';
-                    if (! $closed && ($stage === null || $stage->archived_at === null || (int) $record->tahap_aktif_id === (int) $stage->id)) {
+                    $active = $record instanceof SnpRecord && SnpButirWorkflow::enabled()
+                        ? $record->butirSnp()->whereNull('closed_review_id')->where('tahap_aktif_id', $stage?->id)->exists()
+                        : (int) $record->tahap_aktif_id === (int) $stage?->id;
+                    if (! $closed && ($stage === null || $stage->archived_at === null || $active)) {
                         $this->reject('Arsip historis hanya untuk surat selesai atau tahap lama yang sudah terkunci. Tahap aktif tidak boleh diarsipkan untuk melewati pemeriksaan.');
                     }
                 }
@@ -88,6 +92,9 @@ class SuratRekonsiliasiService
                     $this->registerProvenInputs($record, $stage, true);
                     if ($changes['record'] !== []) {
                         $db->table('tb_record')->where('id', $record->id)->update($changes['record']);
+                    }
+                    if (isset($changes['butir_id'])) {
+                        $db->table('tb_butir_snp')->where('id', $changes['butir_id'])->update(['tahap_aktif_id' => $stage->id]);
                     }
                 } elseif ($input['action'] === 'konfirmasi_tanggal') {
                     $db->table('tb_surat_tahap')->where('id', $stage->id)->update($changes + [
@@ -150,15 +157,30 @@ class SuratRekonsiliasiService
         }
         validator($details, ['nomor_putaran' => ['required', 'integer', 'min:0'], 'aktif' => ['required', 'boolean']])->validate();
         $number = (int) $details['nomor_putaran'];
+        $scoped = $record instanceof SnpRecord && SnpButirWorkflow::enabled();
         if ($stage->nomor_putaran !== null && $stage->nomor_putaran !== $number
             || $stage->tahap_proses === TahapProses::TanggapanAwal && $number !== 0
             || $stage->tahap_proses === TahapProses::TindakLanjut && $number < 1
-            || $stage->newQuery()->where('record_id', $record->id)->where('tahap_proses', $stage->tahap_proses->value)->where('nomor_putaran', $number)->where('id', '!=', $stage->id)->exists()) {
+            || $stage->newQuery()->where('record_id', $record->id)->where('tahap_proses', $stage->tahap_proses->value)->where('nomor_putaran', $number)->where('id', '!=', $stage->id)
+                ->when($scoped, fn ($query) => $query->where('butir_snp_id', $stage->butir_snp_id))->exists()) {
             $this->reject('Nomor putaran bertentangan dengan identitas lama atau tahap lainnya.');
         }
         $this->registerProvenInputs($record, $stage, false);
         $root = [];
-        if ($details['aktif']) {
+        $butirId = null;
+        if ($scoped && $details['aktif']) {
+            validator($details, ['butir_id' => ['required', 'integer', 'min:1']])->validate();
+            $butir = $record->butirSnp()->findOrFail($details['butir_id']);
+            $butir->setRelation('record', $record);
+            $workflow = app(SnpButirWorkflow::class);
+            if ($butir->closed_review_id !== null || ! $workflow->matches($butir, $stage) || $stage->putaranAsal === null
+                || $stage->butir_snp_id && $stage->archived_at !== null
+                || $butir->tahap_aktif_id !== null && (int) $butir->tahap_aktif_id !== (int) $stage->id
+                || ! $stage->butir_snp_id && ! $workflow->stages($butir)->contains('id', $stage->id)) {
+                $this->reject('Tahap aktif harus didukung oleh riwayat butir terbuka yang sama.');
+            }
+            $butirId = $butir->id;
+        } elseif ($details['aktif']) {
             $round = $stage->putaranAsal;
             if ($record->isWorkflowClosed() || $record->status === 'tuntas' || $stage->archived_at !== null || $round === null || $round->archived_at !== null
                 || $record->tahap_aktif_id !== null && (int) $record->tahap_aktif_id !== (int) $stage->id
@@ -175,7 +197,7 @@ class SuratRekonsiliasiService
             }
         }
 
-        return ['stage' => ['nomor_putaran' => $number, 'status_pemetaan' => 'terpetakan'], 'record' => $root];
+        return ['stage' => ['nomor_putaran' => $number, 'status_pemetaan' => 'terpetakan'], 'record' => $root, ...($butirId === null ? [] : ['butir_id' => $butirId])];
     }
 
     /** @param array<string, mixed> $details

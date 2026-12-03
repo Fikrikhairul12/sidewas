@@ -57,16 +57,24 @@ class SnpDashboard
     /** @return array{entries: Collection, units: Collection, committeeLabels: array<int, string>} */
     public function snapshot(?string $period, bool $includeDetail = false): array
     {
-        $entries = $this->records($period, $includeDetail)->keyBy('id')->map(function (SnpRecord $record) use ($includeDetail): array {
+        $perButir = SnpButirWorkflow::enabled();
+        $entries = $this->records($period, $includeDetail, $perButir)->keyBy('id')->map(function (SnpRecord $record) use ($includeDetail, $perButir): array {
             $letterYear = $record->tanggal_surat?->year ?? 0;
             $legacyRound = $record->putaran->first()?->id;
-            $initialStage = ($record->getRelations()['tahapanProses'] ?? null)?->first()?->id;
-            $active = $this->activeContext($record, $legacyRound);
-            $items = $record->butirSnp->map(function (SnpButir $butir) use ($record, $active, $includeDetail): array {
+            $initialStages = ($record->getRelations()['tahapanProses'] ?? collect())->pluck('id')->all();
+            $legacyActive = $this->activeContext($record, $legacyRound);
+            $items = $record->butirSnp->map(function (SnpButir $butir) use ($record, $legacyActive, $includeDetail, $perButir): array {
+                $butir->setRelation('record', $record);
+                $active = $perButir ? fn (Model $row): bool => $butir->tahap_aktif_id !== null && (int) $row->tahap_id === (int) $butir->tahap_aktif_id : $legacyActive;
+                $deadline = $includeDetail && $perButir
+                    ? app(SuratTanggalService::class)->deadline($butir->tahapAktif, $butir)
+                    : (($record->getRelations()['tahapAktif'] ?? null)?->jatuh_tempo ?? $record->jth_tempo);
+
                 return [
                     'record_id' => $record->id,
                     'butir' => $butir,
-                    'state' => $this->state($record, $butir, $active),
+                    'state' => $this->state($record, $butir, $active, $perButir),
+                    'deadline' => $deadline,
                     'deliverables' => $includeDetail
                         ? ($butir->reviews->first($active)?->deliverables ?: $butir->kompilasis->first($active)?->deliverables)
                         : null,
@@ -80,7 +88,7 @@ class SnpDashboard
                 'year' => $letterYear > 0 ? (string) $letterYear : 'Tanpa tanggal',
                 'area_id' => (int) ($record->cluster?->id ?? 0),
                 'responded' => $record->butirSnp->contains(fn (SnpButir $butir): bool => $butir->tanggapanUnit->contains(
-                    fn (SnpTanggapan $response): bool => $this->isInitialResponse($response, $initialStage, $legacyRound),
+                    fn (SnpTanggapan $response): bool => $this->isInitialResponse($response, $initialStages, $legacyRound),
                 )),
                 'items' => $items,
                 'counts' => $this->counts(1, $items),
@@ -146,7 +154,7 @@ class SnpDashboard
     }
 
     /** @return Collection<int, SnpRecord> */
-    private function records(?string $period, bool $includeDetail): Collection
+    private function records(?string $period, bool $includeDetail, bool $perButir): Collection
     {
         $query = SnpRecord::query();
         $hasStages = $query->getModel()->getConnection()->getSchemaBuilder()->hasColumn('tb_record', 'tahap_aktif_id');
@@ -164,6 +172,8 @@ class SnpDashboard
                 'cluster:id,nama_cluster',
                 'putaran' => fn ($rounds) => $rounds->select('id', 'record_id')->where('nomor_putaran', 0),
                 'butirSnp' => fn ($butirs) => $butirs->select('id', 'id_snp', 'id_butir_snp', 'status')
+                    ->when($perButir, fn ($query) => $query->addSelect('tahap_aktif_id', 'closed_review_id'))
+                    ->when($perButir && $includeDetail, fn ($query) => $query->with('tahapAktif.riwayatTanggal'))
                     ->when($includeDetail, fn ($query) => $query->addSelect('butir_snp'))
                     ->where('status', '!=', SuratStatus::Draft->value)
                     ->with([
@@ -181,12 +191,12 @@ class SnpDashboard
             ->get();
     }
 
-    private function isInitialResponse(SnpTanggapan $response, ?int $initialStage, ?int $legacyRound): bool
+    private function isInitialResponse(SnpTanggapan $response, array $initialStages, ?int $legacyRound): bool
     {
         $stage = $response->getRawOriginal('tahap_id');
 
         return $stage !== null
-            ? (int) $stage === $initialStage
+            ? in_array((int) $stage, $initialStages, true)
             : $response->putaran_id === null || (int) $response->putaran_id === $legacyRound;
     }
 
@@ -201,15 +211,17 @@ class SnpDashboard
                 && ((int) $row->putaran_id === (int) $round || ($record->putaran_aktif_id === null && $row->putaran_id === null));
     }
 
-    private function state(SnpRecord $record, SnpButir $butir, Closure $active): string
+    private function state(SnpRecord $record, SnpButir $butir, Closure $active, bool $perButir): string
     {
         $review = $butir->reviews->first($active);
-        $decision = $record->statusSurat()?->isClosed() ? $record->status : $review?->status;
-        if ($decision === ReviuStatus::TidakDapatDitindaklanjuti->value || $butir->status === ReviuStatus::TidakDapatDitindaklanjuti->value) {
+        $decision = $perButir
+            ? ($butir->closed_review_id !== null ? $butir->reviews->firstWhere('id', $butir->closed_review_id)?->status : $review?->status)
+            : ($record->statusSurat()?->isClosed() ? $record->status : $review?->status);
+        if ($decision === ReviuStatus::TidakDapatDitindaklanjuti->value || ! $perButir && $butir->status === ReviuStatus::TidakDapatDitindaklanjuti->value) {
             return 'tidak_dapat';
         }
         if (in_array($decision, [ReviuStatus::TindakLanjutSesuai->value, 'selesai_tuntas'], true)
-            || $butir->status === 'selesai_tuntas' || $record->status === 'tuntas') {
+            || ! $perButir && ($butir->status === 'selesai_tuntas' || $record->status === 'tuntas')) {
             return 'selesai';
         }
         if (in_array($decision, [ReviuStatus::TindakLanjutBelumSesuai->value, 'dalam_proses_tindak_lanjut_direksi'], true)) {

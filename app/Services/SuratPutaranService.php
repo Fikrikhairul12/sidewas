@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\DjsnRecord;
+use App\Models\SnpButir;
 use App\Models\SnpRecord;
 use App\Models\SuratPutaran;
 use App\Models\SuratTahap;
@@ -101,14 +102,20 @@ class SuratPutaranService
             throw new InvalidArgumentException('Surat pemilik riwayat tidak ditemukan.');
         }
 
-        if (IsianUnitTahapService::enabled() && IsianUnitTahapService::isInput($model)) {
+        if (IsianUnitTahapService::enabled($module) && IsianUnitTahapService::isInput($model)) {
             app(IsianUnitTahapService::class)->prepareForSave($model, $record);
 
             return;
         }
 
-        if (IsianUnitTahapService::enabled() && $model->getTable() === 'tb_review') {
+        if (IsianUnitTahapService::enabled($module) && $model->getTable() === 'tb_review') {
             app(ReviuTahapService::class)->prepareForSave($model, $record);
+
+            return;
+        }
+
+        if ($module === 'snp' && $model->getTable() === 'tb_kompilasi' && SnpButirWorkflow::enabled()) {
+            $this->prepareSnpCompilation($model, $butir->id);
 
             return;
         }
@@ -178,6 +185,23 @@ class SuratPutaranService
             if ($model->getTable() !== 'tb_tanggapan') {
                 $this->assertNewEntryIsUnique($model, $butirColumn);
             }
+        }
+    }
+
+    private function prepareSnpCompilation(Model $compilation, int $butirId): void
+    {
+        $butir = SnpButir::findOrFail($butirId);
+        $workflow = app(IsianUnitTahapService::class);
+        $stage = $workflow->activeStage($butir);
+        if ($workflow->isClosed($butir) || $stage === null || ! $workflow->stageIsCurrent($butir, $stage)
+            || (int) $compilation->tahap_id !== (int) $stage->id || (int) $compilation->putaran_id !== (int) $stage->putaran_asal_id) {
+            throw new LogicException('Kompilasi hanya dapat disimpan pada tahap aktif butir yang terbuka.');
+        }
+        if ($compilation->exists && $compilation->isDirty(['id_butir_snp', 'putaran_id', 'tahap_id', 'tahap_kompilasi', 'putaran_tl'])) {
+            throw new LogicException('Identitas kompilasi pada butir dan tahap ini tidak boleh diganti.');
+        }
+        if (! $compilation->exists && $butir->kompilasis()->where('tahap_id', $stage->id)->exists()) {
+            throw new LogicException('Kompilasi pada butir dan tahap ini sudah tersedia.');
         }
     }
 

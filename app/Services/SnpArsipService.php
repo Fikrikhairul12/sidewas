@@ -40,6 +40,7 @@ class SnpArsipService
     public function simpan(array $data, User $user, ?SnpArsip $arsip = null): SnpArsip
     {
         $uuid = $arsip?->uuid ?? $data['uuid'];
+        $data['putaran'] = SnpArsip::pisahkanPutaran($data['putaran'], $data['butir'], $data['berkas']);
         $data = $this->normalisasiIsi($data, $uuid);
         $values = [
             ...array_replace(array_fill_keys(SnpArsip::SURAT_FIELDS, null), $data['surat']),
@@ -49,6 +50,9 @@ class SnpArsipService
             'riwayat_belum_lengkap' => $data['riwayat_belum_lengkap'],
         ];
         $connection = (new SnpArsip)->getConnection();
+        if ($connection->getSchemaBuilder()->hasColumn('tb_arsip_snp', 'status')) {
+            $values['status'] = (new SnpArsip($values))->statusSuratArsip();
+        }
 
         try {
             return $connection->transaction(function () use ($arsip, $uuid, $data, $user, $values, $connection): SnpArsip {
@@ -91,7 +95,7 @@ class SnpArsipService
             'versi' => $arsip?->versi,
             'surat' => $surat,
             'butir' => $arsip?->butir ?? [],
-            'putaran' => $arsip?->putaran ?? [['key' => Str::uuid()->toString(), 'nomor_putaran' => 0, 'mulai' => null, 'batas' => null, 'riwayat' => []]],
+            'putaran' => $arsip?->putaranPerButir() ?? [],
             'berkas' => collect($arsip?->berkas ?? [])->map(fn (array $document, string $slot): array => [
                 'nama' => $document['nama'],
                 'token' => $this->tokenDokumen($uuid, $document),

@@ -10,6 +10,7 @@ use App\Models\SnpButir;
 use App\Models\UnitKerja;
 use App\Models\User;
 use App\Services\IsianUnitTahapService;
+use App\Services\SnpButirWorkflow;
 use App\Services\SuratAwalStatusService;
 use App\Services\SuratTanggalService;
 use Illuminate\Database\Eloquent\Builder;
@@ -39,8 +40,18 @@ class IsianUnitTahapController extends Controller
         if (! $user->isSuperAdmin() && ! $user->hasRoleType('admin_'.$module)) {
             $query->whereHas('butirPics', fn ($pics) => $pics->whereIn('jenis_pic', ['utama', 'pendukung'])->whereIn('unit_kerja_id', $user->unitKerjaIds()));
         }
+        $perButir = $module === 'snp' && SnpButirWorkflow::enabled();
+        if ($perButir) {
+            $query->with(['tahapAktif.riwayatTanggal', 'keputusanPenutupan']);
+        }
         if ($type === TahapProses::TindakLanjut) {
-            $query->whereHas('record.tahapanProses', fn ($stages) => $stages->where('tahap_proses', $type->value));
+            if ($perButir) {
+                $query->where(fn (Builder $history) => $history->whereHas('tahapAktif', fn ($stage) => $stage->where('tahap_proses', $type->value))
+                    ->orWhereHas('tindakLanjuts')->orWhereHas('reviews', fn ($review) => $review->where('tahap_review', 'tindak_lanjut'))
+                    ->orWhereHas('kompilasis', fn ($compilation) => $compilation->where('tahap_kompilasi', 'tindak_lanjut')));
+            } else {
+                $query->whereHas('record.tahapanProses', fn ($stages) => $stages->where('tahap_proses', $type->value));
+            }
         }
         foreach (['tanggal_mulai' => '>=', 'tanggal_selesai' => '<='] as $field => $operator) {
             if ($request->filled($field)) {
@@ -77,9 +88,15 @@ class IsianUnitTahapController extends Controller
         }
         $service = app(IsianUnitTahapService::class);
         if ($request->filled('keterlambatan')) {
-            $query->whereHas('record', fn ($record) => app(SuratTanggalService::class)->applyFilter($record, $request->string('keterlambatan')->toString()));
+            $dates = app(SuratTanggalService::class);
+            $value = $request->string('keterlambatan')->toString();
+            if ($perButir) {
+                $dates->applyButirFilter($query, $value);
+            } else {
+                $query->whereHas('record', fn ($record) => $dates->applyFilter($record, $value));
+            }
         }
-        $this->filterStatus($query, $user, $type, (string) $request->input('status'));
+        $this->filterStatus($query, $user, $type, (string) $request->input('status'), $perButir);
         $entries = $query->latest('id')->paginate($perPage)->withQueryString()
             ->through(fn ($butir): array => ['butir' => $butir, 'state' => $service->presentation($butir, $user, $type)]);
         if ($pageSizeOptions !== []) {
@@ -130,17 +147,26 @@ class IsianUnitTahapController extends Controller
         return app(IsianUnitTahapService::class)->module($source);
     }
 
-    private function filterStatus(Builder $query, User $user, TahapProses $type, string $status): void
+    private function filterStatus(Builder $query, User $user, TahapProses $type, string $status, bool $perButir): void
     {
         if (! in_array($status, ['sudah', 'belum'], true)) {
             return;
         }
         $allUnits = $user->isSuperAdmin() || $user->hasRoleType('admin_'.$this->moduleFor($query->getModel()));
         $unitIds = $user->unitKerjaIds();
-        $scope = function (Builder $sources) use ($type, $allUnits, $unitIds): void {
-            $sources->whereHas('tahapProses', function (Builder $stage) use ($type): void {
+        if ($perButir && $status === 'belum') {
+            $query->whereNull('closed_review_id');
+            if ($type === TahapProses::TindakLanjut) {
+                $query->whereHas('tahapAktif', fn ($stage) => $stage->where('tahap_proses', $type->value));
+            }
+        }
+        $scope = function (Builder $sources) use ($type, $allUnits, $unitIds, $perButir): void {
+            if ($perButir && $type === TahapProses::TindakLanjut) {
+                $sources->whereColumn($sources->qualifyColumn('tahap_id'), 'tb_butir_snp.tahap_aktif_id');
+            }
+            $sources->whereHas('tahapProses', function (Builder $stage) use ($type, $perButir): void {
                 $stage->where('tahap_proses', $type->value);
-                if ($type === TahapProses::TindakLanjut) {
+                if (! $perButir && $type === TahapProses::TindakLanjut) {
                     $stage->whereHas('surat', fn ($record) => $record->whereColumn('tb_record.tahap_aktif_id', 'tb_surat_tahap.id'));
                 }
             });

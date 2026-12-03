@@ -5,7 +5,9 @@ namespace App\Models;
 use App\Models\Concerns\HasTanggapanUnit;
 use App\Models\Concerns\SyncsSuratAwalStatus;
 use App\Models\Concerns\TracksUser;
+use App\Services\SnpButirWorkflow;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class SnpButir extends Model
 {
@@ -26,9 +28,25 @@ class SnpButir extends Model
         'updated_by',
     ];
 
+    protected function casts(): array
+    {
+        return ['closed_at' => 'datetime'];
+    }
+
+    public function tahapAktif(): BelongsTo
+    {
+        return $this->belongsTo(SuratTahap::class, 'tahap_aktif_id');
+    }
+
+    public function keputusanPenutupan(): BelongsTo
+    {
+        return $this->belongsTo(SnpReview::class, 'closed_review_id');
+    }
+
     protected static function booted(): void
     {
-        static::creating(function ($butir) {
+        static::creating(function (self $butir): void {
+            abort_if(SnpButirWorkflow::enabled() && $butir->record?->isWorkflowClosed(), 422, 'Surat selesai. Butir baru tidak dapat ditambahkan.');
             if (empty($butir->id_butir_snp)) {
                 $butir->id_butir_snp = static::generateIdButirSnp($butir->id_snp);
             }

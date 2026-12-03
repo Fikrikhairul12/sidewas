@@ -4,10 +4,12 @@ namespace App\Models\Concerns;
 
 use App\Enums\SuratStatus;
 use App\Enums\TahapProses;
+use App\Models\SnpRecord;
 use App\Models\SuratPutaran;
 use App\Models\SuratRekonsiliasi;
 use App\Models\SuratTahap;
 use App\Services\IsianUnitTahapService;
+use App\Services\SnpButirWorkflow;
 use App\Services\SuratAwalStatusService;
 use App\Services\SuratTanggalService;
 use Illuminate\Database\Eloquent\Model;
@@ -63,7 +65,7 @@ trait HasSuratPutaran
     {
         return $this->getConnection()->transaction(function (): ?bool {
             $stored = $this->newQuery()->lockForUpdate()->find($this->getKey());
-            if ($stored?->getAttribute('closed_at') !== null) {
+            if ($stored?->closed_at !== null || $stored instanceof SnpRecord && $stored->status === SuratStatus::Selesai->value) {
                 throw new LogicException('Surat yang sudah ditutup harus tetap tersimpan sebagai riwayat.');
             }
             $stored?->assertCanDeleteWorkflow();
@@ -80,6 +82,10 @@ trait HasSuratPutaran
     public function assertCanDeleteWorkflow(): void
     {
         $db = $this->getConnection();
+        if ($this instanceof SnpRecord && SnpButirWorkflow::enabled()) {
+            abort_if($this->butirSnp()->whereNotNull('closed_review_id')->lockForUpdate()->first(['id']) !== null,
+                422, 'Surat memiliki butir yang sudah ditutup dan harus tetap tersimpan sebagai riwayat.');
+        }
         if (! $db->getSchemaBuilder()->hasColumn('tb_kompilasi', 'salinan_konteks')) {
             return;
         }
@@ -92,7 +98,7 @@ trait HasSuratPutaran
     public function lockForWorkflowMutation(): static
     {
         $record = $this->newQuery()->lockForUpdate()->findOrFail($this->getKey());
-        abort_if($record->closed_at !== null, 422, 'Surat sudah Close. Perekaman dan penugasan unit harus tetap tersimpan sebagai bahan riwayat.');
+        abort_if($record->closed_at !== null || $record instanceof SnpRecord && $record->status === SuratStatus::Selesai->value, 422, 'Surat sudah Close. Perekaman dan penugasan unit harus tetap tersimpan sebagai bahan riwayat.');
 
         return $record;
     }
@@ -119,7 +125,7 @@ trait HasSuratPutaran
 
     public function batasStatusAwal(): ?Carbon
     {
-        if (IsianUnitTahapService::enabled()) {
+        if (IsianUnitTahapService::enabled($this->getConnectionName())) {
             $stage = $this->tahapanProses->firstWhere('tahap_proses', TahapProses::TanggapanAwal);
 
             return app(SuratTanggalService::class)->deadline($stage);

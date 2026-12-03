@@ -29,6 +29,10 @@ class TanggapanUnitService
 
     public function currentRoundId(SnpButir|DjsnButir $butir): ?int
     {
+        if ($butir instanceof SnpButir && SnpButirWorkflow::enabled()) {
+            return $butir->tahapAktif?->putaran_asal_id;
+        }
+
         return $butir->record?->putaran_aktif_id
             ?? $butir->record?->putaran->firstWhere('nomor_putaran', 0)?->id;
     }
@@ -184,7 +188,7 @@ class TanggapanUnitService
     /** @return list<array<string, mixed>> */
     private function detailRounds(SnpButir|DjsnButir $butir, User $user, Collection $activeCards): array
     {
-        if (! ReviuPutaranService::enabled() || $butir->record === null) {
+        if (! ReviuPutaranService::enabled($butir->getConnectionName()) || $butir->record === null) {
             return [];
         }
         $module = $this->module($butir);
@@ -382,7 +386,7 @@ class TanggapanUnitService
 
     private function prepareLegacyNextStep(SnpButir|DjsnButir $butir, SnpTanggapan|DjsnTanggapan $response, User $user): void
     {
-        if (ReviuPutaranService::enabled()) {
+        if (ReviuPutaranService::enabled($butir->getConnectionName())) {
             return;
         }
         if ($this->hasReviewedMaterial($butir)) {

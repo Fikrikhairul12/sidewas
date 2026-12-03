@@ -24,8 +24,8 @@ class KompilasiTahapService
 
     public function stage(SnpButir|DjsnButir $butir): ?SuratTahap
     {
-        return $butir->record?->tahapAktif
-            ?? ($this->inputs->canStartInitial($butir) ? $butir->record->tahapanProses->firstWhere('tahap_proses', TahapProses::TanggapanAwal) : null);
+        return $this->inputs->activeStage($butir)
+            ?? (! $this->inputs->usesButirWorkflow($butir) && $this->inputs->canStartInitial($butir) ? $butir->record->tahapanProses->firstWhere('tahap_proses', TahapProses::TanggapanAwal) : null);
     }
 
     public function label(SnpButir|DjsnButir $butir): string
@@ -35,7 +35,7 @@ class KompilasiTahapService
             return $this->inputs->canStartInitial($butir) ? 'Tanggapan Awal' : 'Tahap perlu rekonsiliasi';
         }
 
-        return $stage->tahap_proses->label().($stage->tahap_proses === TahapProses::TindakLanjut ? ' Putaran '.($stage->nomor_putaran ?? '?') : '');
+        return $stage->tahap_proses->label().($stage->tahap_proses === TahapProses::TindakLanjut ? ' Putaran '.($this->inputs->roundNumber($butir, $stage) ?? '?') : '');
     }
 
     public function sources(SnpButir|DjsnButir $butir): Collection
@@ -57,7 +57,7 @@ class KompilasiTahapService
         $permission = 'canCreate'.ucfirst($this->inputs->module($butir)).'Kompilasi';
         $record = $butir->record;
         $stage = $this->stage($butir);
-        if (! $user->{$permission}() || $record === null || $record->isWorkflowClosed() || $record->status === 'tuntas'
+        if (! $user->{$permission}() || $record === null || $this->inputs->isClosed($butir) || $butir->status === 'draft' || $record->status === 'tuntas'
             || $butir->kompilasis->contains(fn ($row): bool => $row->tahap_id === null)
             || $butir->reviews->contains(fn ($row): bool => $row->tahap_id === null)
             || ! ($stage !== null && $this->inputs->stageIsCurrent($butir, $stage) || $this->inputs->canStartInitial($butir))) {
@@ -78,7 +78,7 @@ class KompilasiTahapService
     /** @param array<string, mixed> $data */
     public function compile(SnpButir|DjsnButir $butir, User $user, array $data, Request $request): SnpKompilasi|DjsnKompilasi
     {
-        abort_unless(IsianUnitTahapService::enabled(), 404);
+        abort_unless(IsianUnitTahapService::enabled($butir->getConnectionName()), 404);
         $permission = 'canCreate'.ucfirst($this->inputs->module($butir)).'Kompilasi';
         abort_unless($user->{$permission}(), 403);
         $copies = [];
@@ -88,7 +88,7 @@ class KompilasiTahapService
                 $this->inputs->lockButir($butir);
                 $stage = $this->inputs->activeStageForWrite($butir, $user);
                 $this->assertContext($butir, $user, $stage, $data);
-                app(SuratTanggalService::class)->validateCompilation($stage, $data);
+                app(SuratTanggalService::class)->validateCompilation($stage, $data, $butir);
                 $module = $this->inputs->module($butir);
                 $class = $stage->relatedClass('Kompilasi');
                 $compilation = $this->compilation($butir) ?? new $class;
@@ -159,7 +159,8 @@ class KompilasiTahapService
             || isset($data['putaran_id']) && (int) $data['putaran_id'] !== (int) $stage->putaran_asal_id
             || $stage->tahap_proses === TahapProses::TindakLanjut && empty($data['tahap_id']), 422, 'Tahap atau putaran telah berubah. Muat ulang halaman kompilasi.');
         $round = $butir->record->putaran->firstWhere('id', $stage->putaran_asal_id);
-        abort_unless($round !== null && $round->archived_at === null && ($round->isLegacy() || (int) $butir->record->putaran_aktif_id === (int) $round->id), 422, 'Putaran asal sudah terkunci atau tidak sesuai.');
+        abort_unless($round !== null && ($this->inputs->usesButirWorkflow($butir)
+            || $round->archived_at === null && ($round->isLegacy() || (int) $butir->record->putaran_aktif_id === (int) $round->id)), 422, 'Putaran asal sudah terkunci atau tidak sesuai.');
     }
 
     /** @param array<string, mixed> $data */

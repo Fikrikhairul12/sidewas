@@ -19,9 +19,10 @@ use Throwable;
 
 class IsianUnitTahapService
 {
-    public static function enabled(): bool
+    public static function enabled(?string $module = null): bool
     {
-        return (bool) config('sidewas.alur_revisi_enabled', false);
+        return (bool) config('sidewas.alur_revisi_enabled', false)
+            || in_array($module, ['snp', 'mysql_snp'], true) && SnpButirWorkflow::enabled();
     }
 
     public static function isInput(Model $model): bool
@@ -77,9 +78,39 @@ class IsianUnitTahapService
         return $this->sources($butir, $stage)->contains(fn ($source): bool => $this->sourceUnit($source, $butir) === null);
     }
 
+    public function usesButirWorkflow(SnpButir|DjsnButir $butir): bool
+    {
+        return $butir instanceof SnpButir && SnpButirWorkflow::enabled();
+    }
+
+    public function activeStage(SnpButir|DjsnButir $butir): ?SuratTahap
+    {
+        return $this->usesButirWorkflow($butir) ? app(SnpButirWorkflow::class)->active($butir) : $butir->record?->tahapAktif;
+    }
+
+    public function isClosed(SnpButir|DjsnButir $butir): bool
+    {
+        return $this->usesButirWorkflow($butir) ? $butir->closed_review_id !== null : ($butir->record?->isWorkflowClosed() ?? false);
+    }
+
+    public function roundNumber(SnpButir|DjsnButir $butir, SuratTahap $stage): ?int
+    {
+        return $this->usesButirWorkflow($butir) ? app(SnpButirWorkflow::class)->number($butir, $stage) : $stage->nomor_putaran;
+    }
+
+    public function afterClose(SnpButir|DjsnButir $butir, Model $source): bool
+    {
+        return $this->usesButirWorkflow($butir) ? app(SnpButirWorkflow::class)->isAfterClose($butir, $source) : $source->submitted_after_close_at !== null;
+    }
+
     public function canStartInitial(SnpButir|DjsnButir $butir): bool
     {
         $record = $butir->record;
+        if ($this->usesButirWorkflow($butir)) {
+            return $record !== null && $butir->status !== 'draft' && ! $this->isClosed($butir) && $butir->tahap_aktif_id === null
+                && $butir->tanggapanUnit->isEmpty() && $butir->tindakLanjuts->isEmpty()
+                && $butir->reviews->isEmpty() && $butir->kompilasis->isEmpty();
+        }
         $initial = $record?->tahapanProses->first(fn ($stage): bool => $stage->tahap_proses === TahapProses::TanggapanAwal);
 
         return $record !== null && ! $record->isWorkflowClosed() && $record->status !== 'tuntas'
@@ -94,8 +125,13 @@ class IsianUnitTahapService
     {
         $record = $butir->record;
 
-        return $record !== null && (int) $record->tahap_aktif_id === (int) $stage->id
-            && $stage->archived_at === null && $stage->nomor_putaran !== null && $stage->status_pemetaan === 'terpetakan'
+        $active = $this->usesButirWorkflow($butir)
+            ? (int) $butir->tahap_aktif_id === (int) $stage->id && app(SnpButirWorkflow::class)->matches($butir, $stage)
+                && (! $stage->butir_snp_id || $stage->archived_at === null)
+            : (int) $record?->tahap_aktif_id === (int) $stage->id && $stage->archived_at === null;
+
+        return $record !== null && $active && $butir->status !== 'draft'
+            && $stage->nomor_putaran !== null && $stage->status_pemetaan === 'terpetakan'
             && ! $this->hasUnknownUnits($butir, $stage)
             && ! $this->hasUnmappedInputs($butir);
     }
@@ -118,7 +154,7 @@ class IsianUnitTahapService
 
         $current = $this->stageIsCurrent($butir, $stage) || $stage->tahap_proses === TahapProses::TanggapanAwal && $this->canStartInitial($butir);
 
-        return $unit !== null && $current && ! $butir->record->isWorkflowClosed()
+        return $unit !== null && $current && ! $this->isClosed($butir)
             && ! $this->hasDecision($butir, $stage)
             && $this->sources($butir, $stage)->filter(fn ($row): bool => $this->sourceUnit($row, $butir) === $unit)->count() === 1
             && $this->canRepresent($user, $butir, $stage->tahap_proses, $unit);
@@ -127,14 +163,16 @@ class IsianUnitTahapService
     public function presentation(SnpButir|DjsnButir $butir, User $user, TahapProses $type): array
     {
         $module = $this->module($butir);
-        $stages = $butir->record->tahapanProses->filter(fn ($stage): bool => $stage->tahap_proses === $type)
+        $scoped = $this->usesButirWorkflow($butir);
+        $stages = ($scoped ? app(SnpButirWorkflow::class)->stages($butir) : $butir->record->tahapanProses)
+            ->filter(fn ($stage): bool => $stage->tahap_proses === $type)
             ->sortByDesc(fn ($stage): int => $stage->nomor_putaran ?? -1)->values();
-        $active = $stages->firstWhere('id', $butir->record->tahap_aktif_id);
+        $active = $stages->firstWhere('id', $this->activeStage($butir)?->id);
         $initial = $type === TahapProses::TanggapanAwal && $this->canStartInitial($butir);
         $stage = $active ?? $stages->first();
         $current = $stage !== null && $this->stageIsCurrent($butir, $stage);
         $open = $current || $initial;
-        if ($butir->record->isWorkflowClosed() && ($butir->record->closed_at === null
+        if (! $scoped && $butir->record->isWorkflowClosed() && ($butir->record->closed_at === null
             || (int) $butir->record->closed_putaran_id !== (int) ($stage?->putaran_asal_id ?? $butir->record->putaran_aktif_id
                 ?? $butir->record->putaran->firstWhere('nomor_putaran', 0)?->id))) {
             $open = false;
@@ -151,14 +189,15 @@ class IsianUnitTahapService
 
         return [
             'stage_id' => $stage?->id, 'available_pics' => $available, 'has_answer' => $answered->isNotEmpty(),
-            'is_current' => $open, 'closed' => $butir->record->isWorkflowClosed(),
+            'is_current' => $open, 'closed' => $this->isClosed($butir),
             'needs_reconciliation' => $this->hasUnmappedInputs($butir) || $stage?->status_pemetaan === 'perlu_rekonsiliasi'
                 || $stage !== null && $this->hasUnknownUnits($butir, $stage),
             'history' => $history,
             'detail' => ['butir_id' => $butir->id, 'butir_key' => $butir->{'id_butir_'.$module},
                 'butir_content' => $butir->{'butir_'.$module}, 'nomor_surat' => $butir->record->nomor_surat,
                 'type_label' => $type->label(), 'stages' => $history,
-                'closed_label' => $butir->record->isWorkflowClosed() ? SuratStatus::labelFor($butir->record->status) : null],
+                'closed_label' => $scoped ? app(SnpButirWorkflow::class)->closedLabel($butir)
+                    : ($this->isClosed($butir) ? SuratStatus::labelFor($butir->record->status) : null)],
         ];
     }
 
@@ -170,7 +209,7 @@ class IsianUnitTahapService
             $unit = $this->sourceUnit($source, $butir);
             $pic = $butir->butirPics->firstWhere('unit_kerja_id', $unit);
             $isResponse = $source->getTable() === 'tb_tanggapan';
-            $afterClose = $source->getAttribute('submitted_after_close_at') !== null;
+            $afterClose = $this->afterClose($butir, $source);
             $afterCompilation = $source->getAttribute('submitted_after_compilation_at') !== null;
 
             return [
@@ -196,13 +235,15 @@ class IsianUnitTahapService
 
         $current = $this->stageIsCurrent($butir, $stage) || $stage->tahap_proses === TahapProses::TanggapanAwal && $this->canStartInitial($butir);
 
+        $number = $this->roundNumber($butir, $stage);
+
         return [
             'id' => $stage->id, 'label' => $stage->tahap_proses->label().($stage->tahap_proses === TahapProses::TindakLanjut
-                ? ($stage->nomor_putaran === null ? ' (nomor belum terverifikasi)' : ' Putaran '.$stage->nomor_putaran) : ''),
+                ? ($number === null ? ' (nomor belum terverifikasi)' : ' Putaran '.$number) : ''),
             'is_current' => $current,
-            'dates' => app(SuratTanggalService::class)->presentation($butir->record, $stage),
-            'is_closed' => $current && $butir->record->isWorkflowClosed(),
-            'read_only' => ! $current || $butir->record->isWorkflowClosed(),
+            'dates' => app(SuratTanggalService::class)->presentation($butir->record, $stage, $butir),
+            'is_closed' => $current && $this->isClosed($butir),
+            'read_only' => ! $current || $this->isClosed($butir),
             'needs_reconciliation' => $stage->status_pemetaan !== 'terpetakan' || $this->hasUnknownUnits($butir, $stage),
             'items' => $items->all(),
             'missing_units' => $missing->reject(fn ($unit): bool => $sources->contains(fn ($row): bool => $this->sourceUnit($row, $butir) === (int) $unit['id']))->pluck('name')->values()->all(),
@@ -229,8 +270,11 @@ class IsianUnitTahapService
     public function activeStageForWrite(SnpButir|DjsnButir $butir, User $user): ?SuratTahap
     {
         $record = $butir->record;
-        $stage = $record->tahapAktif;
+        $stage = $this->activeStage($butir);
         if ($stage === null && $this->canStartInitial($butir)) {
+            if ($this->usesButirWorkflow($butir)) {
+                return app(SnpButirWorkflow::class)->prepareInitial($butir, $user->id);
+            }
             $round = app(SuratPutaranService::class)->legacyFor($butir->getConnectionName(), $record->getRawOriginal());
             $stage = $record->tahapanProses()->firstOrCreate(['tahap_proses' => TahapProses::TanggapanAwal->value, 'nomor_putaran' => 0], [
                 'kunci_asal' => 'tanggapan_awal', 'putaran_asal_id' => $round->id, 'asal_pemetaan' => 'aplikasi',
@@ -251,7 +295,7 @@ class IsianUnitTahapService
             return $butir->getConnection()->transaction(function () use ($butir, $user, $type, $data, $request, &$newFile): Model {
                 $this->lockButir($butir);
                 $record = $butir->record;
-                $stage = $type === TahapProses::TanggapanAwal ? $this->activeStageForWrite($butir, $user) : $record->tahapAktif;
+                $stage = $type === TahapProses::TanggapanAwal ? $this->activeStageForWrite($butir, $user) : $this->activeStage($butir);
                 if ($stage === null || $stage->tahap_proses !== $type || ! $this->stageIsCurrent($butir, $stage)
                     || $type === TahapProses::TanggapanAwal && $butir->status === 'draft'
                     || isset($data['tahap_id']) && (int) $data['tahap_id'] !== (int) $stage->id
@@ -300,7 +344,7 @@ class IsianUnitTahapService
                 $this->lockButir($butir);
                 $source->setRawAttributes($source->newQuery()->lockForUpdate()->findOrFail($source->id)->getAttributes(), true)->setRelations([]);
                 $stage = $source->tahapProses;
-                if ($stage?->tahap_proses === TahapProses::TanggapanAwal && $this->canStartInitial($butir)) {
+                if (! $this->usesButirWorkflow($butir) && $stage?->tahap_proses === TahapProses::TanggapanAwal && $this->canStartInitial($butir)) {
                     $butir->record->forceFill(['tahap_aktif_id' => $stage->id])->save();
                 }
                 abort_unless($stage && $this->canEdit($user, $source, $butir, $stage), 403, 'Isian terkunci atau unit pengisi tidak sesuai.');
@@ -359,17 +403,17 @@ class IsianUnitTahapService
         if ($duplicates->isNotEmpty()) {
             throw new LogicException('Unit kerja ini sudah mengisi tahap dan putaran ini. Edit isian yang ada melalui Detail.');
         }
-        if ($butir->record->isWorkflowClosed()) {
+        if ($this->isClosed($butir)) {
             $closedRound = $stage->putaran_asal_id ?? $butir->record->putaran_aktif_id ?? $butir->record->putaran->firstWhere('nomor_putaran', 0)?->id;
-            if ($source->exists || $record->closed_at === null || (int) $record->closed_putaran_id !== (int) $closedRound) {
+            if ($source->exists || ! $this->usesButirWorkflow($butir) && ($record->closed_at === null || (int) $record->closed_putaran_id !== (int) $closedRound)) {
                 throw new LogicException('Setelah Close hanya unit yang belum mengisi tahap terakhir dapat melengkapi.');
             }
         } elseif ($source->exists && $this->hasDecision($butir, $stage)) {
             throw new LogicException('Isian yang sudah direviu tidak boleh diubah.');
         }
         if (! $source->exists) {
-            app(SuratTanggalService::class)->markSubmission($source, $stage);
-            $source->setAttribute('submitted_after_close_at', $record->closed_at === null ? null : now());
+            app(SuratTanggalService::class)->markSubmission($source, $stage, $butir);
+            $source->setAttribute('submitted_after_close_at', $this->isClosed($butir) ? now() : null);
             $source->setAttribute('submitted_after_compilation_at', $this->hasCompilation($butir, $stage) ? now() : null);
         } elseif ($this->hasCompilation($butir, $stage) && $source->isDirty(['tanggapan', 'tindak_lanjut', 'deliverables', 'dokumen'])) {
             $source->setAttribute('changed_after_compilation_at', now());

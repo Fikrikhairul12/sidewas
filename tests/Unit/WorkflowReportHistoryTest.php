@@ -8,6 +8,7 @@ use App\Services\ButirReportPdfAlignment;
 use App\Services\SnpButirContent;
 use App\Services\SnpReportPdfLabels;
 use App\Services\WorkflowReportHistory;
+use App\View\SnpNavigation;
 use Dompdf\Canvas;
 use Dompdf\Dompdf;
 use Dompdf\Frame;
@@ -216,11 +217,14 @@ test('old active follow up routes and menus are replaced only when the new workf
     $this->get(route($module.'.tindak-lanjut.index'))->assertRedirect(route($module.'.tanggapan.index'));
     $this->postJson(route($module.'.tindak-lanjut.store'), [])->assertGone();
     $sidebar = view('layouts.sidebar')->render();
-    expect($sidebar)->not->toContain(route('snp.tindak-lanjut.index'), route('djsn.tindak-lanjut.index'))
+    $snpNavigation = fn () => array_column(SnpNavigation::links(auth()->user()), 'route');
+    expect($snpNavigation())->not->toContain('snp.tindak-lanjut.index');
+    expect($sidebar)->not->toContain(route('djsn.tindak-lanjut.index'))
         ->toContain(route('ragab.tindak-lanjut.index'), route('rawas.tindak-lanjut.index'), route('eksternal.tindak-lanjut.index'));
     config(['sidewas.reviu_putaran_enabled' => false]);
     $sidebar = view('layouts.sidebar')->render();
-    expect($sidebar)->toContain(route('snp.tindak-lanjut.index'), route('djsn.tindak-lanjut.index'));
+    expect($snpNavigation())->toContain('snp.tindak-lanjut.index');
+    expect($sidebar)->toContain(route('snp.dashboard'), route('djsn.tindak-lanjut.index'));
     $this->get(route($module.'.tindak-lanjut.index'))->assertOk();
 })->with(['snp', 'djsn']);
 

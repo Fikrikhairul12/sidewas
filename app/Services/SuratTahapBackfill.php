@@ -38,6 +38,9 @@ class SuratTahapBackfill
         $db = DB::connection($connection);
         $module = SuratTahap::moduleFor($connection);
         $counts = ['tahap_baru' => 0, 'sumber_dipetakan' => 0, 'rekonsiliasi_baru' => 0];
+        if ($module === 'snp' && SnpButirWorkflow::enabled()) {
+            return $counts;
+        }
         $db->table('tb_record')->whereNull('tahap_aktif_id')->orderBy('id')->chunkById(100, function ($records) use ($db, $module, &$counts): void {
             foreach ($records as $record) {
                 $db->transaction(function () use ($db, $module, $record, &$counts): void {

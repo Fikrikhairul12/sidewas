@@ -19,10 +19,10 @@ class ReviuBahanPreviewService
     /** @return array<string, mixed> */
     public function forCompilation(SnpButir|DjsnButir $butir, User $user): array
     {
-        abort_unless(ReviuPutaranService::enabled(), 404);
+        abort_unless(ReviuPutaranService::enabled($butir->getConnectionName()), 404);
         $permission = 'canAccess'.ucfirst($this->workflow->module($butir)).'Kompilasi';
         abort_unless($user->{$permission}(), 403);
-        if (IsianUnitTahapService::enabled()) {
+        if (IsianUnitTahapService::enabled($butir->getConnectionName())) {
             $butir->loadMissing(['record.tahapanProses', 'record.tahapAktif', 'record.putaran', 'butirPics.unitKerja',
                 'tanggapanUnit.unitKerja', 'tanggapanUnit.creator', 'tindakLanjuts.unitKerja', 'tindakLanjuts.creator']);
             $workflow = app(KompilasiTahapService::class);
@@ -30,7 +30,7 @@ class ReviuBahanPreviewService
             $round = $butir->record?->putaran->firstWhere('id', $stage?->putaran_asal_id);
             $inputs = app(IsianUnitTahapService::class);
             $sources = $stage !== null && ($inputs->stageIsCurrent($butir, $stage) || $inputs->canStartInitial($butir))
-                ? $workflow->sources($butir)->filter(fn ($source): bool => $source->submitted_after_close_at === null
+                ? $workflow->sources($butir)->filter(fn ($source): bool => ! $inputs->afterClose($butir, $source)
                     && $butir->butirPics->whereIn('jenis_pic', ['utama', 'pendukung'])->contains('unit_kerja_id', $inputs->sourceUnit($source, $butir)))
                 : collect();
             foreach ($sources as $source) {
@@ -52,11 +52,11 @@ class ReviuBahanPreviewService
     /** @return array<string, mixed> */
     public function forReview(SnpReview|DjsnReview $review, User $user): array
     {
-        abort_unless(ReviuPutaranService::enabled(), 404);
+        abort_unless(ReviuPutaranService::enabled($review->getConnectionName()), 404);
         $permission = 'canAccess'.ucfirst($this->workflow->module($review)).'Review';
         abort_unless($user->{$permission}()
             && ($user->isSuperAdmin() || in_array($review->komite_id, $user->komiteIds())), 403);
-        if (IsianUnitTahapService::enabled()) {
+        if (IsianUnitTahapService::enabled($review->getConnectionName())) {
             return $this->snapshotMaterials($review);
         }
         $review->loadMissing([
@@ -101,7 +101,12 @@ class ReviuBahanPreviewService
         }
         $reader = app(KompilasiBahanReader::class);
 
-        return $reader->preview($reader->read($review->kompilasiPutaran));
+        $preview = $reader->preview($reader->read($review->kompilasiPutaran));
+        if ($review instanceof SnpReview && SnpButirWorkflow::enabled()) {
+            $preview['round_label'] = $workflow->label($review->tahapProses, $review->butir);
+        }
+
+        return $preview;
     }
 
     /** @return array<string, mixed> */

@@ -25,7 +25,7 @@ class ReviuSnpController extends Controller
 {
     public function index(Request $request)
     {
-        if (ReviuPutaranService::enabled()) {
+        if (ReviuPutaranService::enabled('snp')) {
             return app(ReviuPutaranController::class)->reviewIndex($request, 'snp');
         }
 
@@ -186,7 +186,7 @@ class ReviuSnpController extends Controller
 
     public function update(Request $request, SnpReview $review)
     {
-        if (ReviuPutaranService::enabled()) {
+        if (ReviuPutaranService::enabled('snp')) {
             return app(ReviuPutaranController::class)->reviewUpdate($request, $review);
         }
 
@@ -340,8 +340,8 @@ class ReviuSnpController extends Controller
             abort(403, 'Anda tidak memiliki akses untuk mengunduh dokumen ini.');
         }
 
-        if (ReviuPutaranService::enabled() && $review->kompilasi_id !== null) {
-            if (IsianUnitTahapService::enabled()) {
+        if (ReviuPutaranService::enabled('snp') && $review->kompilasi_id !== null) {
+            if (IsianUnitTahapService::enabled('snp')) {
                 abort_unless(app(ReviuTahapService::class)->hasVerifiedCompilation($review), 422, 'Salinan kompilasi perlu rekonsiliasi.');
 
                 return app(ReportDocumentService::class)->response(data_get($review->kompilasiPutaran->salinan_konteks, 'kompilasi.dokumen'), download: true);

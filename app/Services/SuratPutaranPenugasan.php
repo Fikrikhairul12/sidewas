@@ -2,23 +2,24 @@
 
 namespace App\Services;
 
+use App\Models\SnpButir;
 use App\Models\SuratPutaran;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 
 class SuratPutaranPenugasan
 {
-    public function capture(SuratPutaran $round): void
+    public function capture(SuratPutaran $round, ?SnpButir $onlyButir = null): void
     {
         if ($round->penugasan_unit !== null) {
             return;
         }
         $module = $round->getConnectionName() === 'mysql_snp' ? 'snp' : 'djsn';
-        $record = $round->surat;
         $relation = 'butir'.ucfirst($module);
-        $record->load($relation.'.butirPics.unitKerja');
+        $butirs = $onlyButir === null ? $round->surat->{$relation}()->with('butirPics.unitKerja')->get()
+            : collect([$onlyButir->loadMissing('butirPics.unitKerja')]);
         $assignments = [];
-        foreach ($record->{$relation} as $butir) {
+        foreach ($butirs as $butir) {
             $assignments[$butir->{'id_butir_'.$module}] = $this->units($butir->butirPics)->all();
         }
         $round->forceFill(['penugasan_unit' => $assignments, 'penugasan_dicatat_at' => now()])->save();

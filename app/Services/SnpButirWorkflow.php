@@ -1,0 +1,154 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\ReviuStatus;
+use App\Enums\SuratStatus;
+use App\Enums\TahapProses;
+use App\Models\SnpButir;
+use App\Models\SnpReview;
+use App\Models\SuratPutaran;
+use App\Models\SuratTahap;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+class SnpButirWorkflow
+{
+    public static function enabled(): bool
+    {
+        return DB::connection('mysql_snp')->getSchemaBuilder()->hasColumn('tb_butir_snp', 'tahap_aktif_id');
+    }
+
+    public static function terminal(?string $status): bool
+    {
+        return in_array($status, [ReviuStatus::TindakLanjutSesuai->value, ReviuStatus::TidakDapatDitindaklanjuti->value, 'selesai_tuntas'], true);
+    }
+
+    public function active(SnpButir $butir): ?SuratTahap
+    {
+        if ($butir->record === null || $butir->tahap_aktif_id === null) {
+            return null;
+        }
+        $stage = $butir->tahapAktif;
+
+        return $stage !== null && $this->matches($butir, $stage) ? $stage : null;
+    }
+
+    public function matches(SnpButir $butir, SuratTahap $stage): bool
+    {
+        return (int) $stage->record_id === (int) $butir->record->id
+            && (! $stage->butir_snp_id || (int) $stage->butir_snp_id === (int) $butir->id);
+    }
+
+    public function stages(SnpButir $butir): Collection
+    {
+        $historicalIds = $butir->tanggapanUnit->concat($butir->tindakLanjuts)->concat($butir->kompilasis)
+            ->concat($butir->reviews)->pluck('tahap_id')->push($butir->tahap_aktif_id)->filter()->unique();
+
+        return $butir->record->tahapanProses->filter(fn (SuratTahap $stage): bool => (int) $stage->butir_snp_id === (int) $butir->id
+            || ! $stage->butir_snp_id && $historicalIds->contains($stage->id))->values();
+    }
+
+    public function number(SnpButir $butir, SuratTahap $stage): ?int
+    {
+        if ($stage->butir_snp_id || $stage->nomor_putaran === null || $stage->tahap_proses !== TahapProses::TindakLanjut) {
+            return $stage->nomor_putaran;
+        }
+
+        return $this->stages($butir)->filter(fn (SuratTahap $item): bool => $item->tahap_proses === TahapProses::TindakLanjut
+            && ! $item->butir_snp_id && $item->nomor_putaran !== null && $item->nomor_putaran <= $stage->nomor_putaran)->count();
+    }
+
+    public function closedLabel(SnpButir $butir): ?string
+    {
+        return $butir->closed_review_id === null ? null : ReviuStatus::labelFor($butir->keputusanPenutupan?->status);
+    }
+
+    public function isAfterClose(SnpButir $butir, Model $source): bool
+    {
+        return $source->submitted_after_close_at !== null && $butir->closed_review_id !== null
+            && ($butir->closed_at === null || $source->submitted_after_close_at >= $butir->closed_at);
+    }
+
+    /** The caller holds the letter lock for every stage and decision mutation. */
+    public function setActive(SnpButir $butir, SuratTahap $stage): void
+    {
+        $butir->forceFill(['tahap_aktif_id' => $stage->id])->saveQuietly();
+        $butir->setRelation('tahapAktif', $stage);
+        if ($butir->record->relationLoaded('tahapanProses')) {
+            $history = $butir->record->tahapanProses->reject(fn (SuratTahap $item): bool => $item->id === $stage->id);
+            $butir->record->setRelation('tahapanProses', $history->push($stage)->values());
+        }
+    }
+
+    public function prepareInitial(SnpButir $butir, ?int $actorId): SuratTahap
+    {
+        $record = $butir->record;
+        $round = app(SuratPutaranService::class)->legacyFor($record->getConnectionName(), $record->getRawOriginal());
+        $stage = $record->tahapanProses()->firstOrCreate(['kunci_asal' => 'butir:'.$butir->id.':tanggapan_awal'], [
+            'butir_snp_id' => $butir->id, 'putaran_asal_id' => $round->id, 'tahap_proses' => TahapProses::TanggapanAwal,
+            'nomor_putaran' => 0, 'bukti_tanggal' => ['menunggu_publikasi_R5' => true], 'created_by' => $actorId,
+        ]);
+        $this->setActive($butir, $stage);
+        $record->setRelation('putaran', $record->putaran()->lockForUpdate()->get());
+
+        return $stage;
+    }
+
+    public function openFollowUp(SnpReview $review, SuratTahap $previous, User $user, array $data): SuratPutaran
+    {
+        $butir = $review->butir;
+        $record = $butir->record;
+        $stages = $this->stages($butir);
+        abort_if($stages->contains(fn (SuratTahap $stage): bool => $stage->nomor_putaran === null || $stage->status_pemetaan !== 'terpetakan'),
+            422, 'Rekonsiliasi riwayat tahap butir diperlukan sebelum membuka putaran berikutnya.');
+
+        if ($previous->butir_snp_id) {
+            $previous->forceFill(['archived_at' => now()])->save();
+            if (! $previous->putaranAsal->isLegacy()) {
+                $previous->putaranAsal->update(['archived_at' => now(), 'archived_by' => $user->id]);
+            }
+        }
+
+        $number = ((int) $stages->max(fn (SuratTahap $stage) => $this->number($butir, $stage))) + 1;
+        $round = $record->putaran()->create([
+            'nomor_putaran' => ((int) $record->putaran->max('nomor_putaran')) + 1,
+            'opened_at' => now(), 'created_by' => $user->id,
+        ]);
+        app(SuratPutaranPenugasan::class)->capture($round, $butir);
+        $next = $record->tahapanProses()->create([
+            'butir_snp_id' => $butir->id, 'putaran_asal_id' => $round->id, 'kunci_asal' => 'reviu:'.$review->id,
+            'tahap_proses' => TahapProses::TindakLanjut, 'nomor_putaran' => $number,
+            'bukti_pemetaan' => ['review_id' => $review->id, 'kompilasi_id' => $review->kompilasi_id, 'tahap_sebelumnya_id' => $previous->id],
+            'penugasan_unit' => $round->penugasan_unit, 'mulai_at' => now(), 'created_by' => $user->id,
+        ]);
+        app(SuratTanggalService::class)->assignFollowUp($next, $review, $user, $data);
+        $this->setActive($butir, $next);
+
+        return $round;
+    }
+
+    public function close(SnpReview $review, User $user): void
+    {
+        $butir = $review->butir;
+        $butir->forceFill([
+            'closed_review_id' => $review->id, 'closed_at' => now(), 'updated_by' => $user->id,
+        ])->saveQuietly();
+        $record = $butir->record;
+        $closed = ! $record->butirSnp()->whereNull('closed_review_id')->exists();
+        $record->forceFill([
+            'status' => $closed ? SuratStatus::Selesai->value : SuratStatus::Proses->value,
+            'closed_at' => $closed ? $butir->closed_at : null, 'closed_by' => $closed ? $user->id : null,
+            'closed_review_id' => $closed ? $review->id : null, 'closed_putaran_id' => $closed ? $review->putaran_id : null,
+            'updated_by' => $user->id,
+        ])->save();
+        $record->unsetRelation('butirSnp');
+    }
+
+    public static function statusLabel(?string $status): string
+    {
+        return $status === SuratStatus::Proses->value ? 'Dalam proses' : SuratStatus::labelFor($status);
+    }
+}

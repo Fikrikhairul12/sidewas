@@ -96,7 +96,7 @@ try {
             const brand = bounds('.workspace-brand');
             return {
                 aligned: [masthead, sectionLinks].every(box => Math.abs(box.left - dashboard.left) < 1 && Math.abs(box.right - dashboard.right) < 1),
-                links: navbar.querySelectorAll('a').length,
+                links: [...navbar.querySelectorAll('a')].map(link => link.textContent.trim()),
                 separateRow: navbar.getBoundingClientRect().top >= brand.bottom,
                 navOverflow: navbar.scrollWidth - navbar.clientWidth,
                 pageOverflow: Math.max(0, document.documentElement.scrollWidth - document.documentElement.clientWidth),
@@ -104,10 +104,11 @@ try {
         });
 
         assert.ok(layout.aligned && layout.pageOverflow === 0, 'Header and dashboard must fit and align at ' + width + ': ' + JSON.stringify(layout));
-        assert.equal(layout.links, 8);
+        assert.equal(layout.links.length, 9);
+        assert.ok(layout.links.includes('Arsip SNP'));
         if (width >= 1440) assert.equal(layout.separateRow, false);
         if (width <= 1280) assert.equal(layout.separateRow, true);
-        if (width >= 820) assert.equal(layout.navOverflow, 0);
+        if (width >= 820) assert.equal(layout.navOverflow, 0, 'All SNP navigation links should fit at ' + width);
     }
 
     await page.focus('.workspace-navbar li:last-child a');

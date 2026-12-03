@@ -6,6 +6,7 @@ use App\Models\Concerns\HasSuratPutaran;
 use App\Models\Concerns\SyncsSuratAwalStatus;
 use App\Models\Concerns\TracksUser;
 use App\Services\IsianUnitTahapService;
+use App\Services\SnpButirWorkflow;
 use App\Services\SuratAwalStatusService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
@@ -56,7 +57,7 @@ class SnpRecord extends Model
                 $record->id_snp = static::generateIdSnp($record->nomor_surat);
             }
 
-            if (! IsianUnitTahapService::enabled() && ! empty($record->tanggal_surat) && empty($record->jth_tempo)) {
+            if (! IsianUnitTahapService::enabled('snp') && ! empty($record->tanggal_surat) && empty($record->jth_tempo)) {
                 $record->jth_tempo = static::hitungJatuhTempo($record->tanggal_surat);
             }
 
@@ -121,6 +122,9 @@ class SnpRecord extends Model
 
     public function isButirAdditionLocked(): bool
     {
+        if (SnpButirWorkflow::enabled()) {
+            return $this->isWorkflowClosed();
+        }
         $this->loadMissing('butirSnp');
 
         if ($this->butirSnp->count() !== 1) {
@@ -133,6 +137,11 @@ class SnpRecord extends Model
     public function syncStatusFromButir(?int $updatedBy = null): void
     {
         $service = new SuratAwalStatusService;
+        if (SnpButirWorkflow::enabled()) {
+            $service->synchronizeRecord($this);
+
+            return;
+        }
         if ($service->enabled($this->getConnectionName())) {
             if (! $this->usesPutaranWorkflow() && $updatedBy !== null
                 && in_array($this->status, $service->initialValues(), true) && $this->isEveryButirSelesaiTuntas()) {
@@ -163,6 +172,11 @@ class SnpRecord extends Model
         }
 
         $this->update($attributes);
+    }
+
+    public function statusLabel(): string
+    {
+        return SnpButirWorkflow::statusLabel($this->status);
     }
 
     public function creator()

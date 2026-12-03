@@ -52,18 +52,25 @@ try {
         return request.abort();
     });
 
+    const clickElement = async element => {
+        await element.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
+        await page.waitForFunction(node => {
+            const bounds = node.getBoundingClientRect();
+            return node.contains(document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2));
+        }, {}, element);
+        await element.click();
+    };
     const click = async (selector, text) => {
         const handle = await page.waitForFunction((selector, text) =>
             [...document.querySelectorAll(selector)].find(element =>
                 element.getClientRects().length && element.textContent.trim().startsWith(text)), {}, selector, text);
-        await handle.asElement().click();
+        await clickElement(handle.asElement());
         await handle.dispose();
     };
-    const typeLast = async (label, value) => {
+    const typeIn = async (scope, label, value) => {
         const selector = '[contenteditable="true"][aria-label="' + label + '"]';
-        await page.waitForSelector(selector, { visible: true });
-        const editors = await page.$$(selector);
-        await editors.at(-1).type(value);
+        const editor = await scope.waitForSelector(selector, { visible: true });
+        await editor.type(value);
     };
     const fillDate = (selector, date) => page.$eval(selector, (field, value) => {
         field.value = value;
@@ -82,26 +89,36 @@ try {
     await page.waitForFunction(() => document.querySelector('select[x-model="form.surat.sub_cluster_id"] option[value="1"]'));
     await page.select('select[x-model="form.surat.sub_cluster_id"]', '1');
 
+    const butirSelector = '[aria-labelledby="arsip-butir-heading"] > details';
     await click('button', '+ Tambah butir');
-    await typeLast('Isi Butir SNP', 'Butir pertama');
+    const firstButir = await page.waitForSelector(butirSelector + ':nth-of-type(1)', { visible: true });
+    await typeIn(firstButir, 'Isi Butir SNP', 'Butir pertama');
     await click('button', '+ Tambah butir');
-    await typeLast('Isi Butir SNP', 'Butir kedua');
-    await click('summary', 'Tanggapan Awal');
-    await page.waitForSelector('input[x-model="round.mulai"]', { visible: true });
-    assert.deepEqual(await page.$$eval('input[x-model="round.mulai"], input[x-model="round.batas"]', nodes => nodes.map(node => node.value)), ['', '']);
+    const secondButir = await page.waitForSelector(butirSelector + ':nth-of-type(2)', { visible: true });
+    await typeIn(secondButir, 'Isi Butir SNP', 'Butir kedua');
+    const openStage = async (butir, index) => {
+        await butir.waitForSelector('.archive-entries > details > summary', { visible: true });
+        const entries = await butir.$$('.archive-entries > details');
+        await clickElement(await entries[index].$('summary'));
+        await entries[index].waitForSelector('input[x-model="round.mulai"]', { visible: true });
+        return entries[index];
+    };
+    const firstInitial = await openStage(firstButir, 0);
+    assert.deepEqual(await firstInitial.$$eval('input[x-model="round.mulai"], input[x-model="round.batas"]', nodes => nodes.map(node => node.value)), ['', '']);
     await fillDate('input[x-model="round.mulai"]', '2022-07-08');
-    await click('.archive-entries summary', 'Butir 1');
-    await click('button', '+ Tambah tanggapan');
-    await typeLast('Tanggapan Awal', 'Tanggapan historis');
+    await clickElement(await firstInitial.$('button[x-text*="Tambah tanggapan"]'));
+    await typeIn(firstInitial, 'Tanggapan Awal', 'Tanggapan historis');
     await page.type('textarea[x-model="response.deliverables"]', 'Bukti tanggapan');
-    await click('button', '+ Tambah putaran');
-    const round = (await page.$$('.archive-card[aria-labelledby="arsip-putaran-heading"] > details')).at(-1);
-    await round.waitForSelector('.archive-entries summary', { visible: true });
-    const items = await round.$$('.archive-entries summary');
-    await items[1].click();
-    await click('button', '+ Tambah tindak lanjut');
-    await typeLast('Isi Tindak Lanjut', 'Tindak lanjut historis');
-    const reviewStatus = await round.$('select[x-model="history.reviu.status"]');
+
+    for (const butir of [firstButir, secondButir]) {
+        const addRound = await butir.$('.archive-entries > header button');
+        await clickElement(addRound);
+        await butir.waitForSelector('input[type="number"]', { visible: true });
+    }
+    const secondFollowUp = (await secondButir.$$('.archive-entries > details')).at(-1);
+    await clickElement(await secondFollowUp.$('button[x-text*="Tambah tindak lanjut"]'));
+    await typeIn(secondFollowUp, 'Isi Tindak Lanjut', 'Tindak lanjut historis');
+    const reviewStatus = await secondFollowUp.$('select[x-model="history.reviu.status"]');
     await reviewStatus.select('tindak_lanjut_sesuai');
 
     await page.setViewport({ width: 375, height: 850 });
@@ -113,11 +130,16 @@ try {
     const [first, second] = submitted.butir;
     assert.match(first.butir_snp, /Butir pertama/);
     assert.match(second.butir_snp, /Butir kedua/);
-    const [initial, followUp] = submitted.putaran;
+    const roundsFor = butir => submitted.putaran.filter(round => round.butir_key === butir.key);
+    const [initial, firstFollowUp] = roundsFor(first);
+    const [secondInitial, followUp] = roundsFor(second);
     assert.equal(initial.mulai, '2022-07-08');
     assert.equal(initial.batas, null);
+    assert.equal(secondInitial.mulai, null);
     assert.match(initial.riwayat[first.key].isian[0].isi, /Tanggapan historis/);
-    assert.deepEqual(initial.riwayat[second.key].isian, []);
+    assert.deepEqual(Object.keys(initial.riwayat), [first.key]);
+    assert.equal(firstFollowUp.nomor_putaran, 1);
+    assert.equal(followUp.nomor_putaran, 1);
     assert.match(followUp.riwayat[second.key].isian[0].isi, /Tindak lanjut historis/);
     assert.equal(followUp.riwayat[second.key].reviu.status, 'tindak_lanjut_sesuai');
     assert.deepEqual(errors, []);

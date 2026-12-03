@@ -25,10 +25,10 @@ class SuratAwalStatusService
         return $tanggalSurat === null ? null : Carbon::parse($tanggalSurat, 'Asia/Jakarta')->startOfDay()->addDays(14);
     }
 
-    public function synchronizeModule(string $module): int
+    public function synchronizeModule(string $module, bool $force = false): int
     {
         $connection = $this->connection($module);
-        if (! $this->enabled($connection)) {
+        if (! $this->enabled($connection) || ! $force && $module === 'snp' && SnpButirWorkflow::enabled()) {
             return 0;
         }
 
@@ -75,7 +75,13 @@ class SuratAwalStatusService
             $everPublished = (bool) $record->pernah_terbit || $hasButir || ($record->putaran_aktif_id ?? null) !== null;
             $status = $record->status;
 
-            if (IsianUnitTahapService::enabled() && in_array($status, $this->initialValues(), true) && ($record->closed_at ?? null) === null) {
+            if ($module === 'snp' && SnpButirWorkflow::enabled()) {
+                $status = match (true) {
+                    ! $hasButir => SuratStatus::Draft->value,
+                    $db->table('tb_butir_snp')->where('id_snp', $record->id_snp)->whereNull('closed_review_id')->exists() => SuratStatus::Proses->value,
+                    default => SuratStatus::Selesai->value,
+                };
+            } elseif (IsianUnitTahapService::enabled($module) && in_array($status, $this->initialValues(), true) && ($record->closed_at ?? null) === null) {
                 $stage = SuratTahap::on($db->getName())->where('record_id', $id)->where('tahap_proses', TahapProses::TanggapanAwal->value)->lockForUpdate()->first();
                 $hasResponse = $stage !== null && $db->table('tb_tanggapan')->where('tahap_id', $stage->id)
                     ->whereNotNull('tanggapan')->whereRaw("TRIM(tanggapan) <> ''")->lockForUpdate()->first(['id']) !== null;
@@ -88,7 +94,7 @@ class SuratAwalStatusService
                     $deadline !== null && now('Asia/Jakarta')->greaterThan($deadline) => SuratStatus::BelumDitindaklanjuti->value,
                     default => SuratStatus::Terbit->value,
                 };
-            } elseif (! IsianUnitTahapService::enabled() && in_array($status, $this->initialValues(), true)) {
+            } elseif (! IsianUnitTahapService::enabled($module) && in_array($status, $this->initialValues(), true)) {
                 $hasResponse = $db->table('tb_tanggapan as t')
                     ->join('tb_butir_'.$module.' as b', 't.'.$butirColumn, '=', 'b.'.$butirColumn)
                     ->where('b.'.$recordColumn, $record->{$recordColumn})
@@ -129,16 +135,20 @@ class SuratAwalStatusService
     {
         $counts = DB::connection($this->connection($module))->table('tb_record')
             ->selectRaw('status, COUNT(*) as jumlah')->groupBy('status')->pluck('jumlah', 'status');
-        $values = array_fill_keys(array_keys(SuratStatus::options()), 0);
+        $values = array_fill_keys(array_keys($this->options($module)), 0);
 
         return ['total' => (int) $counts->sum(), ...$values, ...$counts->map(fn ($value): int => (int) $value)->all(),
-            ...(IsianUnitTahapService::enabled() ? ['terlambat_tindak_lanjut' => count(app(SuratTanggalService::class)->lateRecordIds($module))] : [])];
+            ...(IsianUnitTahapService::enabled($module) ? ['terlambat_tindak_lanjut' => count(app(SuratTanggalService::class)->lateRecordIds($module))] : [])];
     }
 
     /** @return array<string, string> */
     public function options(string $module): array
     {
         $options = SuratStatus::options();
+        if ($module === 'snp' && SnpButirWorkflow::enabled()) {
+            return ['draft' => 'Draft', 'proses' => 'Dalam proses', 'selesai' => 'Selesai'];
+        }
+        unset($options['selesai']);
         if (DB::connection($this->connection($module))->table('tb_record')->where('status', 'tuntas')->exists()) {
             $options['tuntas'] = 'Tuntas (Alur Lama)';
         }

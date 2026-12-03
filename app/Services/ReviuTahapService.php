@@ -5,8 +5,10 @@ namespace App\Services;
 use App\Enums\ReviuStatus;
 use App\Enums\SuratStatus;
 use App\Enums\TahapProses;
+use App\Models\DjsnButir;
 use App\Models\DjsnReview;
 use App\Models\LogActivity;
+use App\Models\SnpButir;
 use App\Models\SnpReview;
 use App\Models\SuratPutaran;
 use App\Models\SuratTahap;
@@ -21,9 +23,11 @@ class ReviuTahapService
 {
     public function __construct(private IsianUnitTahapService $inputs) {}
 
-    public function label(SuratTahap $stage): string
+    public function label(SuratTahap $stage, SnpButir|DjsnButir|null $butir = null): string
     {
-        return $stage->tahap_proses->label().($stage->tahap_proses === TahapProses::TindakLanjut ? ' Putaran '.$stage->nomor_putaran : '');
+        $number = $butir === null ? $stage->nomor_putaran : $this->inputs->roundNumber($butir, $stage);
+
+        return $stage->tahap_proses->label().($stage->tahap_proses === TahapProses::TindakLanjut ? ' Putaran '.($number ?? '?') : '');
     }
 
     /** The official sources are the frozen copies, never the latest unit inputs. */
@@ -44,7 +48,14 @@ class ReviuTahapService
             return false;
         }
         $stage = $review->tahapProses;
-        $record = $review->butir->record;
+        $butir = $review->butir;
+        if ($stage === null || $butir === null) {
+            return false;
+        }
+        if ($this->inputs->usesButirWorkflow($butir)) {
+            return ! $this->inputs->isClosed($butir) && $this->inputs->stageIsCurrent($butir, $stage);
+        }
+        $record = $butir->record;
         $record->loadMissing('putaran');
         $round = $record->putaran->firstWhere('id', $stage->putaran_asal_id);
 
@@ -81,10 +92,14 @@ class ReviuTahapService
         $review->setRelation('kompilasiPutaran', $compilation);
         $stage = $review->tahapProses;
         $round = $stage?->putaranAsal()->lockForUpdate()->first();
-        if (! $this->hasVerifiedCompilation($review) || (int) $record->tahap_aktif_id !== (int) $stage?->id
-            || $stage?->archived_at !== null || $round === null || $round->archived_at !== null
-            || ($round->isLegacy() ? $record->putaran_aktif_id !== null : (int) $record->putaran_aktif_id !== (int) $round->id)
-            || $record->closed_at !== null || $record->status === 'tuntas') {
+        $butir = $review->butir;
+        $scoped = $butir !== null && $this->inputs->usesButirWorkflow($butir);
+        $current = $scoped
+            ? $stage !== null && ! $this->inputs->isClosed($butir) && $this->inputs->stageIsCurrent($butir, $stage)
+            : (int) $record->tahap_aktif_id === (int) $stage?->id && $stage?->archived_at === null
+                && $round?->archived_at === null && ($round?->isLegacy() ? $record->putaran_aktif_id === null : (int) $record->putaran_aktif_id === (int) $round?->id)
+                && $record->closed_at === null && $record->status !== 'tuntas';
+        if (! $this->hasVerifiedCompilation($review) || $round === null || ! $current) {
             throw new LogicException('Reviu harus menggunakan kompilasi terverifikasi pada tahap aktif surat yang masih terbuka.');
         }
         if (! $review->exists && $review->newQuery()->where('tahap_id', $stage->id)
@@ -97,7 +112,7 @@ class ReviuTahapService
     /** @param array<string, mixed> $data */
     public function review(SnpReview|DjsnReview $review, User $user, array $data, Request $request): ?SuratPutaran
     {
-        abort_unless(IsianUnitTahapService::enabled(), 404);
+        abort_unless(IsianUnitTahapService::enabled($review->getConnectionName()), 404);
         $permission = 'canReview'.ucfirst($this->inputs->module($review)).'ByKomite';
         abort_unless($user->{$permission}($review->komite_id), 403);
         $files = [];
@@ -119,11 +134,19 @@ class ReviuTahapService
                 $status = ReviuStatus::from($data['status']);
                 $stage = $review->tahapProses;
                 $round = $butir->record->putaran->firstWhere('id', $stage->putaran_asal_id);
-                $old = ['review' => $review->getRawOriginal(), 'record' => $butir->record->getRawOriginal(), 'tahap' => $stage->toArray()];
-                if ($status !== ReviuStatus::BelumDitanggapi) {
-                    app(SuratPutaranPenugasan::class)->capture($round);
+                $scoped = $this->inputs->usesButirWorkflow($butir);
+                $old = ['review' => $review->getRawOriginal(), 'record' => $butir->record->getRawOriginal(), 'tahap' => $stage->toArray(),
+                    ...($scoped ? ['butir' => $butir->getRawOriginal()] : []),
+                ];
+                if ($status !== ReviuStatus::BelumDitanggapi && (! $scoped || $stage->butir_snp_id)) {
+                    if (! $scoped || ! $round->isLegacy()) {
+                        app(SuratPutaranPenugasan::class)->capture($round, $scoped ? $butir : null);
+                    }
                     if ($stage->penugasan_unit === null) {
-                        $stage->forceFill(['penugasan_unit' => $round->penugasan_unit])->save();
+                        $assignments = $scoped && $round->isLegacy()
+                            ? [$butir->id_butir_snp => app(SuratPutaranPenugasan::class)->units($butir->butirPics)->all()]
+                            : $round->penugasan_unit;
+                        $stage->forceFill(['penugasan_unit' => $assignments])->save();
                     }
                 }
                 $review->fill([
@@ -142,11 +165,14 @@ class ReviuTahapService
                 }
                 $review->saveWorkflowDecision();
 
-                return DB::connection('mysql')->transaction(function () use ($review, $user, $data, $request, $stage, $round, $old): ?SuratPutaran {
+                return DB::connection('mysql')->transaction(function () use ($review, $user, $data, $request, $stage, $round, $old, $scoped): ?SuratPutaran {
                     app(SuratTanggalService::class)->decideProposal($review, $user, $data);
                     $next = null;
                     if ($review->status === ReviuStatus::TindakLanjutBelumSesuai->value) {
-                        $next = $this->openFollowUp($review, $stage, $round, $user, $data);
+                        $next = $scoped ? app(SnpButirWorkflow::class)->openFollowUp($review, $stage, $user, $data)
+                            : $this->openFollowUp($review, $stage, $round, $user, $data);
+                    } elseif ($scoped && SnpButirWorkflow::terminal($review->status)) {
+                        app(SnpButirWorkflow::class)->close($review, $user);
                     } elseif (SuratStatus::tryFrom($review->status)?->isClosed()) {
                         $review->butir->record->forceFill([
                             'status' => $review->status, 'closed_at' => now(), 'closed_by' => $user->id,
@@ -196,16 +222,19 @@ class ReviuTahapService
     private function log(SnpReview|DjsnReview $review, User $user, Request $request, array $old, ?SuratPutaran $next): void
     {
         $module = $this->inputs->module($review);
-        $closed = $review->butir->record->isWorkflowClosed();
+        $scoped = $this->inputs->usesButirWorkflow($review->butir);
+        $closed = $this->inputs->isClosed($review->butir);
         LogActivity::create([
             'user_id' => $user->id, 'type_code' => $module, 'database_name' => 'sidewas_'.$module,
             'table_name' => 'tb_review', 'record_key' => $review->{'id_butir_'.$module},
-            'action' => $next ? 'buka_tahap_tindak_lanjut' : ($closed ? 'close_surat_tahap' : 'update_review_tahap'),
-            'description' => $next ? 'Reviu membuka putaran Tindak Lanjut untuk seluruh unit pada surat. Tanggapan Awal tetap terkunci.'
-                : ($closed ? 'Surat Close. Kelengkapan susulan tidak mengubah keputusan maupun salinan kompilasi.' : 'Reviu tahap aktif disimpan tanpa membuka putaran.'),
+            'action' => $next ? 'buka_tahap_tindak_lanjut' : ($closed ? ($scoped ? 'close_butir_tahap' : 'close_surat_tahap') : 'update_review_tahap'),
+            'description' => $next ? ($scoped ? 'Reviu membuka putaran Tindak Lanjut untuk butir ini.' : 'Reviu membuka putaran Tindak Lanjut untuk seluruh unit pada surat.')
+                : ($closed ? ($scoped ? 'Keputusan akhir butir disimpan.' : 'Keputusan akhir surat disimpan.') : 'Reviu tahap aktif disimpan tanpa membuka putaran.'),
             'old_values' => $old,
             'new_values' => ['review' => $review->getRawOriginal(), 'kompilasi_id' => $review->kompilasi_id,
-                'record' => $review->butir->record->getRawOriginal(), 'putaran_baru_id' => $next?->id],
+                'record' => $review->butir->record->getRawOriginal(), 'putaran_baru_id' => $next?->id,
+                ...($scoped ? ['butir' => $review->butir->getRawOriginal()] : []),
+            ],
             'ip_address' => $request->ip(), 'user_agent' => $request->userAgent(),
         ]);
     }

@@ -37,6 +37,9 @@
     object-fit: cover;
 }
 .snp-workspace .workspace-navbar a { padding-inline: 9px; font-size: 12.5px; }
+@container workspace-pane (min-width: 750px) {
+    .snp-workspace .workspace-navbar ul:has(li:nth-child(9)) a { padding-inline: 4px; }
+}
 .snp-workspace .workspace-menu-button { padding-inline: 12px; }
 .snp-workspace .workspace-account-name { max-width: 85px; }
 .snp-workspace:has(.snp-section-nav) .workspace-header { position: relative; }

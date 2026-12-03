@@ -10,6 +10,7 @@
                     <h1>{{ $arsip ? 'Edit Arsip SNP' : 'Tambah Arsip SNP' }}</h1>
                     <div class="archive-badges">
                         <span class="archive-badge archive-tag">{{ \App\Models\SnpArsip::TAG }}</span>
+                        <span class="archive-badge" :class="suratStatus === 'Selesai' ? 'archive-complete' : 'archive-tag'" x-text="suratStatus"></span>
                         <span class="archive-badge" :class="incomplete ? 'archive-incomplete' : 'archive-complete'"
                             x-text="incomplete ? 'Riwayat belum lengkap' : 'Riwayat lengkap'"></span>
                     </div>
@@ -99,17 +100,37 @@
                 </template>
             </section>
 
-            <section class="archive-card" aria-labelledby="arsip-putaran-heading">
+            <section class="archive-card" aria-labelledby="arsip-tanggal-lama" x-show="unlinkedRounds().length" style="display: none">
                 <header class="archive-section-heading">
-                    <div class="archive-section-label">
-                        <span class="archive-section-icon">@include('layouts.sidebar-icon', ['icon' => 'refresh', 'iconClass' => 'h-4 w-4'])</span>
-                        <h2 id="arsip-putaran-heading">Riwayat putaran</h2>
-                    </div>
-                    <button type="button" class="archive-btn archive-btn-soft" @click="addRound()">+ Tambah putaran</button>
+                    <h2 id="arsip-tanggal-lama">Tanggal lama yang belum terhubung ke butir</h2>
                 </header>
-                <template x-for="round in form.putaran" :key="round.key">
-                    @include('layouts.snp.arsip.putaran')
-                </template>
+                <div class="archive-body archive-stack">
+                    <template x-for="round in unlinkedRounds()" :key="roundKey(round)">
+                        <div class="archive-stack">
+                            <p class="archive-field-label" x-text="roundTitle(round)"></p>
+                            <div class="archive-grid archive-grid-three">
+                                <label class="archive-field">
+                                    <span class="archive-field-label">Tanggal Mulai</span>
+                                    <input type="date" class="archive-input" x-model="round.mulai">
+                                </label>
+                                <label class="archive-field">
+                                    <span class="archive-field-label">Batas Waktu</span>
+                                    <input type="date" class="archive-input" x-model="round.batas">
+                                </label>
+                                <label class="archive-field">
+                                    <span class="archive-field-label">Hubungkan ke butir</span>
+                                    <select class="archive-input" @change="assignRound(round, $event.target.value)">
+                                        <option value="">Pilih butir</option>
+                                        <template x-for="(butir, index) in form.butir" :key="butir.key">
+                                            <option :value="butir.key" x-text="'Butir ' + (index + 1) + ' · ' + butirCaption(butir)"></option>
+                                        </template>
+                                    </select>
+                                </label>
+                            </div>
+                            <button type="button" class="archive-link archive-remove justify-self-start text-xs" @click="removeRound(round)">Hapus tanggal</button>
+                        </div>
+                    </template>
+                </div>
             </section>
 
             <footer class="archive-footer">

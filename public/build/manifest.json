@@ -34,7 +34,7 @@
     ]
   },
   "resources/css/snp.css": {
-    "file": "assets/snp-CYSC7152.css",
+    "file": "assets/snp-BTWKj53B.css",
     "src": "resources/css/snp.css",
     "isEntry": true,
     "name": "snp",
@@ -47,7 +47,7 @@
     "src": "resources/fonts/kunjungan/plus-jakarta-sans-latin.woff2"
   },
   "resources/js/app.js": {
-    "file": "assets/app-CUtrt-Ea.js",
+    "file": "assets/app-Bj8ZSSmW.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,
@@ -80,7 +80,7 @@
     "src": "resources/js/kunjungan/monev-map-data.json"
   },
   "resources/js/snp-butir-editor.js": {
-    "file": "assets/snp-butir-editor-BJIEMAs5.js",
+    "file": "assets/snp-butir-editor-BNRY4z80.js",
     "name": "snp-butir-editor",
     "src": "resources/js/snp-butir-editor.js",
     "isDynamicEntry": true,

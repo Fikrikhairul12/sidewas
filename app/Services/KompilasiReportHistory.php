@@ -78,9 +78,10 @@ class KompilasiReportHistory
             $reviews = $butir->reviews->filter(fn ($review): bool => $this->reader->matchesReview($compilation, $review))->sortBy('id')->values();
             $reviewEntries = $reviews->map(fn ($review): array => $this->reviewEntry($review, $compilation));
             $stage = $snapshot['stage'];
+            $number = app(IsianUnitTahapService::class)->roundNumber($butir, $stage);
 
             return [
-                'id' => $compilation->id, 'stage_id' => $stage->id, 'number' => $stage->nomor_putaran, 'label' => $snapshot['label'],
+                'id' => $compilation->id, 'stage_id' => $stage->id, 'number' => $number, 'label' => app(ReviuTahapService::class)->label($stage, $butir),
                 'stage_type' => $compilation->tahap_kompilasi, 'captured_at' => $snapshot['compilation']['created_at'],
                 'snapshot' => $snapshot['context'], 'units' => $snapshot['units'], 'assignments' => $snapshot['assignments'],
                 'missing' => $missing, 'sources' => $materials,

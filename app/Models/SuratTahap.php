@@ -39,7 +39,7 @@ class SuratTahap extends Model
     }
 
     protected $fillable = [
-        'record_id', 'putaran_asal_id', 'kunci_asal', 'tahap_proses', 'nomor_putaran',
+        'record_id', 'putaran_asal_id', 'butir_snp_id', 'kunci_asal', 'tahap_proses', 'nomor_putaran',
         'asal_pemetaan', 'status_pemetaan', 'bukti_pemetaan', 'penugasan_unit',
         'mulai_at', 'jatuh_tempo', 'bukti_tanggal', 'tanggal_ditetapkan_at',
         'tanggal_ditetapkan_by', 'archived_at', 'created_by',
@@ -60,7 +60,7 @@ class SuratTahap extends Model
         static::saving(function (self $tahap): void {
             self::moduleFor($tahap->getConnectionName());
             $stored = $tahap->exists ? $tahap->newQuery()->lockForUpdate()->findOrFail($tahap->id) : null;
-            if ($stored !== null && IsianUnitTahapService::enabled()) {
+            if ($stored !== null && IsianUnitTahapService::enabled($tahap->getConnectionName())) {
                 if (! $tahap->savingTanggal && $tahap->isDirty(['mulai_at', 'jatuh_tempo', 'bukti_tanggal', 'tanggal_ditetapkan_at', 'tanggal_ditetapkan_by'])) {
                     throw new LogicException('Penetapan tanggal mengikuti publikasi atau keputusan reviewer yang tercatat.');
                 }
@@ -81,7 +81,11 @@ class SuratTahap extends Model
                 && ! $tahap->putaranAsal()->where('record_id', $tahap->record_id)->exists()) {
                 throw new InvalidArgumentException('Putaran asal dan tahap harus berasal dari surat yang sama.');
             }
-            if ($tahap->exists && ($tahap->isDirty(['record_id', 'putaran_asal_id', 'kunci_asal', 'tahap_proses', 'asal_pemetaan', 'bukti_pemetaan'])
+            if ($tahap->butir_snp_id && ($tahap->getConnectionName() !== 'mysql_snp'
+                || ! SnpButir::whereKey($tahap->butir_snp_id)->whereHas('record', fn ($record) => $record->whereKey($tahap->record_id))->exists())) {
+                throw new InvalidArgumentException('Tahap SNP harus berasal dari butir pada surat yang sama.');
+            }
+            if ($tahap->exists && ($tahap->isDirty(['record_id', 'putaran_asal_id', 'butir_snp_id', 'butir_snp_id', 'kunci_asal', 'tahap_proses', 'asal_pemetaan', 'bukti_pemetaan'])
                 || $tahap->getRawOriginal('nomor_putaran') !== null && $tahap->isDirty('nomor_putaran'))) {
                 throw new LogicException('Identitas tahap dan jejak pemetaan sumber tidak boleh diubah.');
             }

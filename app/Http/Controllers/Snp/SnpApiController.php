@@ -9,7 +9,9 @@ use App\Models\DeleteRequest;
 use App\Models\SnpCluster;
 use App\Models\SnpRecord;
 use App\Models\SnpSubCluster;
+use App\Services\SnpButirWorkflow;
 use App\Services\SnpPerekamanService;
+use App\Services\SuratAwalStatusService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -127,8 +129,9 @@ class SnpApiController extends Controller
             ->groupBy('status')
             ->pluck('jumlah', 'status');
         $perStatus = [];
-        foreach (array_replace(array_fill_keys(array_keys(SuratStatus::options()), 0), $counts->all()) as $status => $count) {
-            $perStatus[] = ['status' => $status, 'label' => SuratStatus::labelFor($status), 'jumlah' => (int) $count];
+        $options = app(SuratAwalStatusService::class)->options('snp');
+        foreach (array_replace(array_fill_keys(array_keys($options), 0), $counts->all()) as $status => $count) {
+            $perStatus[] = ['status' => $status, 'label' => $options[$status] ?? SnpButirWorkflow::statusLabel($status), 'jumlah' => (int) $count];
         }
 
         return response()->json(['data' => ['total_surat' => (int) $counts->sum(), 'per_status' => $perStatus]]);

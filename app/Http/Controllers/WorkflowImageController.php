@@ -18,7 +18,7 @@ class WorkflowImageController extends Controller
     public function snpKompilasi(Request $request, SnpButir $butir): JsonResponse
     {
         abort_unless($request->user()?->canCreateSnpKompilasi(), 403);
-        if (ReviuPutaranService::enabled()) {
+        if (ReviuPutaranService::enabled('snp')) {
             $this->assertCompilationRound($request, $butir);
 
             return $this->store($request, $butir->record?->id, 'snp');
@@ -40,7 +40,7 @@ class WorkflowImageController extends Controller
     public function snpReviu(Request $request, SnpReview $review): JsonResponse
     {
         abort_unless($request->user()?->canReviewSnpByKomite($review->komite_id), 403);
-        if (ReviuPutaranService::enabled()) {
+        if (ReviuPutaranService::enabled('snp')) {
             abort_unless(app(ReviuPutaranService::class)->canReview($request->user(), $review), 422, 'Reviu ini hanya dapat dibaca.');
 
             return $this->store($request, $review->butir?->record?->id, 'snp');
@@ -87,7 +87,7 @@ class WorkflowImageController extends Controller
 
     private function assertCompilationRound(Request $request, SnpButir|DjsnButir $butir): void
     {
-        if (IsianUnitTahapService::enabled()) {
+        if (IsianUnitTahapService::enabled($butir->getConnectionName())) {
             $data = $request->validate(['putaran_id' => ['nullable', 'integer', 'min:1'], 'tahap_id' => ['nullable', 'integer', 'min:1'],
                 'tahap_kompilasi' => ['required', 'in:tanggapan,tindak_lanjut']]);
             app(KompilasiTahapService::class)->assertCanUpload($request->user(), $butir, $data);

@@ -2,6 +2,8 @@
     <summary>
         <span class="archive-item-number" x-text="index + 1"></span>
         <span class="archive-detail-title" x-text="butirCaption(butir)"></span>
+        <span class="archive-badge" :class="isClosed(butir) ? 'archive-complete' : 'archive-tag'"
+            x-text="isClosed(butir) ? 'Ditutup' : 'Dalam proses'"></span>
         @include('layouts.sidebar-icon', ['icon' => 'chevron', 'iconClass' => 'archive-chevron h-4 w-4'])
     </summary>
     <template x-if="mounted">
@@ -55,6 +57,15 @@
                     <span class="archive-field-label">Tanggal Terbit Butir</span>
                     <input type="date" class="archive-input" x-model="butir.tanggal_terbit">
                 </label>
+            </div>
+            <div class="archive-entries">
+                <header class="archive-section-heading">
+                    <h3 class="archive-field-label">Riwayat butir</h3>
+                    <button type="button" class="archive-btn archive-btn-soft" @click="addRound(butir)">+ Tambah putaran</button>
+                </header>
+                <template x-for="round in roundsFor(butir)" :key="roundKey(round)">
+                    @include('layouts.snp.arsip.putaran')
+                </template>
             </div>
             <button type="button" class="archive-link archive-remove justify-self-start text-xs" @click="removeButir(butir)">Hapus butir</button>
         </div>

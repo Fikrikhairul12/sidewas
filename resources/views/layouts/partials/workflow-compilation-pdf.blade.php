@@ -136,7 +136,7 @@
                                 </div>
                             @endforeach
                         @elseif ($field === 'status')
-                            <div><strong>{{ \App\Enums\SuratStatus::labelFor($record->status) }}</strong></div>
+                            <div><strong>{{ $record instanceof \App\Models\SnpRecord ? $record->statusLabel() : \App\Enums\SuratStatus::labelFor($record->status) }}</strong></div>
                             @if ($record->closed_at)<div>Close: {{ $record->closed_at->format('d/m/Y H:i') }} WIB</div>@endif
                         @endif
                     </td>

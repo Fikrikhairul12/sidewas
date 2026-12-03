@@ -38,7 +38,7 @@ class SyncSuratAwalStatus extends Command
 
                 return self::FAILURE;
             }
-            $this->info(strtoupper($module).': '.$service->synchronizeModule($module).' surat diperbarui.');
+            $this->info(strtoupper($module).': '.$service->synchronizeModule($module, force: true).' surat diperbarui.');
         }
 
         return self::SUCCESS;

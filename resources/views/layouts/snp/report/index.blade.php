@@ -246,7 +246,7 @@
                                         <span
                                             class="inline-flex text-center rounded-full px-3 py-1 text-xs font-bold"
                                             style="background-color: {{ \App\Enums\SuratStatus::colorFor($record->status) }}; color: {{ \App\Enums\SuratStatus::textColorFor($record->status) }};">
-                                            {{ \App\Enums\SuratStatus::labelFor($record->status) }}
+                                            {{ $record->statusLabel() }}
                                         </span>
                                     </td>
                                 </tr>

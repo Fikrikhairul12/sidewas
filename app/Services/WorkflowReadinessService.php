@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\ReviuStatus;
 use App\Enums\SuratStatus;
 use App\Enums\TahapProses;
+use App\Models\SnpButir;
 use App\Models\SuratTahap;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
@@ -90,7 +91,8 @@ class WorkflowReadinessService
             $db = DB::connection('mysql_'.$module);
             $pics = $db->table('tb_butir_pic as p')->join('tb_butir_'.$module.' as b', 'p.id_butir_'.$module, '=', 'b.id_butir_'.$module)
                 ->join('tb_record as r', 'b.id_'.$module, '=', 'r.id_'.$module)->whereNull('r.closed_at')
-                ->whereNotIn('r.status', ['tuntas', 'tindak_lanjut_sesuai', 'tidak_dapat_ditindaklanjuti'])
+                ->whereNotIn('r.status', ['tuntas', 'selesai', 'tindak_lanjut_sesuai', 'tidak_dapat_ditindaklanjuti'])
+                ->when($module === 'snp' && SnpButirWorkflow::enabled(), fn ($query) => $query->whereNull('b.closed_review_id'))
                 ->select(['p.unit_kerja_id', 'p.komite_id'])->get();
             foreach (['unit_kerja_id' => 'tb_unit_kerja', 'komite_id' => 'tb_komite'] as $field => $table) {
                 $ids = $pics->pluck($field)->filter()->unique()->map(fn ($id): int => (int) $id)->all();
@@ -145,15 +147,21 @@ class WorkflowReadinessService
         if ($record === null) {
             throw new InvalidArgumentException('Surat tidak ditemukan.');
         }
-        $keys = $db->table('tb_butir_'.$module)->where('id_'.$module, $record->{'id_'.$module})->pluck('id_butir_'.$module);
+        $perButir = $module === 'snp' && SnpButirWorkflow::enabled();
+        $butirs = $db->table('tb_butir_'.$module)->where('id_'.$module, $record->{'id_'.$module})->orderBy('id')
+            ->get(['id', 'id_butir_'.$module, ...($perButir ? ['tahap_aktif_id', 'closed_review_id', 'closed_at'] : [])]);
+        $keys = $butirs->pluck('id_butir_'.$module);
         $sources = [];
         foreach (['tb_tanggapan', 'tb_tindak_lanjut'] as $table) {
             $sources[$table] = $db->table($table)->whereIn('id_butir_'.$module, $keys)->orderBy('id')
                 ->get(['id', 'id_butir_'.$module, 'tahap_id', 'putaran_id', 'unit_kerja_id', 'butir_pic_id', 'created_at'])->all();
         }
 
-        return ['record' => (array) $record, 'stages' => $db->table('tb_surat_tahap')->where('record_id', $recordId)->orderBy('id')
-            ->get(['id', 'tahap_proses', 'nomor_putaran', 'putaran_asal_id', 'status_pemetaan', 'mulai_at', 'jatuh_tempo', 'tanggal_ditetapkan_at', 'archived_at'])->all(),
+        return ['record' => (array) $record, ...($perButir ? ['butirs' => $butirs->all()] : []),
+            'stages' => $db->table('tb_surat_tahap')->where('record_id', $recordId)->orderBy('id')
+                ->get(['id', 'tahap_proses', 'nomor_putaran', 'putaran_asal_id', 'status_pemetaan', 'mulai_at', 'jatuh_tempo', 'tanggal_ditetapkan_at', 'archived_at',
+                    ...($perButir ? ['butir_snp_id'] : []),
+                ])->all(),
             'sources' => $sources, 'compilations' => $db->table('tb_kompilasi')->whereIn('id_butir_'.$module, $keys)->orderBy('id')->get(['id', 'id_butir_'.$module, 'tahap_id', 'status', 'status_bahan'])->all()];
     }
 
@@ -165,8 +173,9 @@ class WorkflowReadinessService
         $archived = $this->archivalDecision($record, 'tb_record', $record->id);
         $butirs = $record->{'butir'.ucfirst($module)};
         $this->checkSourceFiles($module, $record, $butirs->pluck('id_butir_'.$module)->all(), $issues);
-        $active = $record->tahapAktif;
-        if (! $closed && $butirs->isNotEmpty() && ($active === null || (int) $active->record_id !== (int) $record->id || $active->archived_at !== null)) {
+        $perButir = $module === 'snp' && SnpButirWorkflow::enabled();
+        $active = $perButir ? null : $record->tahapAktif;
+        if (! $perButir && ! $closed && $butirs->isNotEmpty() && ($active === null || (int) $active->record_id !== (int) $record->id || $active->archived_at !== null)) {
             $issues[] = $this->issue('tahap_aktif_belum_sah', $record->id, 'tb_record', $record->id, 'Tahap aktif surat perlu dikonfirmasi berdasarkan bukti alur lama.');
         }
         if (! $closed && $active !== null) {
@@ -182,16 +191,19 @@ class WorkflowReadinessService
         if (! $closed && ! in_array($record->status, array_keys(SuratStatus::options()), true)) {
             $issues[] = $this->issue('status_lama_perlu_diperiksa', $record->id, 'tb_record', $record->id, 'Status lama memerlukan pemeriksaan sebelum aktivasi.');
         }
-        if ($closed && $record->status !== 'tuntas' && ($record->closed_at === null || $record->closed_review_id === null || $record->closed_putaran_id === null)) {
+        if (! $perButir && $closed && $record->status !== 'tuntas' && ($record->closed_at === null || $record->closed_review_id === null || $record->closed_putaran_id === null)) {
             $issues[] = $this->issue('metadata_close_belum_lengkap', $record->id, 'tb_record', $record->id, 'Keputusan Close belum mempunyai waktu dan hubungan reviu/putaran yang lengkap.');
         }
+        $activeIds = $perButir ? $butirs->whereNull('closed_review_id')->pluck('tahap_aktif_id')->filter() : collect();
         foreach ($record->tahapanProses as $stage) {
-            $readOnly = $archived || $this->archivalDecision($record, 'tb_surat_tahap', $stage->id);
+            $readOnly = ($perButir && ! $activeIds->contains($stage->id)) || $archived || $this->archivalDecision($record, 'tb_surat_tahap', $stage->id);
             if ($stage->nomor_putaran === null || $stage->status_pemetaan !== 'terpetakan') {
                 $issues[] = $this->issue('identitas_tahap_belum_sah', $record->id, 'tb_surat_tahap', $stage->id, 'Nomor atau pemetaan tahap belum terverifikasi.', $readOnly ? 'warning' : 'blocker');
             }
             if ($butirs->isNotEmpty() && ($stage->tanggal_ditetapkan_at === null || $stage->jatuh_tempo === null)) {
-                $issues[] = $this->issue('tanggal_tahap_belum_terverifikasi', $record->id, 'tb_surat_tahap', $stage->id, 'Tanggal memerlukan bukti penerbitan atau keputusan reviewer.', $readOnly ? 'warning' : 'blocker');
+                $issues[] = $this->issue('tanggal_tahap_belum_terverifikasi', $record->id, 'tb_surat_tahap', $stage->id, 'Tanggal memerlukan bukti penerbitan atau keputusan reviewer.',
+                    ($readOnly || $perButir && (! $stage->butir_snp_id || $stage->asal_pemetaan === 'historis'
+                        || ($stage->bukti_tanggal['menunggu_publikasi_R5'] ?? false))) ? 'warning' : 'blocker');
             }
             if ($stage->tanggal_ditetapkan_at !== null && $stage->tahap_proses === TahapProses::TanggapanAwal
                 && ($stage->mulai_at === null || $stage->jatuh_tempo?->toDateString() !== $stage->mulai_at->copy()->setTimezone('Asia/Jakarta')->addDays(14)->toDateString())) {
@@ -200,8 +212,12 @@ class WorkflowReadinessService
         }
         foreach ($butirs as $butir) {
             $butir->setRelation('record', $record);
+            if ($perButir) {
+                $active = $record->tahapanProses->firstWhere('id', $butir->tahap_aktif_id);
+                $this->checkSnpButir($record, $butir, $active, $issues);
+            }
             foreach ($butir->reviews as $review) {
-                if (! $closed && $active !== null && (int) $review->tahap_id === (int) $active->id && ReviuStatus::tryFrom($review->status) === null) {
+                if (($perButir ? $butir->closed_review_id === null : ! $closed) && $active !== null && (int) $review->tahap_id === (int) $active->id && ReviuStatus::tryFrom($review->status) === null) {
                     $issues[] = $this->issue('reviu_aktif_masih_alur_lama', $record->id, 'tb_review', $review->id, 'Keputusan dan tahap reviu lama perlu diperiksa sebelum dilanjutkan; status reviu tidak direset otomatis.');
                 }
             }
@@ -215,7 +231,8 @@ class WorkflowReadinessService
                 } catch (\Throwable) {
                     $valid = false;
                 }
-                $readOnly = $archived || $this->archivalDecision($record, 'tb_kompilasi', $compilation->id);
+                $readOnly = ($perButir && ($butir->closed_review_id !== null || (int) $compilation->tahap_id !== (int) $active?->id))
+                    || $archived || $this->archivalDecision($record, 'tb_kompilasi', $compilation->id);
                 if (! $valid) {
                     $official = $compilation->salinan_konteks !== null;
                     $issues[] = $this->issue($official ? 'salinan_resmi_tidak_sah' : 'bahan_historis_belum_terbukti', $record->id, 'tb_kompilasi', $compilation->id, 'Salinan bahan kompilasi belum dapat dijadikan bahan resmi.', $readOnly && ! $official ? 'warning' : 'blocker');
@@ -247,7 +264,36 @@ class WorkflowReadinessService
             }
         }
 
+        if ($perButir) {
+            $expected = $butirs->isEmpty() ? 'draft' : ($butirs->contains('closed_review_id', null) ? 'proses' : 'selesai');
+            if ($record->status !== $expected || $expected !== 'selesai' && $record->closed_at !== null) {
+                $issues[] = $this->issue('status_agregat_butir_tidak_sesuai', $record->id, 'tb_record', $record->id, 'Status surat harus mengikuti penutupan semua butir.');
+            }
+        }
+
         return $issues;
+    }
+
+    private function checkSnpButir(Model $record, SnpButir $butir, ?SuratTahap $active, array &$issues): void
+    {
+        if ($butir->closed_review_id !== null) {
+            $decision = $butir->reviews->firstWhere('id', $butir->closed_review_id);
+            if (! SnpButirWorkflow::terminal($decision?->status)) {
+                $issues[] = $this->issue('penutupan_butir_tidak_sah', $record->id, 'tb_butir_snp', $butir->id, 'Penutupan butir memerlukan keputusan reviu akhir pada butir yang sama.');
+            }
+
+            return;
+        }
+        if ($active === null && app(IsianUnitTahapService::class)->canStartInitial($butir)) {
+            return;
+        }
+        if ($active === null || ! app(SnpButirWorkflow::class)->matches($butir, $active)
+            || $active->butir_snp_id && $active->archived_at !== null || ! $record->putaran->contains('id', $active?->putaran_asal_id)) {
+            $issues[] = $this->issue('tahap_aktif_butir_tidak_sah', $record->id, 'tb_butir_snp', $butir->id, 'Tahap aktif butir belum dapat ditentukan dari bukti yang tersimpan.');
+
+            return;
+        }
+        $this->checkActiveInputs('snp', $record, $active, $issues, $butir->id_butir_snp);
     }
 
     public function archivalDecision(Model $record, string $table, int $id): bool
@@ -268,12 +314,13 @@ class WorkflowReadinessService
     }
 
     /** @param list<array<string, mixed>> $issues */
-    private function checkActiveInputs(string $module, Model $record, SuratTahap $stage, array &$issues): void
+    private function checkActiveInputs(string $module, Model $record, SuratTahap $stage, array &$issues, ?string $butirKey = null): void
     {
         $db = $record->getConnection();
         $seen = [];
         foreach (['tb_tanggapan', 'tb_tindak_lanjut'] as $table) {
-            foreach ($db->table($table)->where('tahap_id', $stage->id)->get() as $source) {
+            foreach ($db->table($table)->where('tahap_id', $stage->id)
+                ->when($butirKey, fn ($query) => $query->where('id_butir_'.$module, $butirKey))->get() as $source) {
                 $pic = $source->butir_pic_id === null ? null : $db->table('tb_butir_pic')->where('id', $source->butir_pic_id)->where('id_butir_'.$module, $source->{'id_butir_'.$module})->first();
                 $unit = $source->unit_kerja_id ?? $pic?->unit_kerja_id;
                 $key = $source->{'id_butir_'.$module}.':'.$unit;

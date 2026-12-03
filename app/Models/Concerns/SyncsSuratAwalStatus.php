@@ -22,7 +22,7 @@ trait SyncsSuratAwalStatus
             }
         });
         $sync = static function (Model $model): void {
-            if ($model->getTable() === 'tb_butir_pic' && ! IsianUnitTahapService::enabled()) {
+            if ($model->getTable() === 'tb_butir_pic' && ! IsianUnitTahapService::enabled($model->getConnectionName())) {
                 return;
             }
             $service = new SuratAwalStatusService;

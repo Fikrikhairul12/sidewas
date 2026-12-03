@@ -16,7 +16,7 @@ class SnpNavigation
         }
 
         $perekaman = $user->canAccessSnpPerekaman();
-        $showTindakLanjut = ! ReviuPutaranService::enabled() || IsianUnitTahapService::enabled();
+        $showTindakLanjut = ! ReviuPutaranService::enabled('snp') || IsianUnitTahapService::enabled('snp');
         $links = [
             ['Dashboard', 'snp.dashboard', 'snp.dashboard', $perekaman],
             ['Detil TL SNP', 'snp.dashboard.detail', 'snp.dashboard.detail', $perekaman],

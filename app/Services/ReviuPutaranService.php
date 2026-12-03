@@ -22,9 +22,10 @@ use Throwable;
 
 class ReviuPutaranService
 {
-    public static function enabled(): bool
+    public static function enabled(?string $module = null): bool
     {
-        return (bool) config('sidewas.reviu_putaran_enabled', false);
+        return (bool) config('sidewas.reviu_putaran_enabled', false)
+            || in_array($module, ['snp', 'mysql_snp'], true) && SnpButirWorkflow::enabled();
     }
 
     /** @return class-string<SnpButir>|class-string<DjsnButir> */
@@ -66,7 +67,7 @@ class ReviuPutaranService
 
     public function canCompile(User $user, SnpButir|DjsnButir $butir): bool
     {
-        if (IsianUnitTahapService::enabled()) {
+        if (IsianUnitTahapService::enabled($butir->getConnectionName())) {
             return app(KompilasiTahapService::class)->canCompile($user, $butir);
         }
         $permission = 'canCreate'.ucfirst($this->module($butir)).'Kompilasi';
@@ -84,7 +85,7 @@ class ReviuPutaranService
 
     public function canReview(User $user, SnpReview|DjsnReview $review): bool
     {
-        if (IsianUnitTahapService::enabled()) {
+        if (IsianUnitTahapService::enabled($review->getConnectionName())) {
             return app(ReviuTahapService::class)->canReview($user, $review);
         }
         $permission = 'canReview'.ucfirst($this->module($review)).'ByKomite';
@@ -113,7 +114,7 @@ class ReviuPutaranService
     /** @param array<string, mixed> $data */
     public function compile(SnpButir|DjsnButir $butir, User $user, array $data, Request $request): SnpKompilasi|DjsnKompilasi
     {
-        if (IsianUnitTahapService::enabled()) {
+        if (IsianUnitTahapService::enabled($butir->getConnectionName())) {
             return app(KompilasiTahapService::class)->compile($butir, $user, $data, $request);
         }
         abort_unless(self::enabled(), 404);
@@ -162,7 +163,7 @@ class ReviuPutaranService
      */
     public function review(SnpReview|DjsnReview $review, User $user, array $data, Request $request): ?SuratPutaran
     {
-        if (IsianUnitTahapService::enabled()) {
+        if (IsianUnitTahapService::enabled($review->getConnectionName())) {
             return app(ReviuTahapService::class)->review($review, $user, $data, $request);
         }
         abort_unless(self::enabled(), 404);

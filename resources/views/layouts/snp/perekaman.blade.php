@@ -39,7 +39,7 @@
             </div>
         @endif
 
-        <x-surat-status-summary :statistics="$statistik" />
+        <x-surat-status-summary :statistics="$statistik" :status-options="\App\Services\SnpButirWorkflow::enabled() ? $statusSuratOptions : null" />
 
         {{-- Filter --}}
         <div x-data="{ openFilter: false }" class="rounded-2xl border border-blue-100 bg-white shadow-sm">
@@ -278,11 +278,12 @@
                                     'id_snp' => $record->id_snp,
                                     'nomor_surat' => $record->nomor_surat,
                                     'status' => $record->status,
-                                    'status_label' => \App\Enums\SuratStatus::labelFor($record->status),
+                                    'status_label' => $record->statusLabel(),
+                                    'closed_count' => \App\Services\SnpButirWorkflow::enabled() ? $record->butirSnp->whereNotNull('closed_review_id')->count() : null,
                                     'status_color' => \App\Enums\SuratStatus::colorFor($record->status),
                                     'status_text_color' => \App\Enums\SuratStatus::textColorFor($record->status),
                                     'batas_status_awal' => $record->batasStatusAwal()?->format('d/m/Y'),
-                                    'dates' => \App\Services\IsianUnitTahapService::enabled() ? app(\App\Services\SuratTanggalService::class)->presentation($record) : null,
+                                    'dates' => \App\Services\IsianUnitTahapService::enabled('snp') ? app(\App\Services\SuratTanggalService::class)->presentation($record) : null,
                                     'cluster' => $record->cluster?->nama_cluster,
                                     'sub_cluster' => $record->subCluster?->nama_sub_cluster,
                                     'butirs' => $record->butirSnp
@@ -299,6 +300,8 @@
                                                 'id' => $butir->id,
                                                 'id_butir_snp' => $butir->id_butir_snp,
                                                 'butir_snp' => $butir->butir_snp,
+                                                'status_label' => \App\Services\SnpButirWorkflow::enabled()
+                                                    ? (app(\App\Services\SnpButirWorkflow::class)->closedLabel($butir) ?? 'Dalam proses') : null,
                                                 'ringkasan' => \Illuminate\Support\Str::limit(app(\App\Services\SnpButirContent::class)->plain($butir->butir_snp), 90),
                                                 'pic_utama' => $picUtama?->unitKerja
                                                     ? $picUtama->unitKerja->kode_unit .
@@ -337,6 +340,7 @@
                                     'sub_cluster_id' => $record->sub_cluster_id,
                                     'status' => $record->status,
                                     'butirs' => $record->butirSnp
+                                        ->whereNull('closed_review_id')
                                         ->map(function ($butir) {
                                             $picUtama = $butir->butirPics
                                                 ->where('jenis_pic', 'utama')
@@ -447,7 +451,7 @@
                                                 @else
                                                     <p class="mt-1 text-sm font-bold text-slate-800">-</p>
                                                 @endif
-                                            @elseif (\App\Services\IsianUnitTahapService::enabled())
+                                            @elseif (\App\Services\IsianUnitTahapService::enabled('snp'))
                                                 <x-surat-tenggat :record="$record" />
                                             @else
                                             <p class="mt-1 text-sm font-bold text-slate-800">
@@ -569,13 +573,16 @@
 
                                     <p class="mt-3 text-sm text-slate-500">
                                         {{ $butirCount }} butir
+                                        @if (isset($detailRecordPayload['closed_count']) && $butirCount > 0)
+                                            · {{ $detailRecordPayload['closed_count'] }} ditutup
+                                        @endif
                                     </p>
                                 </td>
 
                                 {{-- Aksi --}}
                                 <td class="px-6 py-6 align-top">
                                     <div class="flex flex-wrap justify-center gap-2">
-                                        @if (! $isArsip && auth()->user()->canCreateSnpPerekaman() && $record->closed_at === null)
+                                        @if (! $isArsip && auth()->user()->canCreateSnpPerekaman() && ! $record->isWorkflowClosed())
                                             @if ($record->isButirAdditionLocked())
                                                 <button type="button" disabled
                                                     class="cursor-not-allowed rounded-lg bg-slate-200 px-4 py-2 text-xs font-bold text-slate-500 shadow-sm"
@@ -608,7 +615,7 @@
                                                 style="background-color: #2377b9;">
                                                 Edit
                                             </a>
-                                        @elseif (! $isArsip && $record->closed_at === null)
+                                        @elseif (! $isArsip && ! $record->isWorkflowClosed())
                                             <button type="button" @click="openEditModalFor(@js($editRecordPayload))"
                                                 class="rounded-lg px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:opacity-90"
                                                 style="background-color: #2377b9;">
@@ -616,7 +623,7 @@
                                             </button>
                                         @endif
 
-                                        @if (! $isArsip && auth()->user()->canRequestDeleteSnpPerekaman() && $record->closed_at === null)
+                                        @if (! $isArsip && auth()->user()->canRequestDeleteSnpPerekaman() && ! $record->isWorkflowClosed())
                                             <form method="POST"
                                                 action="{{ route('snp.perekaman.destroy.request', $record->id) }}"
                                                 onsubmit="return confirm('Ajukan penghapusan perekaman ini?')">
@@ -713,7 +720,7 @@
                                 </label>
 
                                 <input type="text" readonly
-                                    :value="(@js(\App\Enums\SuratStatus::options() + ['tuntas' => 'Tuntas (Alur Lama)', 'dalam_proses' => 'Proses']))[editRecord.status] ?? '-'"
+                                    :value="(@js($statusSuratOptions + ['tuntas' => 'Tuntas (Alur Lama)', 'dalam_proses' => 'Dalam proses']))[editRecord.status] ?? '-'"
                                     class="w-full rounded-xl border-slate-300 bg-slate-50 text-sm shadow-sm">
                                 <p class="mt-1 text-xs text-slate-500">Status mengikuti butir, tanggapan, dan hasil reviu.</p>
                             </div>
@@ -807,7 +814,7 @@
                                             </select>
                                         </div>
 
-                                        @unless (\App\Services\ReviuPutaranService::enabled())
+                                        @unless (\App\Services\ReviuPutaranService::enabled('snp'))
                                         <div>
                                             <label class="mb-2 block text-sm font-semibold text-slate-700">
                                                 Status Butir
@@ -1010,8 +1017,10 @@
                     <span class="inline-flex rounded-full px-4 py-1.5 text-xs font-bold"
                         :style="`background-color: ${detailRecord?.status_color}; color: ${detailRecord?.status_text_color}`"
                         x-text="detailRecord?.status_label ?? '-'"></span>
+                    <span class="ml-2 rounded-full bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-800"
+                        x-show="detailRecord?.arsip_tag" x-text="detailRecord?.arsip_tag"></span>
                     <x-surat-tenggat-detail expression="detailRecord?.dates" />
-                    @unless (\App\Services\IsianUnitTahapService::enabled())
+                    @unless (\App\Services\IsianUnitTahapService::enabled('snp'))
                         <p x-show="detailRecord?.batas_status_awal" class="mt-2 text-xs text-slate-500">
                             Batas pencatatan butir: <span x-text="detailRecord?.batas_status_awal"></span> (14 hari kalender dari tanggal surat).
                         </p>
@@ -1060,6 +1069,7 @@
                                 <div>
                                     <p class="text-2xl font-bold" style="color: #2377b9;"
                                         x-text="selectedDetailButir.id_butir_snp"></p>
+                                    <p class="mt-2 font-semibold text-slate-700" x-show="selectedDetailButir.status_label" x-text="selectedDetailButir.status_label"></p>
                                     <p class="mt-2 text-sm text-slate-500">
                                         Cluster:
                                         <span x-text="detailRecord?.cluster ?? '-'"></span>
@@ -1074,6 +1084,20 @@
 
                                 <x-snp-butir-preview content-expression="selectedDetailButir.butir_snp" id-expression="selectedDetailButir.id_butir_snp"
                                     items-expression="detailButirs" :expanded="true" context="Perekaman SNP" />
+
+                                <template x-if="selectedDetailButir.putaran?.length">
+                                    <section class="space-y-2">
+                                        <p class="text-sm font-bold text-slate-600">Riwayat putaran</p>
+                                        <template x-for="round in selectedDetailButir.putaran" :key="round.key">
+                                            <div class="rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
+                                                <p class="font-semibold" x-text="round.label"></p>
+                                                <p x-show="round.mulai" x-text="'Mulai ' + round.mulai"></p>
+                                                <p x-show="round.batas" x-text="'Batas ' + round.batas"></p>
+                                                <p x-show="round.keputusan" x-text="round.keputusan"></p>
+                                            </div>
+                                        </template>
+                                    </section>
+                                </template>
 
                                 <div class="space-y-3">
                                     <div
@@ -1155,7 +1179,7 @@
                         </h2>
 
                         <p class="mt-1 text-sm text-slate-500">
-                            {{ \App\Services\IsianUnitTahapService::enabled() ? 'ID SNP dan status Draft dibuat otomatis. Batas respons dimulai saat butir tersedia bagi unit.' : 'ID SNP, tanggal jatuh tempo, dan status draft akan dibuat otomatis.' }}
+                            {{ \App\Services\IsianUnitTahapService::enabled('snp') ? 'ID SNP dan status Draft dibuat otomatis. Batas respons dimulai saat butir tersedia bagi unit.' : 'ID SNP, tanggal jatuh tempo, dan status draft akan dibuat otomatis.' }}
                         </p>
                     </div>
 
@@ -1200,7 +1224,7 @@
                             <input type="date" name="tanggal_surat" value="{{ old('tanggal_surat') }}" required
                                 class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
                             <p class="mt-1 text-xs text-slate-500">
-                                {{ \App\Services\IsianUnitTahapService::enabled() ? 'Tanggal surat tidak menentukan batas respons. Batas Tanggapan Awal adalah 14 hari kalender sejak butir tersedia bagi unit.' : 'Tanggal jatuh tempo otomatis 14 hari kerja setelah tanggal ini, di luar Sabtu dan Minggu.' }}
+                                {{ \App\Services\IsianUnitTahapService::enabled('snp') ? 'Tanggal surat tidak menentukan batas respons. Batas Tanggapan Awal adalah 14 hari kalender sejak butir tersedia bagi unit.' : 'Tanggal jatuh tempo otomatis 14 hari kerja setelah tanggal ini, di luar Sabtu dan Minggu.' }}
                             </p>
                         </div>
 

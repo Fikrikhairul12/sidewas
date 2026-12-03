@@ -21,7 +21,7 @@ class WorkflowReportHistory
     /** @return Collection<int, array{id: int, label: string}> */
     public function unitOptions(SnpButir $butir): Collection
     {
-        if (IsianUnitTahapService::enabled()) {
+        if (IsianUnitTahapService::enabled('snp')) {
             return app(KompilasiReportHistory::class)->unitOptions($butir);
         }
         $units = app(SuratPutaranPenugasan::class)->units($butir->butirPics);
@@ -58,7 +58,7 @@ class WorkflowReportHistory
      */
     public function data(array $data, string $module): array
     {
-        if (IsianUnitTahapService::enabled()) {
+        if (IsianUnitTahapService::enabled($module)) {
             return app(KompilasiReportHistory::class)->data($data, $module);
         }
         $records = $data['records'];
@@ -108,7 +108,7 @@ class WorkflowReportHistory
      */
     public function rounds(SnpButir|DjsnButir $butir, array $selection = []): Collection
     {
-        if (IsianUnitTahapService::enabled()) {
+        if (IsianUnitTahapService::enabled($butir->getConnectionName())) {
             return app(KompilasiReportHistory::class)->rounds($butir, $selection);
         }
         $record = $butir->record;

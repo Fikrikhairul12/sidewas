@@ -64,9 +64,9 @@
                                 <td class="px-6 py-5 align-top text-sm">
                                     <p class="font-bold text-blue-700">{{ $butir->record->nomor_surat }}</p>
                                     <p class="mt-2 text-slate-500">{{ $butir->record->perihal_surat }}</p>
-                                    <p class="mt-2 font-semibold">{{ \App\Enums\SuratStatus::labelFor($butir->record->status) }}</p>
+                                    <p class="mt-2 font-semibold">{{ $module === 'snp' ? \App\Services\SnpButirWorkflow::statusLabel($butir->record->status) : \App\Enums\SuratStatus::labelFor($butir->record->status) }}</p>
                                     <p class="mt-2 text-xs text-slate-500">{{ $selectedStage['label'] ?? $typeLabel }}</p>
-                                    <x-surat-tenggat :record="$butir->record" :stage="$butir->record->tahapanProses->firstWhere('id', $state['stage_id'])" />
+                                    <x-surat-tenggat :record="$butir->record" :butir="$butir" :stage="$butir->record->tahapanProses->firstWhere('id', $state['stage_id'])" />
                                 </td>
                                 <td class="max-w-md px-6 py-5 align-top text-sm">
                                     <p class="mb-2 font-semibold">{{ $butir->{'id_butir_'.$module} }}</p>

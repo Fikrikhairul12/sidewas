@@ -23,6 +23,7 @@ use App\Services\ClusterSelection;
 use App\Services\IsianUnitTahapService;
 use App\Services\ReviuPutaranService;
 use App\Services\SnpButirContent;
+use App\Services\SnpButirWorkflow;
 use App\Services\SnpPerekamanList;
 use App\Services\SnpPerekamanService;
 use App\Services\SuratAwalStatusService;
@@ -60,9 +61,13 @@ class PerekamanSnpController extends Controller
                 'butirSnp.butirPics.komite',
             ])
             ->withCount('butirSnp');
-        if (IsianUnitTahapService::enabled()) {
+        if (IsianUnitTahapService::enabled('snp')) {
             $recordsQuery->with(['tahapAktif.riwayatTanggal', 'tahapanProses.riwayatTanggal']);
             app(SuratTanggalService::class)->applyFilter($recordsQuery, (string) $request->input('keterlambatan'));
+        }
+
+        if (SnpButirWorkflow::enabled()) {
+            $recordsQuery->with(['butirSnp.tahapAktif.riwayatTanggal', 'butirSnp.keputusanPenutupan', 'butirSnp.reviews']);
         }
 
         /*
@@ -235,7 +240,7 @@ class PerekamanSnpController extends Controller
         if (! $user || ! $user->canCreateSnpPerekaman()) {
             abort(403, 'Anda tidak memiliki akses untuk menambah perekaman SNP.');
         }
-        abort_if($record->closed_at !== null, 422, 'Surat sudah Close. Butir dan penugasan tidak dapat ditambah.');
+        abort_if($record->isWorkflowClosed(), 422, 'Surat sudah Close. Butir dan penugasan tidak dapat ditambah.');
 
         if ($record->isButirAdditionLocked()) {
             return back()
@@ -324,7 +329,7 @@ class PerekamanSnpController extends Controller
         if (! $user || ! $user->canCreateSnpPerekaman()) {
             abort(403, 'Anda tidak memiliki akses untuk mengedit perekaman SNP.');
         }
-        abort_if($record->closed_at !== null, 422, 'Surat sudah Close. Perekaman dan penugasan tidak dapat diubah.');
+        abort_if($record->isWorkflowClosed(), 422, 'Surat sudah Close. Perekaman dan penugasan tidak dapat diubah.');
 
         $validated = $request->validate([
             'tanggal_surat' => ['required', 'date'],
@@ -336,7 +341,7 @@ class PerekamanSnpController extends Controller
 
             'butir_id' => ['required', 'integer', 'exists:mysql_snp.tb_butir_snp,id'],
             'butir_snp' => ['required', 'string', 'max:500000'],
-            'butir_status' => [Rule::excludeIf(ReviuPutaranService::enabled()), 'required', 'string', 'in:terbit,dalam_proses,diusulkan_tuntas,selesai_tuntas'],
+            'butir_status' => [Rule::excludeIf(ReviuPutaranService::enabled('snp')), 'required', 'string', 'in:terbit,dalam_proses,diusulkan_tuntas,selesai_tuntas'],
             'unit_kerja_utama_id' => ['required', 'integer', 'exists:mysql.tb_unit_kerja,id,status,active'],
             'unit_kerja_pendukung_id' => ['nullable', 'array'],
             'unit_kerja_pendukung_id.*' => ['nullable', 'integer', 'exists:mysql.tb_unit_kerja,id,status,active'],
@@ -361,6 +366,7 @@ class PerekamanSnpController extends Controller
         $butir = $record->butirSnp()
             ->where('id', $validated['butir_id'])
             ->firstOrFail();
+        abort_if(SnpButirWorkflow::enabled() && $butir->closed_review_id !== null, 422, 'Butir sudah ditutup. Perekaman butir dan penugasan disimpan sebagai riwayat.');
 
         if (! $user->isSuperAdmin() && $this->perekaman->hasPendingRequest($record)) {
             return redirect()
@@ -413,7 +419,7 @@ class PerekamanSnpController extends Controller
                 'id' => (int) $butir->id,
                 'id_butir_snp' => $butir->id_butir_snp,
                 'butir_snp' => $validated['butir_snp'],
-                'status' => ReviuPutaranService::enabled() ? $butir->status : $validated['butir_status'],
+                'status' => ReviuPutaranService::enabled('snp') ? $butir->status : $validated['butir_status'],
                 'unit_kerja_utama_id' => (int) $validated['unit_kerja_utama_id'],
                 'unit_kerja_pendukung_ids' => collect($validated['unit_kerja_pendukung_id'] ?? [])
                     ->filter()
@@ -461,6 +467,8 @@ class PerekamanSnpController extends Controller
             $recordPayload = $payload['record'] ?? [];
             $butirPayload = $payload['butir'] ?? [];
             $filePayload = $payload['files'] ?? [];
+            $butir = empty($butirPayload['id']) ? null : $record->butirSnp()->findOrFail((int) $butirPayload['id']);
+            abort_if(SnpButirWorkflow::enabled() && $butir?->closed_review_id !== null, 422, 'Butir sudah ditutup. Perekaman butir dan penugasan disimpan sebagai riwayat.');
 
             $recordUpdates = [
                 'tanggal_surat' => $recordPayload['tanggal_surat'] ?? $record->tanggal_surat,
@@ -471,7 +479,7 @@ class PerekamanSnpController extends Controller
                 'updated_by' => $user->id,
             ];
 
-            if (! IsianUnitTahapService::enabled() && ! empty($recordUpdates['tanggal_surat'])) {
+            if (! IsianUnitTahapService::enabled('snp') && ! empty($recordUpdates['tanggal_surat'])) {
                 $recordUpdates['jth_tempo'] = SnpRecord::hitungJatuhTempo($recordUpdates['tanggal_surat']);
             }
 
@@ -487,11 +495,7 @@ class PerekamanSnpController extends Controller
 
             $record->update($recordUpdates);
 
-            if (! empty($butirPayload['id'])) {
-                $butir = $record->butirSnp()
-                    ->where('id', (int) $butirPayload['id'])
-                    ->firstOrFail();
-
+            if ($butir !== null) {
                 $butir->update([
                     'butir_snp' => $butirPayload['butir_snp'],
                     'status' => $butirPayload['status'],
@@ -562,7 +566,7 @@ class PerekamanSnpController extends Controller
         if (! $user || ! $user->canRequestDeleteSnpPerekaman()) {
             abort(403, 'Anda tidak memiliki akses untuk menghapus perekaman SNP.');
         }
-        abort_if($record->closed_at !== null, 422, 'Surat sudah Close dan harus tetap tersimpan sebagai riwayat.');
+        abort_if($record->isWorkflowClosed(), 422, 'Surat sudah Close dan harus tetap tersimpan sebagai riwayat.');
 
         // Super admin langsung hapus
         if ($user->isSuperAdmin()) {

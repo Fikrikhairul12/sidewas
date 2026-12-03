@@ -5,6 +5,7 @@ namespace App\Models\Concerns;
 use App\Models\SuratPutaran;
 use App\Models\SuratTahap;
 use App\Services\IsianUnitTahapService;
+use App\Services\SnpButirWorkflow;
 use App\Services\SuratPutaranService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -50,6 +51,9 @@ trait BelongsToSuratPutaran
     public function scopePadaPutaranAktif(Builder $query): Builder
     {
         $table = $this->getTable();
+        if ($this->getConnectionName() === 'mysql_snp' && SnpButirWorkflow::enabled()) {
+            return $query->whereHas('butir', fn (Builder $butir) => $butir->whereColumn('tb_butir_snp.tahap_aktif_id', $table.'.tahap_id'));
+        }
 
         return $query->whereHas('butir.record', function (Builder $record) use ($table): void {
             $record->where(function (Builder $current) use ($table): void {
@@ -80,7 +84,7 @@ trait BelongsToSuratPutaran
             (new SuratPutaranService)->prepareForSave($this);
 
             $saved = parent::save($options);
-            if ($saved && IsianUnitTahapService::enabled() && IsianUnitTahapService::isInput($this)) {
+            if ($saved && IsianUnitTahapService::enabled($this->getConnectionName()) && IsianUnitTahapService::isInput($this)) {
                 app(IsianUnitTahapService::class)->register($this);
             }
 
@@ -90,7 +94,7 @@ trait BelongsToSuratPutaran
 
     public function delete(): ?bool
     {
-        if (IsianUnitTahapService::enabled() && IsianUnitTahapService::isInput($this)) {
+        if (IsianUnitTahapService::enabled($this->getConnectionName()) && IsianUnitTahapService::isInput($this)) {
             throw new \LogicException('Riwayat isian unit tidak boleh dihapus. Pengubahan dilakukan melalui Detail.');
         }
         if (! $this->exists || ! $this->getConnection()->getSchemaBuilder()->hasTable('tb_surat_putaran')) {

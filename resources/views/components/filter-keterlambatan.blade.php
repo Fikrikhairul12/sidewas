@@ -1,4 +1,5 @@
-@if (\App\Services\IsianUnitTahapService::enabled())
+@props(['module' => 'djsn'])
+@if (\App\Services\IsianUnitTahapService::enabled($module))
     <div>
         <label class="mb-2 block text-sm font-medium text-slate-700">Keterlambatan Tindak Lanjut</label>
         <select name="keterlambatan" class="w-full rounded-xl border-slate-300 text-sm">

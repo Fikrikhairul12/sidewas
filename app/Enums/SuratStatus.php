@@ -8,6 +8,7 @@ enum SuratStatus: string
     case Terbit = 'terbit';
     case BelumDitindaklanjuti = 'belum_ditindaklanjuti';
     case Proses = 'proses';
+    case Selesai = 'selesai';
     case TindakLanjutBelumSesuai = 'proses_tindak_lanjut_belum_sesuai';
     case TindakLanjutSesuai = 'tindak_lanjut_sesuai';
     case TidakDapatDitindaklanjuti = 'tidak_dapat_ditindaklanjuti';
@@ -19,6 +20,7 @@ enum SuratStatus: string
             self::Terbit => 'Terbit',
             self::BelumDitindaklanjuti => 'Belum Ditindaklanjuti',
             self::Proses => 'Proses',
+            self::Selesai => 'Selesai',
             self::TindakLanjutBelumSesuai => 'Proses / Tindak Lanjut Belum Sesuai',
             self::TindakLanjutSesuai => 'Tindak Lanjut Sesuai',
             self::TidakDapatDitindaklanjuti => 'Tidak Dapat Ditindaklanjuti',
@@ -27,7 +29,7 @@ enum SuratStatus: string
 
     public function isClosed(): bool
     {
-        return in_array($this, [self::TindakLanjutSesuai, self::TidakDapatDitindaklanjuti], true);
+        return in_array($this, [self::Selesai, self::TindakLanjutSesuai, self::TidakDapatDitindaklanjuti], true);
     }
 
     /** @return array<string, string> */
@@ -57,7 +59,7 @@ enum SuratStatus: string
             'belum_ditindaklanjuti' => '#b45309',
             'proses', 'dalam_proses' => '#c8e079',
             'proses_tindak_lanjut_belum_sesuai' => '#c2410c',
-            'tindak_lanjut_sesuai', 'tuntas' => '#6bb17e',
+            'selesai', 'tindak_lanjut_sesuai', 'tuntas' => '#6bb17e',
             default => '#64748b',
         };
     }

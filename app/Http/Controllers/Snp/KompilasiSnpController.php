@@ -25,7 +25,7 @@ class KompilasiSnpController extends Controller
 {
     public function index(Request $request)
     {
-        if (ReviuPutaranService::enabled()) {
+        if (ReviuPutaranService::enabled('snp')) {
             return app(ReviuPutaranController::class)->kompilasiIndex($request, 'snp');
         }
 
@@ -233,7 +233,7 @@ class KompilasiSnpController extends Controller
 
     public function store(Request $request, SnpButir $butir)
     {
-        if (ReviuPutaranService::enabled()) {
+        if (ReviuPutaranService::enabled('snp')) {
             return app(ReviuPutaranController::class)->kompilasiStore($request, $butir->id, 'snp');
         }
 

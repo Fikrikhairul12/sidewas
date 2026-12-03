@@ -38,7 +38,7 @@ class KompilasiSalinanService
             $unitId = $this->inputs->sourceUnit($source, $butir);
             if ($unitId === null || isset($seen[$unitId]) || (int) $source->putaran_id !== (int) $stage->putaran_asal_id
                 || ! $butir->butirPics->whereIn('jenis_pic', ['utama', 'pendukung'])->contains(fn ($pic): bool => (int) $pic->unit_kerja_id === $unitId)
-                || $source->submitted_after_close_at !== null || $source->submitted_after_compilation_at !== null) {
+                || $this->inputs->afterClose($butir, $source) || $source->submitted_after_compilation_at !== null) {
                 throw new LogicException('Identitas bahan tidak sah atau ganda. Rekonsiliasi sumber sebelum kompilasi.');
             }
             $seen[$unitId] = true;
@@ -86,7 +86,8 @@ class KompilasiSalinanService
                 + $this->files->content($butir->{'butir_'.$module}, $module, $record->id, $copies),
             'tahap' => ['id' => $stage->id, 'jenis' => $stage->tahap_proses->value, 'nomor_putaran' => $stage->nomor_putaran,
                 'putaran_asal_id' => $stage->putaran_asal_id, 'penugasan_saat_dibuka' => $stage->penugasan_unit,
-                'mulai_at' => $stage->mulai_at?->toISOString(), 'jatuh_tempo' => $stage->jatuh_tempo?->toDateString()],
+                'mulai_at' => $stage->mulai_at?->toISOString(), 'jatuh_tempo' => ($this->inputs->usesButirWorkflow($butir)
+                    ? app(SuratTanggalService::class)->deadline($stage, $butir) : $stage->jatuh_tempo)?->toDateString()],
             'kompilasi' => $this->files->content($compilation->hasil_kompilasi, $module, $record->id, $copies) + [
                 'deliverables' => $compilation->deliverables, 'dokumen' => $this->files->document($compilation->dokumen, $copies),
                 'ubah_tgl' => $compilation->ubah_tgl?->toDateString(), 'status_pengajuan_tgl' => $compilation->status_pengajuan_tgl,
