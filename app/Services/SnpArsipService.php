@@ -41,12 +41,12 @@ class SnpArsipService
     {
         $uuid = $arsip?->uuid ?? $data['uuid'];
         $data['putaran'] = $this->nomoriPutaranBaru(SnpArsip::pisahkanPutaran($data['putaran'], $data['butir'], $data['berkas']));
-        $data = $this->normalisasiIsi($data, $uuid);
+        $data = $this->normalisasiIsi($data, $uuid, $arsip);
         $values = [
             ...array_replace(array_fill_keys(SnpArsip::SURAT_FIELDS, null), $data['surat']),
             'butir' => $data['butir'],
             'putaran' => $data['putaran'],
-            'berkas' => $this->pilihDokumen($data, $uuid),
+            'berkas' => $this->pilihDokumen($data, $uuid, $arsip?->berkas ?? []),
             'riwayat_belum_lengkap' => $data['riwayat_belum_lengkap'],
         ];
         $connection = (new SnpArsip)->getConnection();
@@ -58,7 +58,7 @@ class SnpArsipService
             return $connection->transaction(function () use ($arsip, $uuid, $data, $user, $values, $connection): SnpArsip {
                 if ($arsip) {
                     $record = SnpArsip::query()->lockForUpdate()->findOrFail($arsip->id);
-                    if ($record->versi !== (int) $data['versi']) {
+                    if ($record->versi !== (int) $data['versi'] || $record->versi !== $arsip->versi) {
                         throw ValidationException::withMessages([
                             'versi' => 'Arsip telah diedit oleh pengguna lain. Simpan salinan isianmu sebelum membuka versi terbaru.',
                         ]);
@@ -148,23 +148,31 @@ class SnpArsipService
         return $putaran;
     }
 
-    private function pilihDokumen(array $data, string $uuid): array
+    private function pilihDokumen(array $data, string $uuid, array $berkasLama): array
     {
         $allowed = ['dokumen-surat' => true, 'dokumen-memo' => true];
+        $documents = [];
         foreach ($data['putaran'] as $putaran) {
             foreach ($putaran['riwayat'] as $butirKey => $riwayat) {
                 $prefix = $putaran['key'].'-'.$butirKey;
-                foreach (['kompilasi', 'reviu', 'memo-reviu'] as $jenis) {
+                foreach (['reviu', 'memo-reviu'] as $jenis) {
                     $allowed[$prefix.'-'.$jenis] = true;
                 }
-                foreach ($riwayat['isian'] ?? [] as $isian) {
-                    $allowed[$prefix.'-isian-'.$isian['key']] = true;
+                if (isset($riwayat['isian'][0])) {
+                    $allowed[$prefix.'-isian-'.$riwayat['isian'][0]['key']] = true;
                 }
+                $slotRiwayat = [$prefix.'-kompilasi'];
+                foreach (array_slice($riwayat['isian'] ?? [], 1) as $isian) {
+                    $slotRiwayat[] = $prefix.'-isian-'.$isian['key'];
+                }
+                $documents += Arr::only($berkasLama, $slotRiwayat);
             }
         }
 
-        $documents = [];
         foreach ($data['berkas'] as $slot => $token) {
+            if (isset($documents[$slot])) {
+                continue;
+            }
             try {
                 $document = Crypt::decrypt($token);
             } catch (DecryptException) {
@@ -182,7 +190,7 @@ class SnpArsipService
         return $documents;
     }
 
-    private function normalisasiIsi(array $data, string $uuid): array
+    private function normalisasiIsi(array $data, string $uuid, ?SnpArsip $arsip): array
     {
         foreach ($data['butir'] as $index => &$butir) {
             $butir['butir_snp'] = $this->isi($butir['butir_snp'] ?? null, $uuid, 'butir.'.$index.'.butir_snp', 'Isi Butir SNP');
@@ -190,14 +198,37 @@ class SnpArsipService
         }
         unset($butir);
 
+        $putaranLama = collect($arsip?->putaranPerButir() ?? [])->groupBy('butir_key')
+            ->map(fn ($rounds) => $rounds->keyBy('key'));
         foreach ($data['putaran'] as $index => &$putaran) {
+            $label = in_array($putaran['nomor_putaran'], [0, '0'], true) ? 'Tanggapan Awal' : 'Isi Tindak Lanjut';
             foreach ($putaran['riwayat'] as $butirKey => &$riwayat) {
                 $field = 'putaran.'.$index.'.riwayat.'.$butirKey;
-                foreach ($riwayat['isian'] ?? [] as $isianIndex => $isian) {
-                    $label = (int) $putaran['nomor_putaran'] === 0 && $putaran['nomor_putaran'] !== null ? 'Tanggapan Awal' : 'Isi Tindak Lanjut';
-                    $riwayat['isian'][$isianIndex]['isi'] = $this->isi($isian['isi'] ?? null, $uuid, $field.'.isian.'.$isianIndex.'.isi', $label);
+                $lama = $putaranLama[$butirKey][$putaran['key']]['riwayat'][$butirKey] ?? [];
+                $isianLama = $lama['isian'] ?? [];
+                $isian = $riwayat['isian'] ?? [];
+                if ((count($isian) > 1 && array_diff(array_column($isian, 'key'), array_column($isianLama, 'key')) !== [])
+                    || (isset($isian[0], $isianLama[0]) && $isian[0]['key'] !== $isianLama[0]['key'])) {
+                    throw ValidationException::withMessages([$field.'.isian' => 'Setiap tahap arsip hanya menerima satu tanggapan. Buka kembali butir untuk mengubah tanggapan yang tersimpan.']);
                 }
-                $riwayat['kompilasi']['hasil_kompilasi'] = $this->isi($riwayat['kompilasi']['hasil_kompilasi'] ?? null, $uuid, $field.'.kompilasi.hasil_kompilasi', 'Hasil Kompilasi');
+
+                $tanggapan = $isian[0] ?? $isianLama[0] ?? null;
+                $riwayat['isian'] = $isianLama;
+                if ($tanggapan !== null) {
+                    $tanggapan = Arr::except($tanggapan, ['tanggal']) + Arr::only($isianLama[0] ?? [], ['tanggal']);
+                    $tanggapan['unit_kerja_id'] = $isianLama[0]['unit_kerja_id'] ?? null;
+                    $tanggapan['isi'] = $this->isi($tanggapan['isi'] ?? null, $uuid, $field.'.isian.0.isi', $label);
+                    $slot = $putaran['key'].'-'.$butirKey.'-isian-'.$tanggapan['key'];
+                    if (isset($isianLama[0]) || isset($data['berkas'][$slot])
+                        || collect($tanggapan)->except('key')->contains(fn ($value): bool => filled($value))) {
+                        $riwayat['isian'][0] = $tanggapan;
+                    }
+                }
+
+                unset($riwayat['kompilasi']);
+                if (isset($lama['kompilasi'])) {
+                    $riwayat['kompilasi'] = $lama['kompilasi'];
+                }
                 $riwayat['reviu']['hasil_review'] = $this->isi($riwayat['reviu']['hasil_review'] ?? null, $uuid, $field.'.reviu.hasil_review', 'Hasil Reviu');
             }
             unset($riwayat);

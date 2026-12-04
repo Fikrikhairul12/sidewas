@@ -1,5 +1,3 @@
-const entry = () => ({ isian: [], kompilasi: {}, reviu: {} });
-
 export function snpArchiveForm(initial, catalogue, uploadDocumentUrl, uploadImageUrl, butirKey = null) {
     return {
         form: initial,
@@ -45,10 +43,13 @@ export function snpArchiveForm(initial, catalogue, uploadDocumentUrl, uploadImag
 
         initializeEntry(round, butir) {
             const current = round.riwayat[butir.key];
+            const isian = current?.isian ?? [];
+            if (butir.key === butirKey && isian.length === 0) {
+                isian.push({ key: this.newKey(), unit_kerja_id: null });
+            }
             round.riwayat[butir.key] = {
-                ...entry(), ...current,
-                isian: current?.isian ?? [],
-                kompilasi: current?.kompilasi ?? {},
+                ...current,
+                isian,
                 reviu: current?.reviu ?? {},
             };
         },
@@ -140,23 +141,12 @@ export function snpArchiveForm(initial, catalogue, uploadDocumentUrl, uploadImag
             }
         },
 
-        addResponse(history) {
-            const key = this.newKey();
-            history.isian.push({ key, unit_kerja_id: null, isi: '', deliverables: '', tanggal: null, nomor_surat_direksi: '' });
-            return key;
-        },
-
         sameId(first, second) {
             return String(first ?? '') === String(second ?? '');
         },
 
         label(choice, field) {
             return choice[field] + (choice.status && choice.status !== 'active' ? ' (nonaktif)' : '');
-        },
-
-        responseTitle(response, index) {
-            const unit = this.catalogue.unit.find(item => this.sameId(item.id, response.unit_kerja_id));
-            return 'Isian ' + (index + 1) + (unit ? ' · ' + unit.nama_unit : '');
         },
 
         subClusters() {
@@ -194,13 +184,18 @@ export function snpArchiveForm(initial, catalogue, uploadDocumentUrl, uploadImag
             return [round.key, butir.key, type, response?.key].filter(Boolean).join('-');
         },
 
+        hasArchivedCompilation(round, butir) {
+            return Object.values(round.riwayat[butir.key]?.kompilasi ?? {}).some(Boolean)
+                || Boolean(this.form.berkas[this.slot(round, butir, 'kompilasi')]);
+        },
+
         hasHistory(round, butir) {
             const history = round.riwayat[butir.key];
             if (!history) return false;
-            return Object.values(history.kompilasi).some(Boolean) || Object.values(history.reviu).some(Boolean)
-                || ['kompilasi', 'reviu', 'memo-reviu'].some(type => this.form.berkas[this.slot(round, butir, type)])
+            return this.hasArchivedCompilation(round, butir) || Object.values(history.reviu).some(Boolean)
+                || ['reviu', 'memo-reviu'].some(type => this.form.berkas[this.slot(round, butir, type)])
                 || history.isian.some(response => response.unit_kerja_id || response.isi || response.deliverables
-                    || response.tanggal || response.nomor_surat_direksi?.trim()
+                    || response.tanggal || response.tanggal_surat_direksi || response.nomor_surat_direksi?.trim()
                     || this.form.berkas[this.slot(round, butir, 'isian', response)]);
         },
 
@@ -221,8 +216,9 @@ export function snpArchiveForm(initial, catalogue, uploadDocumentUrl, uploadImag
             for (const round of this.form.putaran) {
                 const butir = this.form.butir.find(item => item.key === round.butir_key);
                 if (!butir) continue;
-                for (const type of ['kompilasi', 'reviu', 'memo-reviu']) slots.push(this.slot(round, butir, type));
-                for (const response of round.riwayat[butir.key].isian) slots.push(this.slot(round, butir, 'isian', response));
+                slots.push(this.slot(round, butir, 'reviu'), this.slot(round, butir, 'memo-reviu'));
+                const response = round.riwayat[butir.key].isian[0];
+                if (response) slots.push(this.slot(round, butir, 'isian', response));
             }
             return slots;
         },

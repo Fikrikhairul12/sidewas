@@ -90,15 +90,20 @@ try {
     await page.waitForSelector('input[x-model="round.mulai"]', { visible: true });
     assert.deepEqual(await main.$$eval('input[x-model="round.mulai"], input[x-model="round.batas"]', nodes => nodes.map(node => node.value)), ['', '']);
     await fillDate('input[x-model="round.mulai"]', '2022-07-08');
-    await click('button', '+ Tambah Tanggapan');
+    const tabs = '[aria-label="Bagian riwayat"] button';
+    assert.deepEqual(await main.$$eval(tabs, buttons => buttons.map(button => button.textContent.trim())), ['Tanggapan Awal', 'Reviu']);
+    assert.equal(await main.$('select[x-model="response.unit_kerja_id"]'), null);
+    assert.equal(await main.$('select[x-model="responseKey"]'), null);
     await typeIn(main, 'Tanggapan Awal', 'Tanggapan historis');
+    await fillDate('input[x-model="response.tanggal_surat_direksi"]', '2022-07-12');
     await page.type('input[x-model="response.nomor_surat_direksi"]', 'DIR/TANGGAPAN/22');
+    await click(tabs, 'Reviu');
+    await typeIn(main, 'Hasil Reviu', 'Catatan reviu arsip');
 
     await click('button', '+ Tambah Putaran');
     await waitForRound('Putaran 1');
     const roundNumber = await page.waitForSelector('input[x-model="round.nomor_surat_direksi"]', { visible: true });
     await roundNumber.type('DIR/PUTARAN/22');
-    await click('button', '+ Tambah Tindak Lanjut');
     await typeIn(main, 'Isi Tindak Lanjut', 'Perbaikan historis');
 
     await click('button', '+ Tambah Putaran');
@@ -123,9 +128,16 @@ try {
     const [initial, first, second] = submitted.putaran;
     assert.equal(initial.mulai, '2022-07-08');
     assert.equal(initial.batas, null);
-    assert.match(initial.riwayat[butir.key].isian[0].isi, /Tanggapan historis/);
+    const initialHistory = initial.riwayat[butir.key];
+    assert.equal(initialHistory.isian.length, 1);
+    assert.match(initialHistory.isian[0].isi, /Tanggapan historis/);
+    assert.equal(initialHistory.isian[0].unit_kerja_id, null);
+    assert.equal(initialHistory.isian[0].tanggal_surat_direksi, '2022-07-12');
+    assert.equal(initialHistory.kompilasi, undefined);
+    assert.match(initialHistory.reviu.hasil_review, /Catatan reviu arsip/);
     assert.equal(first.nomor_putaran, undefined);
     assert.equal(second.nomor_putaran, undefined);
+    assert.equal(first.riwayat[butir.key].isian.length, 1);
     assert.match(first.riwayat[butir.key].isian[0].isi, /Perbaikan historis/);
     assert.deepEqual(errors, []);
     process.stdout.write(JSON.stringify(submitted));
