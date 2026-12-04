@@ -14,8 +14,7 @@ class MonevSnpTokenController extends Controller
     public function store(Request $request): Response
     {
         $user = $request->user();
-        abort_unless($user instanceof User && $user->status === 'active'
-            && ($user->canCreateSnpKompilasi() || $user->canAccessSnpPerekaman() || $user->canAccessSnpReview()), 403);
+        abort_unless($user instanceof User && $user->canManageMonevSnpToken(), 403);
 
         $token = bin2hex(random_bytes(32));
         $expiresAt = now()->addDays(90);

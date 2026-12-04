@@ -905,6 +905,13 @@ class User extends Authenticatable
             ->exists();
     }
 
+    public function canManageMonevSnpToken(): bool
+    {
+        return $this->status === 'active'
+            && $this->hasUnitKerjaSbd()
+            && ($this->canCreateSnpKompilasi() || $this->canAccessSnpPerekaman() || $this->canAccessSnpReview());
+    }
+
     public function canAccessSnpKompilasi(): bool
     {
         return $this->canAccessType('snp');

@@ -17,7 +17,7 @@
     @endphp
 
     <div class="space-y-8">
-        @if ($user->status === 'active' && ($user->canCreateSnpKompilasi() || $user->canAccessSnpPerekaman() || $user->canAccessSnpReview()))
+        @if ($user->canManageMonevSnpToken())
             <section class="rounded-md border border-blue-100 bg-white p-8 shadow-sm">
                 <h2 class="text-lg font-semibold">Akses Monev SNP</h2>
                 <p class="mt-2 text-sm">Membuat token baru menggantikan token sebelumnya.</p>
