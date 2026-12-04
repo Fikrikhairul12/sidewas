@@ -15,6 +15,7 @@ use App\Models\UnitKerja;
 use App\Services\SnpArsipService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -72,6 +73,19 @@ class ArsipSnpController extends Controller
         $this->service->simpan($request->validated(), $request->user(), $arsip);
 
         return $this->saved($request, $arsip, 'Perubahan arsip SNP berhasil disimpan.');
+    }
+
+    public function destroy(Request $request, SnpArsip $arsip): RedirectResponse
+    {
+        $validated = $request->validate([
+            'konfirmasi_hapus' => ['accepted'],
+            'versi' => ['required', 'integer', 'min:1'],
+        ], [
+            'konfirmasi_hapus.accepted' => 'Centang konfirmasi untuk menghapus arsip.',
+        ]);
+        $this->service->hapus($arsip, (int) $validated['versi']);
+
+        return redirect()->route('snp.arsip.index')->with('success', 'Arsip SNP berhasil dihapus.');
     }
 
     public function upload(Request $request, string $archiveKey, string $jenis): JsonResponse

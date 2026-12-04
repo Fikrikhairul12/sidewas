@@ -83,10 +83,12 @@ class SimpanArsipSnpRequest extends FormRequest
             'putaran.*.riwayat.*.kompilasi.hasil_kompilasi' => $rich,
             'putaran.*.riwayat.*.kompilasi.deliverables' => $text,
             'putaran.*.riwayat.*.kompilasi.tanggal' => $date,
-            'putaran.*.riwayat.*.reviu' => ['nullable', 'array:hasil_review,deliverables,tanggal_reviu,status'],
+            'putaran.*.riwayat.*.reviu' => ['nullable', 'array:hasil_review,deliverables,tanggal_reviu,nomor_surat_dewas,tanggal_surat_dewas,status'],
             'putaran.*.riwayat.*.reviu.hasil_review' => $rich,
             'putaran.*.riwayat.*.reviu.deliverables' => $text,
             'putaran.*.riwayat.*.reviu.tanggal_reviu' => $date,
+            'putaran.*.riwayat.*.reviu.nomor_surat_dewas' => ['nullable', 'string', 'max:255'],
+            'putaran.*.riwayat.*.reviu.tanggal_surat_dewas' => $date,
             'putaran.*.riwayat.*.reviu.status' => ['nullable', Rule::enum(ReviuStatus::class)],
             'berkas' => ['present', 'array'],
             'berkas.*' => ['required', 'string', 'max:4096'],
@@ -115,14 +117,14 @@ class SimpanArsipSnpRequest extends FormRequest
                 $allowed = $legacy ? $butirKeys : ($owner === null ? [] : [$owner]);
                 if (($owner !== null && ! in_array($owner, $butirKeys, true))
                     || array_diff(array_keys($putaran['riwayat']), $allowed) !== []) {
-                    $validator->errors()->add('putaran.'.$index.'.riwayat', 'Riwayat harus terhubung ke butir pemilik putaran pada arsip ini.');
+                    $validator->errors()->add('putaran.'.$index.'.riwayat', 'Riwayat harus terhubung ke butir pemilik tahap pada arsip ini.');
                 }
 
                 $scope = $owner ?? 'tanpa-butir';
                 $nomor = $putaran['nomor_putaran'] ?? null;
                 if (isset($roundKeys[$scope][$putaran['key']])
                     || $nomor !== null && ($owner !== null || $legacy) && isset($roundNumbers[$scope][(int) $nomor])) {
-                    $validator->errors()->add('putaran', 'Gunakan satu Tanggapan Awal dan nomor yang berbeda untuk setiap putaran pada butir yang sama.');
+                    $validator->errors()->add('putaran', 'Gunakan satu Tanggapan Awal dan nomor yang berbeda untuk setiap Tindak Lanjut pada butir yang sama.');
                 }
                 $roundKeys[$scope][$putaran['key']] = true;
                 if ($nomor !== null) {
@@ -136,7 +138,7 @@ class SimpanArsipSnpRequest extends FormRequest
                 ->whereNotNull('butir_key')->groupBy('butir_key');
             if ($owned->contains(fn ($rounds): bool => $rounds->pluck('key')->duplicates()->isNotEmpty()
                 || $rounds->whereNotNull('nomor_putaran')->pluck('nomor_putaran')->map(fn ($number): int => (int) $number)->duplicates()->isNotEmpty())) {
-                $validator->errors()->add('putaran', 'Gunakan satu Tanggapan Awal dan nomor yang berbeda untuk setiap putaran pada butir yang sama.');
+                $validator->errors()->add('putaran', 'Gunakan satu Tanggapan Awal dan nomor yang berbeda untuk setiap Tindak Lanjut pada butir yang sama.');
             }
         }];
     }
@@ -163,6 +165,8 @@ class SimpanArsipSnpRequest extends FormRequest
             'putaran.*.riwayat.*.isian.*.nomor_surat_direksi' => 'Nomor Surat dari Direksi',
             'putaran.*.riwayat.*.kompilasi.tanggal' => 'tanggal kompilasi',
             'putaran.*.riwayat.*.reviu.tanggal_reviu' => 'tanggal reviu',
+            'putaran.*.riwayat.*.reviu.nomor_surat_dewas' => 'Nomor Surat dari Dewas',
+            'putaran.*.riwayat.*.reviu.tanggal_surat_dewas' => 'Tanggal Surat dari Dewas',
             'putaran.*.riwayat.*.reviu.status' => 'status reviu',
         ];
     }

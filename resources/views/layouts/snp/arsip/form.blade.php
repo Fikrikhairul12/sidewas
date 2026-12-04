@@ -17,6 +17,11 @@
                             x-text="incomplete ? 'Riwayat belum lengkap' : 'Riwayat lengkap'"></span>
                     </div>
                 </div>
+                @if ($arsip)
+                    <button type="button" class="archive-btn archive-remove" aria-haspopup="dialog" aria-controls="arsip-hapus-dialog"
+                        :disabled="saving || Object.keys(uploading).length > 0"
+                        @click="deleteConfirmed = false; $refs.deleteArchiveDialog.showModal()">Hapus Arsip SNP</button>
+                @endif
             </header>
 
             @include('layouts.snp.arsip.notices')
@@ -159,6 +164,35 @@
                     x-text="saving ? 'Menyimpan…' : @js($arsip ? 'Simpan perubahan' : 'Simpan arsip')">{{ $arsip ? 'Simpan perubahan' : 'Simpan arsip' }}</button>
             </footer>
         </form>
+
+        @if ($arsip)
+            <dialog id="arsip-hapus-dialog" class="archive-delete-dialog" x-ref="deleteArchiveDialog"
+                aria-labelledby="arsip-hapus-title" aria-describedby="arsip-hapus-description"
+                @cancel="if (deleting) $event.preventDefault()">
+                <form action="{{ route('snp.arsip.destroy', $arsip->uuid) }}" method="post" class="archive-stack"
+                    @submit="deleting = true">
+                    @csrf
+                    @method('DELETE')
+                    <input type="hidden" name="versi" value="{{ $arsip->versi }}">
+
+                    <h2 id="arsip-hapus-title">Hapus Arsip SNP?</h2>
+                    @if ($arsip->nomor_surat || $arsip->perihal_surat)
+                        <p class="archive-muted">{{ $arsip->nomor_surat ?: $arsip->perihal_surat }}</p>
+                    @endif
+                    <p id="arsip-hapus-description">Arsip ini beserta butir, riwayat, dan lampirannya akan dihapus permanen.</p>
+                    <label class="archive-checkbox">
+                        <input type="checkbox" name="konfirmasi_hapus" value="1" x-model="deleteConfirmed" required>
+                        Saya mengonfirmasi penghapusan arsip ini.
+                    </label>
+                    <div class="archive-inline-actions justify-end">
+                        <button type="button" class="archive-btn archive-btn-soft" :disabled="deleting" autofocus
+                            @click="$refs.deleteArchiveDialog.close()">Batal</button>
+                        <button type="submit" class="archive-btn archive-btn-danger" disabled
+                            :disabled="!deleteConfirmed || deleting">Hapus Arsip SNP</button>
+                    </div>
+                </form>
+            </dialog>
+        @endif
 
         @if ($history->isNotEmpty())
             <details class="archive-card archive-detail">

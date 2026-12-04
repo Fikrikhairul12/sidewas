@@ -52,7 +52,7 @@ test('admin can save an incomplete archive with manual historic dates then edit 
     $firstButir = Str::uuid()->toString();
     $secondButir = Str::uuid()->toString();
     $data['butir'] = [
-        ['key' => $firstButir, 'butir_snp' => 'Rekomendasi 1', 'direktorat_id' => 1, 'unit_kerja_utama_id' => 1, 'komite_id' => 1],
+        ['key' => $firstButir, 'butir_snp' => 'Rekomendasi 1', 'tanggal_terbit' => '2022-07-08', 'direktorat_id' => 1, 'unit_kerja_utama_id' => 1, 'komite_id' => 1],
         ['key' => $secondButir, 'butir_snp' => 'Rekomendasi 2', 'unit_kerja_pendukung_id' => [1]],
     ];
     $data['putaran'] = [
@@ -66,6 +66,7 @@ test('admin can save an incomplete archive with manual historic dates then edit 
         ->and($arsip->nomor_surat)->toBeNull()
         ->and($arsip->putaran[0]['mulai'])->toBeNull()
         ->and($arsip->putaran[0]['batas'])->toBeNull()
+        ->and(array_column($arsip->butir, 'tanggal_terbit'))->toBe(['2022-06-29', '2022-06-29'])
         ->and(SnpRecord::count())->toBe(0);
     $this->get(route('snp.arsip.index', ['keyword' => 'kepatuhan']))->assertOk()->assertSee('Pengawasan kepatuhan 2022')->assertSee('Riwayat belum lengkap');
 
@@ -73,7 +74,7 @@ test('admin can save an incomplete archive with manual historic dates then edit 
     $edit = $this->get($editUrl)->assertOk()->assertSee('Edit Arsip SNP')->viewData('formData');
     $edit['surat'] = [
         'nomor_surat' => '42/SNP/2022',
-        'tanggal_surat' => '2022-06-29',
+        'tanggal_surat' => '2022-06-30',
         'periode_dewas' => '2021-2026',
         'perihal_surat' => 'Pengawasan kepatuhan 2022',
         'cluster_id' => 1,
@@ -91,7 +92,10 @@ test('admin can save an incomplete archive with manual historic dates then edit 
                     'key' => $responseKey, 'unit_kerja_id' => 1, 'isi' => '<!--snp-rich:v1--><p><strong>Tanggapan lama</strong></p>',
                     'deliverables' => 'Dokumen awal', 'tanggal' => '2022-07-14', 'tanggal_surat_direksi' => '2022-07-12',
                 ]],
-                'reviu' => ['hasil_review' => 'Perlu perbaikan', 'deliverables' => 'Bukti penyelesaian', 'status' => 'tindak_lanjut_belum_sesuai', 'tanggal_reviu' => '2022-07-22'],
+                'reviu' => [
+                    'hasil_review' => 'Perlu perbaikan', 'deliverables' => 'Bukti penyelesaian', 'status' => 'tindak_lanjut_belum_sesuai',
+                    'tanggal_reviu' => '2022-07-22', 'nomor_surat_dewas' => 'DEWAS/42/2022', 'tanggal_surat_dewas' => '2022-07-24',
+                ],
             ],
         ],
     ];
@@ -122,7 +126,8 @@ test('admin can save an incomplete archive with manual historic dates then edit 
     expect(SnpArsip::count())->toBe(1)
         ->and($arsip->versi)->toBe(2)
         ->and($arsip->belumLengkap())->toBeFalse()
-        ->and($arsip->tanggal_surat->toDateString())->toBe('2022-06-29')
+        ->and($arsip->tanggal_surat->toDateString())->toBe('2022-06-30')
+        ->and(array_column($arsip->butir, 'tanggal_terbit'))->toBe(['2022-06-30', '2022-06-30'])
         ->and($arsip->periode_dewas)->toBe('2021-2026')
         ->and($arsip->putaran[0]['mulai'])->toBe('2022-07-08')
         ->and($arsip->putaran[0]['batas'])->toBe('2022-07-23')
@@ -131,7 +136,9 @@ test('admin can save an incomplete archive with manual historic dates then edit 
         ->and($initialHistory['isian'][0]['unit_kerja_id'])->toBeNull()
         ->and($initialHistory['isian'][0])->not->toHaveKey('tanggal')
         ->and($initialHistory)->not->toHaveKey('kompilasi')
-        ->and($initialHistory['reviu']['tanggal_reviu'])->toBe('2022-07-22')
+        ->and($initialHistory['reviu'])->not->toHaveKey('tanggal_reviu')
+        ->and($initialHistory['reviu']['nomor_surat_dewas'])->toBe('DEWAS/42/2022')
+        ->and($initialHistory['reviu']['tanggal_surat_dewas'])->toBe('2022-07-24')
         ->and($arsip->putaran[2]['nomor_putaran'])->toBe(2)
         ->and($arsip->putaran[2]['mulai'])->toBeNull()
         ->and($arsip->putaran[2]['riwayat'][$secondButir]['reviu']['status'])->toBe('tindak_lanjut_sesuai')
@@ -202,6 +209,60 @@ test('archive authorization, historical images and documents stay within their o
     $this->get($download)->assertForbidden();
 });
 
+test('only archive managers can confirm deletion of the current archive and its files', function (): void {
+    $admin = workflowUser('admin_snp');
+    $this->actingAs($admin);
+    $draft = drafArsipSnp();
+    $draft['surat']['nomor_surat'] = '1/SNP/ARSIP';
+    $draft['berkas']['dokumen-surat'] = unggahArsipSnp($draft['uuid'], 'surat.pdf');
+    $this->postJson(route('snp.arsip.store'), $draft)->assertCreated();
+
+    $arsip = SnpArsip::sole();
+    $other = SnpArsip::factory()->create(['created_by' => $admin->id]);
+    $active = SnpRecord::create(['nomor_surat' => $arsip->nomor_surat, 'tanggal_surat' => '2026-11-30']);
+    $files = Storage::disk('local');
+    $otherFile = 'snp-arsip/'.$other->uuid.'/dokumen/surat.pdf';
+    $files->put($otherFile, 'Dokumen arsip lain');
+    $imageUrl = $this->post(route('snp.arsip.upload', [$arsip->uuid, 'gambar']), [
+        'image' => UploadedFile::fake()->image('gambar.png', 20, 20),
+    ], ['Accept' => 'application/json'])->assertCreated()->json('url');
+    $this->get($imageUrl)->assertOk();
+
+    $editUrl = route('snp.arsip.edit', $arsip->uuid);
+    $deleteUrl = route('snp.arsip.destroy', $arsip->uuid);
+    $edit = $this->get($editUrl)->assertOk()->assertSee('Hapus Arsip SNP')->viewData('formData');
+    $this->get(route('snp.arsip.create'))->assertOk()->assertDontSee('Hapus Arsip SNP');
+    $edit['berkas'] = $draft['berkas'];
+    $edit['surat']['perihal_surat'] = 'Arsip dengan revisi terakhir';
+    $this->patchJson(route('snp.arsip.update', $arsip->uuid), $edit)->assertOk();
+    $confirmation = ['konfirmasi_hapus' => '1', 'versi' => $arsip->refresh()->versi];
+
+    $this->actingAs(workflowUser('viewer_snp'))->deleteJson($deleteUrl, $confirmation)->assertForbidden();
+    $this->actingAs($admin)->from($editUrl)->delete($deleteUrl, ['versi' => $arsip->versi])
+        ->assertRedirect($editUrl)->assertSessionHasErrors('konfirmasi_hapus');
+    $this->get($editUrl)->assertOk()->assertSee('Centang konfirmasi untuk menghapus arsip.');
+    $this->deleteJson($deleteUrl, [...$confirmation, 'konfirmasi_hapus' => '0'])
+        ->assertUnprocessable()->assertJsonValidationErrors('konfirmasi_hapus');
+    $this->deleteJson($deleteUrl, [...$confirmation, 'versi' => $edit['versi']])
+        ->assertUnprocessable()->assertJsonValidationErrors('versi');
+
+    $history = $arsip->getConnection()->table('tb_arsip_snp_riwayat')->where('arsip_id', $arsip->id);
+    $documentUrl = route('snp.arsip.dokumen', [$arsip->uuid, 'dokumen-surat']);
+    expect($history->count())->toBe(2);
+    $this->get($documentUrl)->assertDownload('surat.pdf');
+
+    $this->post($deleteUrl, ['_method' => 'DELETE', ...$confirmation])->assertRedirect(route('snp.arsip.index'));
+    $this->get(route('snp.arsip.index'))->assertOk()->assertSee('Arsip SNP berhasil dihapus.')->assertDontSee($arsip->nomor_surat);
+    $this->get($editUrl)->assertNotFound();
+    $this->get($documentUrl)->assertNotFound();
+    $this->get($imageUrl)->assertNotFound();
+    $this->delete($deleteUrl, $confirmation)->assertNotFound();
+    $files->assertMissing('snp-arsip/'.$arsip->uuid)->assertExists($otherFile);
+    expect($history->exists())->toBeFalse()
+        ->and(SnpArsip::sole()->is($other))->toBeTrue()
+        ->and(SnpRecord::sole()->is($active))->toBeTrue();
+});
+
 test('invalid round membership and mismatched cluster are rejected before recording an archive', function (): void {
     $this->actingAs(workflowUser('admin_snp'));
     $data = drafArsipSnp();
@@ -244,6 +305,7 @@ test('each archived butir is edited on its own page and saved before adding the 
     $this->actingAs(workflowUser('admin_snp'));
     $draft = drafArsipSnp();
     $draft['surat']['perihal_surat'] = 'Arsip dari formulir browser';
+    $draft['surat']['tanggal_surat'] = '2022-06-29';
     $draft['lanjut'] = 'butir_baru';
     $createButir = route('snp.arsip.butir.create', $draft['uuid']);
     $this->postJson(route('snp.arsip.store'), $draft)->assertCreated()->assertJsonPath('redirect', $createButir);
@@ -251,8 +313,15 @@ test('each archived butir is edited on its own page and saved before adding the 
     expect($arsip->butir)->toBe([])->and($arsip->belumLengkap())->toBeTrue();
 
     $page = $this->get($createButir)->assertOk()->assertSee('Tambah Butir 1');
+    $editUrl = route('snp.arsip.edit', $arsip->uuid);
+    $editPage = $this->get($editUrl)->assertOk();
     $browser = new Process(['node', base_path('tests/Unit/SnpArsip.browser.mjs')], base_path());
-    $browser->setInput(json_encode(['url' => $createButir, 'html' => $page->getContent()], JSON_THROW_ON_ERROR));
+    $browser->setInput(json_encode([
+        'url' => $createButir,
+        'html' => $page->getContent(),
+        'editUrl' => $editUrl,
+        'editHtml' => $editPage->getContent(),
+    ], JSON_THROW_ON_ERROR));
     $browser->setTimeout(90);
     $browser->run();
     expect($browser->isSuccessful())->toBeTrue($browser->getOutput().$browser->getErrorOutput());
@@ -265,6 +334,8 @@ test('each archived butir is edited on its own page and saved before adding the 
         ->and($arsip->putaran[0]['riwayat'][$first]['isian'][0]['nomor_surat_direksi'])->toBe('DIR/TANGGAPAN/22')
         ->and($arsip->putaran[0]['riwayat'][$first]['isian'][0]['tanggal_surat_direksi'])->toBe('2022-07-12')
         ->and($arsip->putaran[0]['riwayat'][$first]['reviu']['hasil_review'])->toContain('Catatan reviu arsip')
+        ->and($arsip->putaran[0]['riwayat'][$first]['reviu']['nomor_surat_dewas'])->toBe('DEWAS/REVIU/22')
+        ->and($arsip->putaran[0]['riwayat'][$first]['reviu']['tanggal_surat_dewas'])->toBe('2022-07-24')
         ->and($arsip->putaran[1])->not->toHaveKey('nomor_surat_direksi')
         ->and($arsip->putaran[1]['riwayat'][$first]['isian'][0]['nomor_surat_direksi'])->toBe('DIR/PUTARAN/22')
         ->and($arsip->putaran[2]['riwayat'][$first]['isian'])->toBe([])
@@ -326,8 +397,11 @@ test('legacy archive rounds reopen under their own butir and keep manual dates a
             ]],
             [
                 'key' => $followUp, 'nomor_putaran' => 1, 'nomor_surat_direksi' => 'DIR/PUTARAN/LAMA',
-                'mulai' => null, 'batas' => '2020-02-19',
-                'riwayat' => [$a => ['isian' => []], $b => ['isian' => $legacyIsian, 'kompilasi' => $legacyKompilasi]],
+                'mulai' => '2020-02-01', 'batas' => '2020-02-19',
+                'riwayat' => [
+                    $a => ['isian' => []],
+                    $b => ['isian' => $legacyIsian, 'kompilasi' => $legacyKompilasi, 'reviu' => ['tanggal_reviu' => '2020-02-12']],
+                ],
             ],
             ['key' => $unlinked, 'nomor_putaran' => 2, 'mulai' => '2020-03-08', 'batas' => null, 'riwayat' => []],
         ],
@@ -348,7 +422,9 @@ test('legacy archive rounds reopen under their own butir and keep manual dates a
         ['key' => $legacyIsian[0]['key'], 'isi' => 'Tanggapan arsip diperbarui', 'tanggal_surat_direksi' => '2020-02-07'],
     ];
     unset($draf['putaran'][$round]['riwayat'][$b]['kompilasi']);
-    $draf['putaran'][$round]['riwayat'][$b]['reviu'] = ['status' => 'tidak_dapat_ditindaklanjuti', 'tanggal_reviu' => '2020-02-12'];
+    $draf['putaran'][$round]['riwayat'][$b]['reviu'] = [
+        'status' => 'tidak_dapat_ditindaklanjuti', 'nomor_surat_dewas' => 'DEWAS/2020', 'tanggal_surat_dewas' => '2020-02-16',
+    ];
     $this->patchJson(route('snp.arsip.update', $arsip->uuid), $draf)->assertOk();
     $arsip->refresh();
     expect($arsip->status)->toBe('selesai')->and($arsip->keputusanButir($a))->toBe('tindak_lanjut_sesuai')
@@ -357,6 +433,9 @@ test('legacy archive rounds reopen under their own butir and keep manual dates a
     $storedRound = collect($arsip->putaran)->firstWhere('key', $followUp);
     $stored = $storedRound['riwayat'][$b];
     expect($storedRound['nomor_surat_direksi'])->toBe('DIR/PUTARAN/LAMA')
+        ->and($storedRound['mulai'])->toBe('2020-02-01')
+        ->and($stored['reviu']['tanggal_reviu'])->toBe('2020-02-12')
+        ->and($stored['reviu']['tanggal_surat_dewas'])->toBe('2020-02-16')
         ->and($stored['isian'][0]['tanggal_surat_direksi'])->toBe('2020-02-07')
         ->and($stored['isian'][0]['tanggal'])->toBe('2020-02-08')
         ->and($stored['isian'][0]['unit_kerja_id'])->toBe(1)
@@ -364,7 +443,8 @@ test('legacy archive rounds reopen under their own butir and keep manual dates a
         ->and($stored['kompilasi'])->toBe($legacyKompilasi);
     $this->get(route('snp.arsip.dokumen', [$arsip->uuid, $compilationSlot]))->assertOk()->assertDownload('kompilasi.pdf');
     $this->get(route('snp.arsip.dokumen', [$arsip->uuid, $extraResponseSlot]))->assertOk()->assertDownload('tanggapan-lama.pdf');
-    $this->get(route('snp.perekaman', ['status' => 'selesai']))->assertOk()->assertSee($arsip->nomor_surat)->assertSee('Arsip lama');
+    $this->get(route('snp.perekaman', ['status' => 'selesai']))->assertOk()->assertSee($arsip->nomor_surat)
+        ->assertSee('Arsip lama')->assertSee('Tindak Lanjut 1');
     foreach (['snp.tanggapan.index', 'snp.kompilasi.index', 'snp.reviu.index', 'snp.tindak-lanjut.index'] as $route) {
         $this->actingAs(workflowUser('super_admin'))->get(route($route))->assertOk()->assertDontSee($arsip->nomor_surat);
     }

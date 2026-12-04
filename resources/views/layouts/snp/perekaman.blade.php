@@ -1087,7 +1087,7 @@
 
                                 <template x-if="selectedDetailButir.putaran?.length">
                                     <section class="space-y-2">
-                                        <p class="text-sm font-bold text-slate-600">Riwayat putaran</p>
+                                        <p class="text-sm font-bold text-slate-600" x-text="detailRecord?.arsip_tag ? 'Riwayat Butir' : 'Riwayat putaran'"></p>
                                         <template x-for="round in selectedDetailButir.putaran" :key="round.key">
                                             <div class="rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
                                                 <p class="font-semibold" x-text="round.label"></p>

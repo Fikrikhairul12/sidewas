@@ -44,9 +44,9 @@
                 </template>
             </select>
         </label>
-        <label class="archive-field">
+        <div class="archive-field">
             <span class="archive-field-label">Tanggal Terbit Butir</span>
-            <input type="date" class="archive-input" x-model="butir.tanggal_terbit">
-        </label>
+            <p>{{ $arsip->tanggal_surat?->format('d/m/Y') ?? 'Belum tercatat' }}</p>
+        </div>
     </div>
 </div>

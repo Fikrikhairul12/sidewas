@@ -52,6 +52,9 @@
 .snp-archive .archive-btn-primary { min-height: 40px; border-color: transparent; color: #fff; background: var(--gradient); }
 .snp-archive .archive-btn-primary:hover { color: #fff; background: var(--navy); }
 .snp-archive .archive-btn-soft { background: var(--wash); }
+.snp-archive .archive-btn-danger,
+.snp-archive .archive-btn-danger:hover:disabled { border-color: transparent; color: #fff; background: #a92626; }
+.snp-archive .archive-btn-danger:hover:not(:disabled) { border-color: transparent; color: #fff; background: #8c2020; }
 .snp-archive button:disabled { opacity: .65; cursor: default; }
 .snp-archive .archive-link { color: var(--navy); font-weight: 680; }
 .snp-archive .archive-link:hover { text-decoration: underline; }
@@ -162,6 +165,20 @@
 .snp-archive .archive-footer { margin-bottom: 18px; }
 .snp-archive .archive-checkbox { display: inline-flex; align-items: center; gap: 8px; font-weight: 650; cursor: pointer; }
 .snp-archive .archive-checkbox input { accent-color: var(--brand); width: 17px; height: 17px; }
+
+.snp-archive .archive-delete-dialog {
+    width: min(440px, calc(100% - 32px));
+    max-height: calc(100dvh - 32px);
+    margin: auto;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 20px;
+    color: var(--ink);
+    background: var(--panel);
+    box-shadow: var(--shadow);
+}
+.snp-archive .archive-delete-dialog::backdrop { background: rgb(14 36 58 / .5); }
+.snp-archive .archive-delete-dialog .archive-checkbox input { flex: none; }
 
 .snp-archive .archive-record { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 14px clamp(12px, 2.4vw, 20px); }
 .snp-archive .archive-record > div { min-width: 0; flex: 1 1 210px; overflow-wrap: anywhere; }

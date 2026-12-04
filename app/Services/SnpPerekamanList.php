@@ -101,9 +101,8 @@ class SnpPerekamanList
                         'label' => match (true) {
                             in_array($round['nomor_putaran'], [0, '0'], true) => 'Tanggapan Awal',
                             $round['nomor_putaran'] === null => 'Tindak Lanjut',
-                            default => 'Tindak Lanjut Putaran '.$round['nomor_putaran'],
+                            default => 'Tindak Lanjut '.$round['nomor_putaran'],
                         },
-                        'mulai' => empty($round['mulai']) ? null : Carbon::parse($round['mulai'])->format('d/m/Y'),
                         'batas' => empty($round['batas']) ? null : Carbon::parse($round['batas'])->format('d/m/Y'),
                         'keputusan' => ReviuStatus::tryFrom($round['riwayat'][$butir['key']]['reviu']['status'] ?? '')?->label(),
                     ])->values()->all(),

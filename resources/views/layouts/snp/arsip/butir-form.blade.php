@@ -33,14 +33,14 @@
                     <div class="archive-body archive-stack">
                         <div class="archive-inline-actions archive-round-picker">
                             <label class="archive-field">
-                                <span class="archive-field-label">Tahap / Putaran</span>
+                                <span class="archive-field-label">Tahap Riwayat</span>
                                 <select class="archive-input" x-model="selectedRoundKey">
                                     <template x-for="round in roundsFor(butir)" :key="round.key">
                                         <option :value="round.key" x-text="roundTitle(round)"></option>
                                     </template>
                                 </select>
                             </label>
-                            <button type="button" class="archive-btn archive-btn-soft" @click="addRound(butir)">+ Tambah Putaran</button>
+                            <button type="button" class="archive-btn archive-btn-soft" @click="addRound(butir)">+ Tambah Tindak Lanjut</button>
                         </div>
                         <template x-for="round in roundsFor(butir)" :key="round.key">
                             <div x-data="{ visited: false }"

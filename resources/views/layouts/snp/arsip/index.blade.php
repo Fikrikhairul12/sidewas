@@ -26,7 +26,7 @@
                             {{ $surat->nomor_surat ?: 'Nomor belum diketahui' }}
                             · {{ $surat->tanggal_surat?->format('d/m/Y') ?? 'Tanggal belum diketahui' }}
                             · {{ count($surat->butir) }} butir
-                            · {{ $surat->jumlahPutaranTindakLanjut() }} putaran
+                            · {{ $surat->jumlahPutaranTindakLanjut() }} tindak lanjut
                             · {{ \App\Services\SnpButirWorkflow::statusLabel($surat->statusSuratArsip()) }}
                         </p>
                         <div class="archive-badges">

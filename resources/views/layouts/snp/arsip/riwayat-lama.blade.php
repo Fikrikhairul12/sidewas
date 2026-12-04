@@ -5,7 +5,7 @@
     </summary>
     <div class="archive-detail-body archive-stack">
         <p x-show="round.nomor_surat_direksi?.trim()">
-            <strong>Nomor surat putaran lama</strong> <span x-text="round.nomor_surat_direksi"></span>
+            <strong>Nomor surat tindak lanjut lama</strong> <span x-text="round.nomor_surat_direksi"></span>
         </p>
         <p x-show="response.tanggal"><strong>Tanggal tanggapan lama</strong> <span x-text="response.tanggal"></span></p>
         <template x-for="item in history.isian.slice(1)" :key="item.key">

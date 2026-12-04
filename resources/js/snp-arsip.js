@@ -7,6 +7,8 @@ export function snpArchiveForm(initial, catalogue, uploadDocumentUrl, uploadImag
         fileErrors: {},
         uploading: {},
         saving: false,
+        deleteConfirmed: false,
+        deleting: false,
         savedState: '',
         section: 'butir',
         selectedRoundKey: null,
@@ -29,6 +31,7 @@ export function snpArchiveForm(initial, catalogue, uploadDocumentUrl, uploadImag
         },
 
         confirmLeave(event) {
+            if (this.deleting) return;
             if (!Object.keys(this.uploading).length && this.savedState === JSON.stringify(this.form)
                 && !this.$el.querySelector('[data-snp-editor-busy="true"]')) return;
             event.preventDefault();
@@ -71,7 +74,7 @@ export function snpArchiveForm(initial, catalogue, uploadDocumentUrl, uploadImag
         roundTitle(round) {
             if (this.isInitial(round)) return 'Tanggapan Awal';
             const number = this.roundNumber(round);
-            return number === null ? 'Tindak Lanjut · Nomor belum tercatat' : 'Putaran ' + number;
+            return number === null ? 'Tindak Lanjut · Nomor belum tercatat' : 'Tindak Lanjut ' + number;
         },
 
         roundNumber(round) {
@@ -134,7 +137,7 @@ export function snpArchiveForm(initial, catalogue, uploadDocumentUrl, uploadImag
         },
 
         removeRound(round) {
-            if (!window.confirm('Hapus putaran ini dari isian arsip?')) return;
+            if (!window.confirm('Hapus riwayat ini dari arsip?')) return;
             this.form.putaran = this.form.putaran.filter(item => this.roundKey(item) !== this.roundKey(round));
             if (this.activeButir && this.selectedRoundKey === round.key) {
                 this.selectedRoundKey = this.roundsFor(this.activeButir).find(item => this.isInitial(item)).key;

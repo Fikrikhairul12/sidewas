@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -83,6 +84,28 @@ class SnpArsipService
         } catch (UniqueConstraintViolationException) {
             throw ValidationException::withMessages(['surat.nomor_surat' => 'Arsip dengan identitas ini sudah tersimpan. Periksa daftar Arsip SNP.']);
         }
+    }
+
+    public function hapus(SnpArsip $arsip, int $versi): void
+    {
+        $connection = $arsip->getConnection();
+        $connection->transaction(function () use ($connection, $arsip, $versi): void {
+            $record = SnpArsip::query()->lockForUpdate()->findOrFail($arsip->id);
+            if ($record->versi !== $versi) {
+                throw ValidationException::withMessages([
+                    'versi' => 'Arsip telah diperbarui. Periksa perubahan terbaru sebelum menghapus.',
+                ]);
+            }
+
+            $connection->table('tb_arsip_snp_riwayat')->where('arsip_id', $record->id)->delete();
+            $record->delete();
+
+            $connection->afterCommit(function () use ($record): void {
+                if (! Storage::disk('local')->deleteDirectory('snp-arsip/'.$record->uuid)) {
+                    Log::warning('Berkas arsip SNP gagal dihapus.', ['uuid' => $record->uuid]);
+                }
+            });
+        }, 3);
     }
 
     public function formData(string $uuid, ?SnpArsip $arsip): array
@@ -192,8 +215,10 @@ class SnpArsipService
 
     private function normalisasiIsi(array $data, string $uuid, ?SnpArsip $arsip): array
     {
+        $tanggalSurat = $data['surat']['tanggal_surat'] ?? null;
         foreach ($data['butir'] as $index => &$butir) {
             $butir['butir_snp'] = $this->isi($butir['butir_snp'] ?? null, $uuid, 'butir.'.$index.'.butir_snp', 'Isi Butir SNP');
+            $butir['tanggal_terbit'] = $tanggalSurat;
             $butir['unit_kerja_pendukung_id'] = array_values(array_unique(array_filter($butir['unit_kerja_pendukung_id'] ?? [])));
         }
         unset($butir);
@@ -229,7 +254,9 @@ class SnpArsipService
                 if (isset($lama['kompilasi'])) {
                     $riwayat['kompilasi'] = $lama['kompilasi'];
                 }
-                $riwayat['reviu']['hasil_review'] = $this->isi($riwayat['reviu']['hasil_review'] ?? null, $uuid, $field.'.reviu.hasil_review', 'Hasil Reviu');
+                $reviu = Arr::except($riwayat['reviu'] ?? [], ['tanggal_reviu']) + Arr::only($lama['reviu'] ?? [], ['tanggal_reviu']);
+                $reviu['hasil_review'] = $this->isi($reviu['hasil_review'] ?? null, $uuid, $field.'.reviu.hasil_review', 'Hasil Reviu');
+                $riwayat['reviu'] = $reviu;
             }
             unset($riwayat);
         }

@@ -30,6 +30,16 @@
     </div>
 
     <div class="archive-stack" x-show="tab === 'reviu'" style="display: none">
+        <div class="archive-grid">
+            <label class="archive-field">
+                <span class="archive-field-label">Nomor Surat dari Dewas <span class="archive-muted">(opsional)</span></span>
+                <input type="text" maxlength="255" class="archive-input" x-model="history.reviu.nomor_surat_dewas">
+            </label>
+            <label class="archive-field">
+                <span class="archive-field-label">Tanggal Surat dari Dewas <span class="archive-muted">(opsional)</span></span>
+                <input type="date" class="archive-input" x-model="history.reviu.tanggal_surat_dewas">
+            </label>
+        </div>
         @include('layouts.snp.arsip.editor', ['label' => 'Hasil Reviu', 'editorKey' => "slot(round, butir, 'reviu')", 'modelExpression' => 'history.reviu.hasil_review'])
         <label class="archive-field">
             <span class="archive-field-label">Deliverables Reviu</span>
@@ -44,10 +54,6 @@
                         <option value="{{ $value }}">{{ $label }}</option>
                     @endforeach
                 </select>
-            </label>
-            <label class="archive-field">
-                <span class="archive-field-label">Tanggal Reviu</span>
-                <input type="date" class="archive-input" x-model="history.reviu.tanggal_reviu">
             </label>
         </div>
         <div class="archive-grid">
