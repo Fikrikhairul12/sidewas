@@ -94,6 +94,11 @@ class SnpReviewCorrection
                     $changes['tanggal_reviu'] = $data['tanggal_reviu'];
                 }
                 if ($statusChanged) {
+                    if ($status === ReviuStatus::TindakLanjutBelumSesuai->value) {
+                        validator($data, ['nomor_surat_direksi' => ['required']], [], [
+                            'nomor_surat_direksi' => 'Nomor Surat dari Direksi',
+                        ])->validate();
+                    }
                     $this->dates->validateReview($review, $data);
                     $changes['status'] = $status;
                     if (! $willClose) {

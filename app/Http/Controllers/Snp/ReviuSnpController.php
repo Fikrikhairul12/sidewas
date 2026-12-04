@@ -201,10 +201,11 @@ class ReviuSnpController extends Controller
             'lepas_dokumen' => ['sometimes', 'boolean'],
             'lepas_dokumen_memo' => ['sometimes', 'boolean'],
             'status' => ['sometimes', 'required', Rule::enum(ReviuStatus::class)],
+            'nomor_surat_direksi' => ['nullable', 'string', 'max:255'],
             'tanggal_reviu' => ['nullable', 'date_format:Y-m-d'],
             'jatuh_tempo_tl' => ['nullable', 'date_format:Y-m-d'],
             'alasan_jatuh_tempo' => ['nullable', 'string', 'max:2000'],
-        ]);
+        ], [], ['nomor_surat_direksi' => 'Nomor Surat dari Direksi']);
 
         $next = $correction->correct($review, $request->user(), $data, $request);
         $message = $next !== null

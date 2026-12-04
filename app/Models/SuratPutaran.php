@@ -18,6 +18,7 @@ class SuratPutaran extends Model
 
     protected $fillable = [
         'record_id', 'nomor_putaran', 'nomor_surat_lama', 'status_lama',
+        'nomor_surat_direksi',
         'opened_at', 'archived_at', 'created_by', 'archived_by',
     ];
 

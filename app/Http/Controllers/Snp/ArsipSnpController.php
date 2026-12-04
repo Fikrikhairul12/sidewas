@@ -17,6 +17,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ArsipSnpController extends Controller
@@ -45,6 +46,16 @@ class ArsipSnpController extends Controller
         return $this->form($arsip->uuid, $arsip);
     }
 
+    public function createButir(SnpArsip $arsip): View
+    {
+        return $this->formButir($arsip);
+    }
+
+    public function editButir(SnpArsip $arsip, string $butir): View
+    {
+        return $this->formButir($arsip, $butir);
+    }
+
     public function store(SimpanArsipSnpRequest $request): JsonResponse
     {
         $data = $request->validated();
@@ -52,7 +63,7 @@ class ArsipSnpController extends Controller
         $arsip = $this->service->simpan($data, $request->user());
         $request->session()->forget('snp_arsip_draf.'.$arsip->uuid);
 
-        return $this->saved($request, 'Arsip SNP berhasil disimpan.', 201);
+        return $this->saved($request, $arsip, 'Arsip SNP berhasil disimpan.', 201);
     }
 
     public function update(SimpanArsipSnpRequest $request, SnpArsip $arsip): JsonResponse
@@ -60,7 +71,7 @@ class ArsipSnpController extends Controller
         abort_unless($request->validated('uuid') === $arsip->uuid, 404);
         $this->service->simpan($request->validated(), $request->user(), $arsip);
 
-        return $this->saved($request, 'Perubahan arsip SNP berhasil disimpan.');
+        return $this->saved($request, $arsip, 'Perubahan arsip SNP berhasil disimpan.');
     }
 
     public function upload(Request $request, string $archiveKey, string $jenis): JsonResponse
@@ -109,30 +120,64 @@ class ArsipSnpController extends Controller
     {
         $history = $arsip?->getConnection()->table('tb_arsip_snp_riwayat')->where('arsip_id', $arsip->id)
             ->latest('versi')->limit(10)->get(['versi', 'nama_pengubah', 'created_at']) ?? collect();
-        $catalogue = [
-            'clusters' => SnpCluster::query()->orderBy('nama_cluster')->get(['id', 'nama_cluster', 'status']),
-            'subClusters' => SnpSubCluster::query()->orderBy('nama_sub_cluster')->get(['id', 'cluster_id', 'nama_sub_cluster', 'status']),
-            'direktorat' => Direktorat::query()->orderBy('nama_direktorat')->get(['id', 'nama_direktorat', 'status']),
-            'unit' => UnitKerja::query()->orderBy('nama_unit')->get(['id', 'direktorat_id', 'nama_unit', 'status']),
-            'komite' => Komite::query()->orderBy('nama_komite')->get(['id', 'nama_komite']),
-        ];
 
         return view('layouts.snp.arsip.form', [
+            ...$this->uploadUrls($uuid),
             'arsip' => $arsip,
             'formData' => $this->service->formData($uuid, $arsip),
-            'catalogue' => $catalogue,
+            'catalogue' => [
+                'clusters' => SnpCluster::query()->orderBy('nama_cluster')->get(['id', 'nama_cluster', 'status']),
+                'subClusters' => SnpSubCluster::query()->orderBy('nama_sub_cluster')->get(['id', 'cluster_id', 'nama_sub_cluster', 'status']),
+            ],
             'history' => $history,
             'periods' => SnpRecord::PERIODE_DEWAS,
-            'decisions' => ReviuStatus::options(),
-            'uploadDocumentUrl' => route('snp.arsip.upload', ['archiveKey' => $uuid, 'jenis' => 'dokumen']),
-            'uploadImageUrl' => route('snp.arsip.upload', ['archiveKey' => $uuid, 'jenis' => 'gambar']),
         ]);
     }
 
-    private function saved(Request $request, string $message, int $status = 200): JsonResponse
+    private function formButir(SnpArsip $arsip, ?string $butirKey = null): View
+    {
+        $data = $this->service->formData($arsip->uuid, $arsip);
+        $isNew = $butirKey === null;
+        if ($isNew) {
+            $butirKey = Str::uuid()->toString();
+            $data['butir'][] = ['key' => $butirKey];
+        }
+        $index = array_search($butirKey, array_column($data['butir'], 'key'), true);
+        abort_if($index === false, 404);
+
+        return view('layouts.snp.arsip.butir-form', [
+            ...$this->uploadUrls($arsip->uuid),
+            'arsip' => $arsip,
+            'formData' => $data,
+            'butirKey' => $butirKey,
+            'butirNumber' => $index + 1,
+            'isNew' => $isNew,
+            'catalogue' => [
+                'direktorat' => Direktorat::query()->orderBy('nama_direktorat')->get(['id', 'nama_direktorat', 'status']),
+                'unit' => UnitKerja::query()->orderBy('nama_unit')->get(['id', 'direktorat_id', 'nama_unit', 'status']),
+                'komite' => Komite::query()->orderBy('nama_komite')->get(['id', 'nama_komite']),
+            ],
+            'decisions' => ReviuStatus::options(),
+        ]);
+    }
+
+    private function uploadUrls(string $uuid): array
+    {
+        return [
+            'uploadDocumentUrl' => route('snp.arsip.upload', ['archiveKey' => $uuid, 'jenis' => 'dokumen']),
+            'uploadImageUrl' => route('snp.arsip.upload', ['archiveKey' => $uuid, 'jenis' => 'gambar']),
+        ];
+    }
+
+    private function saved(SimpanArsipSnpRequest $request, SnpArsip $arsip, string $message, int $status = 200): JsonResponse
     {
         $request->session()->flash('success', $message);
+        $redirect = match ($request->validated('lanjut')) {
+            'butir_baru' => route('snp.arsip.butir.create', $arsip->uuid),
+            'daftar_butir' => route('snp.arsip.edit', $arsip->uuid).'#arsip-butir-heading',
+            default => route('snp.arsip.index'),
+        };
 
-        return response()->json(['redirect' => route('snp.arsip.index')], $status);
+        return response()->json(['redirect' => $redirect], $status);
     }
 }

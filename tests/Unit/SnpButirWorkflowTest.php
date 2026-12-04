@@ -54,6 +54,7 @@ function snpWorkflowInput(User $actor, SnpButir $butir, SuratTahap $stage): void
         'butir_id' => $butir->id, 'tahap_id' => $stage->id,
         'butir_pic_id' => $butir->butirPics()->firstWhere('jenis_pic', 'utama')->id,
         'isi' => 'Jawaban '.$butir->butir_snp, 'deliverables' => 'Bukti',
+        'nomor_surat_direksi' => 'DIR/ISIAN/'.$stage->id,
     ])->assertRedirect()->assertSessionHasNoErrors();
 }
 
@@ -72,6 +73,7 @@ function snpWorkflowDecide(User $actor, SnpReview $review, string $status, array
 {
     test()->actingAs($actor)->patch(route('snp.reviu.update', $review), $extra + [
         'status' => $status, 'hasil_review' => 'Keputusan reviu', 'tanggal_reviu' => '2025-12-10',
+        'nomor_surat_direksi' => 'DIR/PUTARAN/'.$review->id,
         'jatuh_tempo_tl' => now('Asia/Jakarta')->addDays(14)->toDateString(),
     ])->assertRedirect()->assertSessionHasNoErrors();
 }
@@ -85,7 +87,13 @@ test('SNP A, B dan C menempuh jumlah putaran berbeda melalui formulir aktif', fu
         ->and($initials->every(fn (SuratTahap $stage) => $stage->jatuh_tempo !== null))->toBeTrue()
         ->and($record->fresh()->status)->toBe('proses');
 
+    $this->actingAs($actor)->postJson(route('snp.tanggapan.store', $a), [
+        'butir_pic_id' => $a->butirPics()->firstWhere('jenis_pic', 'utama')->id,
+        'isi' => 'Nomor belum diisi', 'deliverables' => 'Bukti',
+    ])->assertUnprocessable()->assertJsonValidationErrors('nomor_surat_direksi');
+    expect($a->tanggapanUnit()->count())->toBe(0);
     snpWorkflowInput($actor, $a, $a->tahapAktif);
+    expect($a->tanggapanUnit()->sole()->nomor_surat_direksi)->toBe('DIR/ISIAN/'.$a->tahapAktif->id);
     $reviewA = snpWorkflowCompile($actor, $a, $a->tahapAktif);
     snpWorkflowDecide($actor, $reviewA, 'tindak_lanjut_sesuai');
     expect($a->fresh()->closed_review_id)->toBe($reviewA->id)
@@ -97,6 +105,11 @@ test('SNP A, B dan C menempuh jumlah putaran berbeda melalui formulir aktif', fu
 
     $reviewB = snpWorkflowCompile($actor, $b, $b->tahapAktif);
     $reviewC = snpWorkflowCompile($actor, $c, $c->tahapAktif);
+    $this->patchJson(route('snp.reviu.update', $reviewB), [
+        'status' => 'tindak_lanjut_belum_sesuai', 'hasil_review' => 'Perlu tindak lanjut',
+        'jatuh_tempo_tl' => now('Asia/Jakarta')->addDays(14)->toDateString(),
+    ])->assertUnprocessable()->assertJsonValidationErrors('nomor_surat_direksi');
+    expect($b->fresh()->tahap_aktif_id)->toBe($initials[1]->id);
     snpWorkflowDecide($actor, $reviewB, 'tindak_lanjut_belum_sesuai');
     $b1 = $b->fresh()->tahapAktif;
     $otherDate = now('Asia/Jakarta')->addDays(20)->toDateString();
@@ -105,21 +118,27 @@ test('SNP A, B dan C menempuh jumlah putaran berbeda melalui formulir aktif', fu
     $dates = app(SuratTanggalService::class);
     expect($c1->id)->not->toBe($b1->id)
         ->and($b1->nomor_putaran)->toBe(1)->and($c1->nomor_putaran)->toBe(1)
+        ->and($b1->putaranAsal->nomor_surat_direksi)->toBe('DIR/PUTARAN/'.$reviewB->id)
+        ->and($c1->putaranAsal->nomor_surat_direksi)->toBe('DIR/PUTARAN/'.$reviewC->id)
         ->and($dates->deadline($c1)->toDateString())->toBe($otherDate)
         ->and($dates->deadline($b1)->toDateString())->not->toBe($otherDate);
 
     $this->postJson(route('snp.tindak-lanjut.store'), [
         'butir_id' => $c->id, 'butir_pic_id' => $c->butirPics()->firstWhere('jenis_pic', 'utama')->id,
         'tahap_id' => $b1->id, 'isi' => 'Salah tahap', 'deliverables' => 'salah',
+        'nomor_surat_direksi' => 'DIR/UJI',
     ])->assertUnprocessable();
     $this->get(route('snp.tindak-lanjut.index', ['status' => 'belum']))->assertOk()->assertSee($c->id_butir_snp)
         ->assertSee($b->id_butir_snp)->assertDontSee($a->id_butir_snp);
     $this->get(route('snp.kompilasi.index', ['status' => 'belum_dikompilasi']))->assertOk()->assertDontSee($a->id_butir_snp);
 
     snpWorkflowInput($actor, $b, $b1);
-    snpWorkflowDecide($actor, snpWorkflowCompile($actor, $b, $b1), 'tindak_lanjut_belum_sesuai');
+    expect($b->tindakLanjuts()->sole()->nomor_surat_direksi)->toBe('DIR/ISIAN/'.$b1->id);
+    $reviewB1 = snpWorkflowCompile($actor, $b, $b1);
+    snpWorkflowDecide($actor, $reviewB1, 'tindak_lanjut_belum_sesuai');
     $b2 = $b->fresh()->tahapAktif;
-    expect($b2->nomor_putaran)->toBe(2)->and($c->fresh()->tahap_aktif_id)->toBe($c1->id);
+    expect($b2->nomor_putaran)->toBe(2)->and($c->fresh()->tahap_aktif_id)->toBe($c1->id)
+        ->and($b2->putaranAsal->nomor_surat_direksi)->toBe('DIR/PUTARAN/'.$reviewB1->id);
     snpWorkflowDecide($actor, snpWorkflowCompile($actor, $c, $c1), 'tidak_dapat_ditindaklanjuti');
     expect($record->fresh()->status)->toBe('proses');
 
@@ -197,6 +216,7 @@ function snpCorrectionData(SnpReview $review, string $status, array $extra = [])
     return $extra + [
         'versi_reviu' => app(SnpReviewCorrection::class)->version($review->fresh()),
         'status' => $status,
+        'nomor_surat_direksi' => 'DIR/KOREKSI/'.$review->id,
         'tanggal_reviu' => '2025-12-10',
         'jatuh_tempo_tl' => app(SuratTanggalService::class)->suggestedDate(),
     ];
@@ -223,6 +243,8 @@ test('Super Admin mengoreksi Close menjadi Tindak Lanjut hanya pada butir yang s
     $this->patchJson($correct, $payload)->assertForbidden();
     $this->actingAs($admin)->patchJson($correct, ['versi_reviu' => str_repeat('0', 64)] + $payload)
         ->assertUnprocessable()->assertJsonValidationErrors('status');
+    $this->patchJson($correct, ['nomor_surat_direksi' => null] + $payload)
+        ->assertUnprocessable()->assertJsonValidationErrors('nomor_surat_direksi');
 
     $this->patch($correct, $payload)
         ->assertRedirect($list)->assertSessionHasNoErrors();
@@ -233,6 +255,7 @@ test('Super Admin mengoreksi Close menjadi Tindak Lanjut hanya pada butir yang s
         ->and($item->closed_review_id)->toBeNull()
         ->and($item->closed_at)->toBeNull()
         ->and($item->tahapAktif->nomor_putaran)->toBe(1)
+        ->and($item->tahapAktif->putaranAsal->nomor_surat_direksi)->toBe($payload['nomor_surat_direksi'])
         ->and($item->tahapAktif->jatuh_tempo->toDateString())->toBe($payload['jatuh_tempo_tl'])
         ->and($b->fresh()->getRawOriginal())->toBe($beforeB)
         ->and($c->fresh()->getRawOriginal())->toBe($beforeC)

@@ -17,11 +17,11 @@ class SuratPutaranService
     /**
      * Infrastructure only. Workflow controllers will call this when the new flow is activated.
      */
-    public function buka(SnpRecord|DjsnRecord $surat, ?int $actorId = null): SuratPutaran
+    public function buka(SnpRecord|DjsnRecord $surat, ?int $actorId = null, ?string $nomorSuratDireksi = null): SuratPutaran
     {
         $connection = $surat->getConnectionName();
 
-        return DB::connection($connection)->transaction(function () use ($surat, $connection, $actorId): SuratPutaran {
+        return DB::connection($connection)->transaction(function () use ($surat, $connection, $actorId, $nomorSuratDireksi): SuratPutaran {
             $record = $surat->newQuery()->lockForUpdate()->findOrFail($surat->getKey());
             if ($record->isWorkflowClosed() || $record->status === 'tuntas') {
                 throw new LogicException('Surat yang sudah ditutup tidak dapat membuka putaran baru.');
@@ -41,6 +41,7 @@ class SuratPutaranService
             $number = ((int) $record->putaran()->lockForUpdate()->get()->max('nomor_putaran')) + 1;
             $putaran = $record->putaran()->create([
                 'nomor_putaran' => $number,
+                ...($surat instanceof SnpRecord && $nomorSuratDireksi !== null ? ['nomor_surat_direksi' => $nomorSuratDireksi] : []),
                 'opened_at' => now(),
                 'created_by' => $actorId,
             ]);

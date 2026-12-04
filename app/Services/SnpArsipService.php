@@ -40,7 +40,7 @@ class SnpArsipService
     public function simpan(array $data, User $user, ?SnpArsip $arsip = null): SnpArsip
     {
         $uuid = $arsip?->uuid ?? $data['uuid'];
-        $data['putaran'] = SnpArsip::pisahkanPutaran($data['putaran'], $data['butir'], $data['berkas']);
+        $data['putaran'] = $this->nomoriPutaranBaru(SnpArsip::pisahkanPutaran($data['putaran'], $data['butir'], $data['berkas']));
         $data = $this->normalisasiIsi($data, $uuid);
         $values = [
             ...array_replace(array_fill_keys(SnpArsip::SURAT_FIELDS, null), $data['surat']),
@@ -129,6 +129,23 @@ class SnpArsipService
     private function tokenDokumen(string $uuid, array $document): string
     {
         return Crypt::encrypt([...$document, 'uuid' => $uuid]);
+    }
+
+    private function nomoriPutaranBaru(array $putaran): array
+    {
+        $nomorTerakhir = collect($putaran)->whereNotNull('butir_key')->groupBy('butir_key')
+            ->map(fn ($rounds): int => (int) $rounds->max('nomor_putaran'))->all();
+
+        foreach ($putaran as &$round) {
+            // A stored null records a historical round whose number is unknown.
+            if (array_key_exists('nomor_putaran', $round)) {
+                continue;
+            }
+            $key = $round['butir_key'];
+            $round['nomor_putaran'] = $key === null ? null : ++$nomorTerakhir[$key];
+        }
+
+        return $putaran;
     }
 
     private function pilihDokumen(array $data, string $uuid): array

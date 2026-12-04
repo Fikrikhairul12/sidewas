@@ -114,8 +114,12 @@ try {
 
                 await page.select('#status-reviu', 'tindak_lanjut_belum_sesuai');
                 await page.waitForSelector(form + ' [name="jatuh_tempo_tl"]', { visible: true });
+                const letterNumber = await page.waitForSelector(form + ' [name="nomor_surat_direksi"]', { visible: true });
+                assert.equal(await letterNumber.evaluate(input => input.validity.valueMissing), true);
+                await letterNumber.type('DIR/KOREKSI/01');
                 const posted = await postData(form);
                 assert.equal(posted.status, 'tindak_lanjut_belum_sesuai');
+                assert.equal(posted.nomor_surat_direksi, 'DIR/KOREKSI/01');
                 assert.equal(posted.jatuh_tempo_tl, data.suggestedDate);
                 assert.equal(posted.versi_reviu, data.version);
                 assert.equal(posted.tanggal_reviu, undefined);

@@ -53,6 +53,11 @@ try {
             assert.equal(await page.$eval('#status-reviu', node => node.disabled), false);
             assert.equal(await page.$eval(form + ' input[name="dokumen"]', node => node.disabled), false);
             await page.select('#status-reviu', 'tindak_lanjut_belum_sesuai');
+            const number = await page.$(form + ' input[name="nomor_surat_direksi"]');
+            if (number) {
+                assert.equal(await number.evaluate(input => input.required), true);
+                await number.type('DIR/UJI');
+            }
             assert.ok(await page.$eval('[data-compilation-preview]', node => node.innerText.includes('Kompilasi sumber')));
         }
         const posted = await page.$eval(form, node => {

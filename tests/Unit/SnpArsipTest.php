@@ -211,26 +211,59 @@ test('invalid round membership and mismatched cluster are rejected before record
     expect(SnpArsip::count())->toBe(0);
 });
 
-test('the single page submits multiple items and rounds from the existing SNP rich editor', function (): void {
+test('each archived butir is edited on its own page and saved before adding the next', function (): void {
     $this->withVite();
     app(Vite::class)->useHotFile(base_path('tests/Unit/snp-arsip-vite-hot'));
+    $this->app['url']->forceRootUrl('http://127.0.0.1');
     $this->actingAs(workflowUser('admin_snp'));
-    $page = $this->get(route('snp.arsip.create'))->assertOk();
+    $draft = drafArsipSnp();
+    $draft['surat']['perihal_surat'] = 'Arsip dari formulir browser';
+    $draft['lanjut'] = 'butir_baru';
+    $createButir = route('snp.arsip.butir.create', $draft['uuid']);
+    $this->postJson(route('snp.arsip.store'), $draft)->assertCreated()->assertJsonPath('redirect', $createButir);
+    $arsip = SnpArsip::sole();
+    expect($arsip->butir)->toBe([])->and($arsip->belumLengkap())->toBeTrue();
+
+    $page = $this->get($createButir)->assertOk()->assertSee('Tambah Butir 1');
     $browser = new Process(['node', base_path('tests/Unit/SnpArsip.browser.mjs')], base_path());
-    $browser->setInput($page->getContent());
+    $browser->setInput(json_encode(['url' => $createButir, 'html' => $page->getContent()], JSON_THROW_ON_ERROR));
     $browser->setTimeout(90);
     $browser->run();
     expect($browser->isSuccessful())->toBeTrue($browser->getOutput().$browser->getErrorOutput());
 
     $submitted = json_decode($browser->getOutput(), true, flags: JSON_THROW_ON_ERROR);
-    $this->postJson(route('snp.arsip.store'), $submitted)->assertCreated();
-    $arsip = SnpArsip::sole();
+    $update = route('snp.arsip.update', $arsip->uuid);
+    $this->patchJson($update, $submitted)->assertOk()->assertJsonPath('redirect', $createButir);
+    $first = $arsip->refresh()->butir[0]['key'];
+    expect(collect($arsip->putaran)->pluck('nomor_putaran')->all())->toBe([0, 1, 2])
+        ->and($arsip->putaran[0]['riwayat'][$first]['isian'][0]['nomor_surat_direksi'])->toBe('DIR/TANGGAPAN/22')
+        ->and($arsip->putaran[1]['nomor_surat_direksi'])->toBe('DIR/PUTARAN/22')
+        ->and($arsip->putaran[2]['nomor_surat_direksi'] ?? null)->toBeNull();
+
+    $next = $this->get($createButir)->assertOk()->assertSee('Tambah Butir 2')->viewData('formData');
+    $second = $next['butir'][1]['key'];
+    $next['butir'][1]['butir_snp'] = 'Butir kedua';
+    $next['putaran'][] = [
+        'key' => Str::uuid()->toString(),
+        'butir_key' => $second,
+        'riwayat' => [$second => ['isian' => [['key' => Str::uuid()->toString(), 'isi' => 'Isian tanpa nomor surat']]]],
+    ];
+    $next['lanjut'] = 'daftar_butir';
+    $this->patchJson($update, $next)->assertOk()->assertJsonPath('redirect', route('snp.arsip.edit', $arsip->uuid).'#arsip-butir-heading');
+    $arsip->refresh();
     expect(count($arsip->butir))->toBe(2)
         ->and(count($arsip->putaran))->toBe(4)
-        ->and($arsip->jumlahPutaranTindakLanjut())->toBe(2)
+        ->and($arsip->jumlahPutaranTindakLanjut())->toBe(3)
         ->and($arsip->statusSuratArsip())->toBe('proses')
         ->and($arsip->nomor_surat)->toBeNull()
-        ->and($arsip->butir[1]['butir_snp'])->toContain('Butir kedua');
+        ->and($arsip->butir[0]['butir_snp'])->toContain('Butir pertama')
+        ->and($arsip->butir[1]['butir_snp'])->toContain('Butir kedua')
+        ->and($arsip->putaran[3]['nomor_putaran'])->toBe(1);
+
+    $this->get(route('snp.arsip.edit', $arsip->uuid))->assertOk()->assertDontSee('id="arsip-data-butir"', false);
+    $this->get(route('snp.arsip.butir.edit', [$arsip->uuid, $first]))->assertOk()->assertSee('Edit Butir 1');
+    $this->get(route('snp.arsip.butir.edit', [$arsip->uuid, Str::uuid()->toString()]))->assertNotFound();
+    $this->actingAs(workflowUser('viewer_snp'))->get($createButir)->assertForbidden();
 });
 
 test('legacy archive rounds reopen under their own butir and keep manual dates and documents after edit', function (): void {

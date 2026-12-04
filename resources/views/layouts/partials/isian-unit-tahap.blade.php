@@ -135,6 +135,12 @@
                     <label class="block text-sm font-semibold text-slate-700">{{ $typeLabel }}
                         <textarea name="isi" rows="5" required x-model="createData.isi" class="mt-2 w-full rounded-xl border-slate-300"></textarea>
                     </label>
+                    @if ($module === 'snp')
+                        <label class="block text-sm font-semibold text-slate-700">Nomor Surat dari Direksi
+                            <input type="text" name="nomor_surat_direksi" maxlength="255" required
+                                x-model="createData.nomor_surat_direksi" class="mt-2 w-full rounded-xl border-slate-300">
+                        </label>
+                    @endif
                     <label class="block text-sm font-semibold text-slate-700">Deliverables
                         <textarea name="deliverables" rows="3" required x-model="createData.deliverables" class="mt-2 w-full rounded-xl border-slate-300"></textarea>
                     </label>
@@ -172,6 +178,12 @@
                     <p x-show="selectedStage?.read_only" data-isian-locked class="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">Isian yang sudah tersimpan pada tahap ini terkunci.</p>
                     <p x-show="selectedStage?.needs_reconciliation" class="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">Identitas putaran lama perlu direkonsiliasi.</p>
                     <x-surat-tenggat-detail expression="selectedStage?.dates" />
+                    @if ($module === 'snp')
+                        <div x-show="selectedStage?.nomor_surat_direksi" class="text-sm">
+                            <p class="font-semibold text-slate-600">Nomor Surat dari Direksi untuk Putaran</p>
+                            <p class="break-words" x-text="selectedStage?.nomor_surat_direksi"></p>
+                        </div>
+                    @endif
                     <div class="flex flex-wrap gap-2">
                         <template x-for="(item, index) in (selectedStage?.items ?? [])" :key="item.key">
                             <button type="button" @click="unitIndex = index" class="rounded-xl border px-4 py-2 text-sm" :class="Number(unitIndex) === index ? 'bg-blue-50 font-semibold' : 'bg-white'" x-text="item.unit_label"></button>
@@ -185,6 +197,12 @@
                             <p x-show="selectedItem.not_compiled" data-isian-not-compiled class="text-sm font-semibold text-amber-800">Tidak termasuk kompilasi</p>
                             <p x-show="selectedItem.changed_after_compilation" class="text-sm text-amber-800">Diubah setelah kompilasi</p>
                             <div><p class="text-sm font-semibold text-slate-600">{{ $typeLabel }}</p><p class="mt-2 whitespace-pre-line text-sm leading-relaxed" x-text="selectedItem.isi"></p></div>
+                            @if ($module === 'snp')
+                                <div x-show="selectedItem.nomor_surat_direksi" class="text-sm">
+                                    <p class="font-semibold text-slate-600">Nomor Surat dari Direksi</p>
+                                    <p x-text="selectedItem.nomor_surat_direksi"></p>
+                                </div>
+                            @endif
                             <div><p class="text-sm font-semibold text-slate-600">Deliverables</p><p class="mt-2 whitespace-pre-line text-sm leading-relaxed" x-text="selectedItem.deliverables"></p></div>
                             <p class="text-xs text-slate-500" x-text="'Diisi oleh ' + selectedItem.creator + ' pada ' + selectedItem.created_at"></p>
                             <p class="text-xs text-slate-500" x-text="'Terakhir diubah oleh ' + selectedItem.updater + ' pada ' + selectedItem.updated_at"></p>
@@ -211,6 +229,12 @@
                     @csrf
                     @method('PATCH')
                     <label class="block text-sm font-semibold text-slate-700">Isi<textarea name="isi" rows="5" required x-model="editEntry.isi" class="mt-2 w-full rounded-xl border-slate-300"></textarea></label>
+                    @if ($module === 'snp')
+                        <label class="block text-sm font-semibold text-slate-700">Nomor Surat dari Direksi
+                            <input type="text" name="nomor_surat_direksi" maxlength="255" :required="Boolean(selectedItem?.nomor_surat_direksi)"
+                                x-model="editEntry.nomor_surat_direksi" class="mt-2 w-full rounded-xl border-slate-300">
+                        </label>
+                    @endif
                     <label class="block text-sm font-semibold text-slate-700">Deliverables<textarea name="deliverables" rows="3" required x-model="editEntry.deliverables" class="mt-2 w-full rounded-xl border-slate-300"></textarea></label>
                     <label class="block text-sm font-semibold text-slate-700">Dokumen Pengganti<input type="file" name="dokumen" class="mt-2 w-full rounded-xl border border-slate-300 p-3 text-sm"></label>
                     <div class="flex justify-end gap-3">
@@ -225,18 +249,19 @@
         function isianUnitTahapPage() {
             return {
                 createOpen: false, detailOpen: false, editOpen: false,
-                createButir: null, createData: {butir_pic_id: '', isi: '', deliverables: ''},
+                createButir: null, createData: {butir_pic_id: '', isi: '', deliverables: '', nomor_surat_direksi: ''},
                 detail: null, stageIndex: 0, unitIndex: 0, editEntry: {},
                 get selectedStage() { return this.detail?.stages?.[Number(this.stageIndex)] ?? null; },
                 get selectedItem() { return this.selectedStage?.items?.[Number(this.unitIndex)] ?? null; },
                 openCreate(payload) {
                     this.createButir = payload;
-                    this.createData = {butir_pic_id: payload.pics.length === 1 ? String(payload.pics[0].id) : '', isi: '', deliverables: ''};
+                    this.createData = {butir_pic_id: payload.pics.length === 1 ? String(payload.pics[0].id) : '', isi: '', deliverables: '', nomor_surat_direksi: ''};
                     const previous = @js(old());
                     if (String(previous.butir_id) === String(payload.butir_id)
                         && String(previous.tahap_id ?? '') === String(payload.tahap_id ?? '')
                         && payload.pics.some(pic => String(pic.id) === String(previous.butir_pic_id))) {
-                        this.createData = {butir_pic_id: String(previous.butir_pic_id), isi: previous.isi ?? '', deliverables: previous.deliverables ?? ''};
+                        this.createData = {butir_pic_id: String(previous.butir_pic_id), isi: previous.isi ?? '',
+                            deliverables: previous.deliverables ?? '', nomor_surat_direksi: previous.nomor_surat_direksi ?? ''};
                     }
                     this.createOpen = true;
                 },

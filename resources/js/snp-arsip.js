@@ -1,6 +1,6 @@
 const entry = () => ({ isian: [], kompilasi: {}, reviu: {} });
 
-export function snpArchiveForm(initial, catalogue, uploadDocumentUrl, uploadImageUrl) {
+export function snpArchiveForm(initial, catalogue, uploadDocumentUrl, uploadImageUrl, butirKey = null) {
     return {
         form: initial,
         catalogue,
@@ -9,14 +9,32 @@ export function snpArchiveForm(initial, catalogue, uploadDocumentUrl, uploadImag
         fileErrors: {},
         uploading: {},
         saving: false,
+        savedState: '',
+        section: 'butir',
+        selectedRoundKey: null,
 
         init() {
             this.form.berkas = { ...this.form.berkas };
             this.form.butir.forEach(butir => {
                 butir.unit_kerja_pendukung_id ??= [];
                 for (const round of this.roundsFor(butir)) this.initializeEntry(round, butir);
-                this.ensureInitial(butir);
             });
+            if (this.activeButir) {
+                this.ensureInitial(this.activeButir);
+                this.selectedRoundKey = this.roundsFor(this.activeButir).find(round => this.isInitial(round)).key;
+            }
+            this.savedState = JSON.stringify(this.form);
+        },
+
+        get activeButir() {
+            return this.form.butir.find(butir => butir.key === butirKey);
+        },
+
+        confirmLeave(event) {
+            if (!Object.keys(this.uploading).length && this.savedState === JSON.stringify(this.form)
+                && !this.$el.querySelector('[data-snp-editor-busy="true"]')) return;
+            event.preventDefault();
+            event.returnValue = '';
         },
 
         get incomplete() {
@@ -39,23 +57,6 @@ export function snpArchiveForm(initial, catalogue, uploadDocumentUrl, uploadImag
             return crypto.randomUUID();
         },
 
-        openDetails(key) {
-            this.$nextTick(() => {
-                const details = document.getElementById('arsip-' + key);
-                if (details) {
-                    details.open = true;
-                    details.querySelector('summary')?.focus();
-                }
-            });
-        },
-
-        addButir() {
-            const butir = { key: this.newKey(), unit_kerja_pendukung_id: [] };
-            this.form.butir.push(butir);
-            this.ensureInitial(butir);
-            this.openDetails(butir.key);
-        },
-
         removeButir(butir) {
             if (!window.confirm('Hapus butir ini beserta riwayatnya dari isian arsip?')) return;
             this.form.butir = this.form.butir.filter(item => item.key !== butir.key);
@@ -68,7 +69,17 @@ export function snpArchiveForm(initial, catalogue, uploadDocumentUrl, uploadImag
 
         roundTitle(round) {
             if (this.isInitial(round)) return 'Tanggapan Awal';
-            return round.nomor_putaran ? 'Tindak Lanjut Putaran ' + round.nomor_putaran : 'Tindak Lanjut · Nomor belum tercatat';
+            const number = this.roundNumber(round);
+            return number === null ? 'Tindak Lanjut · Nomor belum tercatat' : 'Putaran ' + number;
+        },
+
+        roundNumber(round) {
+            if (round.nomor_putaran !== undefined) return round.nomor_putaran;
+
+            const rounds = this.roundsFor({ key: round.butir_key });
+            const lastNumber = Math.max(0, ...rounds.map(item => Number(item.nomor_putaran) || 0));
+            const position = rounds.filter(item => item.nomor_putaran === undefined).findIndex(item => item.key === round.key);
+            return lastNumber + position + 1;
         },
 
         roundsFor(butir) {
@@ -84,15 +95,17 @@ export function snpArchiveForm(initial, catalogue, uploadDocumentUrl, uploadImag
         },
 
         newRound(butir, number) {
-            const round = { key: this.newKey(), butir_key: butir.key, nomor_putaran: number, mulai: null, batas: null, riwayat: {} };
+            const round = {
+                key: this.newKey(), butir_key: butir.key, nomor_putaran: number,
+                nomor_surat_direksi: '', mulai: null, batas: null, riwayat: {},
+            };
             this.initializeEntry(round, butir);
             this.form.putaran.push(round);
             return round;
         },
 
         addRound(butir) {
-            const number = Math.max(0, ...this.roundsFor(butir).map(round => Number(round.nomor_putaran) || 0)) + 1;
-            this.openDetails(this.roundKey(this.newRound(butir, number)));
+            this.selectedRoundKey = this.newRound(butir).key;
         },
 
         unlinkedRounds() {
@@ -112,22 +125,25 @@ export function snpArchiveForm(initial, catalogue, uploadDocumentUrl, uploadImag
                     initial.mulai ||= round.mulai;
                     initial.batas ||= round.batas;
                     this.form.putaran = this.form.putaran.filter(item => item !== round);
-                    this.openDetails(butir.key);
                     return;
                 }
             }
             round.butir_key = butir.key;
             this.initializeEntry(round, butir);
-            this.openDetails(butir.key);
         },
 
         removeRound(round) {
             if (!window.confirm('Hapus putaran ini dari isian arsip?')) return;
             this.form.putaran = this.form.putaran.filter(item => this.roundKey(item) !== this.roundKey(round));
+            if (this.activeButir && this.selectedRoundKey === round.key) {
+                this.selectedRoundKey = this.roundsFor(this.activeButir).find(item => this.isInitial(item)).key;
+            }
         },
 
         addResponse(history) {
-            history.isian.push({ key: this.newKey(), unit_kerja_id: null, isi: '', deliverables: '', tanggal: null });
+            const key = this.newKey();
+            history.isian.push({ key, unit_kerja_id: null, isi: '', deliverables: '', tanggal: null, nomor_surat_direksi: '' });
+            return key;
         },
 
         sameId(first, second) {
@@ -136,6 +152,11 @@ export function snpArchiveForm(initial, catalogue, uploadDocumentUrl, uploadImag
 
         label(choice, field) {
             return choice[field] + (choice.status && choice.status !== 'active' ? ' (nonaktif)' : '');
+        },
+
+        responseTitle(response, index) {
+            const unit = this.catalogue.unit.find(item => this.sameId(item.id, response.unit_kerja_id));
+            return 'Isian ' + (index + 1) + (unit ? ' · ' + unit.nama_unit : '');
         },
 
         subClusters() {
@@ -165,7 +186,8 @@ export function snpArchiveForm(initial, catalogue, uploadDocumentUrl, uploadImag
         },
 
         butirCaption(butir) {
-            return window.snpButirPlain?.(butir.butir_snp)?.trim() || 'Isi butir belum tercatat';
+            const caption = window.snpButirPlain?.(butir.butir_snp)?.trim() || 'Isi butir belum tercatat';
+            return caption.length > 160 ? caption.slice(0, 159) + '…' : caption;
         },
 
         slot(round, butir, type, response = null) {
@@ -178,12 +200,14 @@ export function snpArchiveForm(initial, catalogue, uploadDocumentUrl, uploadImag
             return Object.values(history.kompilasi).some(Boolean) || Object.values(history.reviu).some(Boolean)
                 || ['kompilasi', 'reviu', 'memo-reviu'].some(type => this.form.berkas[this.slot(round, butir, type)])
                 || history.isian.some(response => response.unit_kerja_id || response.isi || response.deliverables
-                    || response.tanggal || this.form.berkas[this.slot(round, butir, 'isian', response)]);
+                    || response.tanggal || response.nomor_surat_direksi?.trim()
+                    || this.form.berkas[this.slot(round, butir, 'isian', response)]);
         },
 
         isClosed(butir) {
-            const last = this.roundsFor(butir).filter(round => round.mulai || round.batas || this.hasHistory(round, butir))
-                .sort((first, second) => (first.nomor_putaran ?? Infinity) - (second.nomor_putaran ?? Infinity)).at(-1);
+            const last = this.roundsFor(butir).filter(round => round.mulai || round.batas
+                || round.nomor_surat_direksi?.trim() || this.hasHistory(round, butir))
+                .sort((first, second) => (this.roundNumber(first) ?? Infinity) - (this.roundNumber(second) ?? Infinity)).at(-1);
             return ['tindak_lanjut_sesuai', 'tidak_dapat_ditindaklanjuti'].includes(last?.riwayat[butir.key]?.reviu.status);
         },
 
@@ -247,7 +271,7 @@ export function snpArchiveForm(initial, catalogue, uploadDocumentUrl, uploadImag
             this.$nextTick(() => form.querySelector('[data-arsip-errors]')?.focus());
         },
 
-        async save(element) {
+        async save(element, lanjut = '') {
             if (this.saving) return;
             if (Object.keys(this.uploading).length || element.querySelector('[data-snp-editor-busy="true"]')) {
                 this.showErrors(element, ['Tunggu sampai unggahan selesai.']);
@@ -269,10 +293,11 @@ export function snpArchiveForm(initial, catalogue, uploadDocumentUrl, uploadImag
                     method: this.form.versi ? 'PATCH' : 'POST',
                     credentials: 'same-origin',
                     headers: { ...this.headers(), 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ ...this.form, berkas }),
+                    body: JSON.stringify({ ...this.form, berkas, lanjut: lanjut || null }),
                 });
                 const result = await response.json().catch(() => ({}));
                 if (response.ok && result.redirect) {
+                    this.savedState = JSON.stringify(this.form);
                     window.location.assign(result.redirect);
                     return;
                 }

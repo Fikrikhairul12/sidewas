@@ -114,16 +114,21 @@ class SnpButirWorkflow
 
             $this->archiveOwnedStage($previous, $user);
             $this->restoreOwnedStage($existing);
+            $round = $existing->putaranAsal;
+            if (isset($data['nomor_surat_direksi'])) {
+                $round->update(['nomor_surat_direksi' => $data['nomor_surat_direksi']]);
+            }
             app(SuratTanggalService::class)->assignFollowUp($existing, $review, $user, $data, resumed: true);
             $this->setActive($butir, $existing);
 
-            return $existing->putaranAsal;
+            return $round;
         }
 
         $this->archiveOwnedStage($previous, $user);
         $number = ((int) $stages->max(fn (SuratTahap $stage) => $this->number($butir, $stage))) + 1;
         $round = $record->putaran()->create([
             'nomor_putaran' => ((int) $record->putaran->max('nomor_putaran')) + 1,
+            ...array_intersect_key($data, ['nomor_surat_direksi' => true]),
             'opened_at' => now(), 'created_by' => $user->id,
         ]);
         app(SuratPutaranPenugasan::class)->capture($round, $butir);

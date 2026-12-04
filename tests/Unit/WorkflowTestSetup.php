@@ -123,6 +123,7 @@ function setUpWorkflowTestDatabase(bool $withProcessStages = true): void
         (require database_path('migrations/2026_10_23_143129_add_snp_djsn_stage_deadline_audit.php'))->up();
     }
     (require database_path('migrations/2026_12_01_102254_add_dewas_period_and_review_date_to_snp.php'))->up();
+    (require database_path('migrations/2026_12_04_084643_add_nomor_surat_direksi_to_snp_workflow.php'))->up();
     Storage::fake('local');
 }
 

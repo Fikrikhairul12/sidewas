@@ -41,6 +41,7 @@ class SimpanArsipSnpRequest extends FormRequest
         return [
             'uuid' => ['required', 'uuid'],
             'versi' => [$arsip ? 'required' : 'nullable', 'integer', 'min:1'],
+            'lanjut' => ['nullable', Rule::in(['butir_baru', 'daftar_butir'])],
             'surat' => ['present', 'array:'.implode(',', SnpArsip::SURAT_FIELDS)],
             'surat.nomor_surat' => ['nullable', 'string', 'max:255', $uniqueNomor],
             'surat.tanggal_surat' => $date,
@@ -60,21 +61,23 @@ class SimpanArsipSnpRequest extends FormRequest
             'butir.*.unit_kerja_pendukung_id.*' => $unit,
             'butir.*.komite_id' => ['nullable', 'integer', 'exists:mysql.tb_komite,id'],
             'putaran' => ['present', 'array', 'list'],
-            'putaran.*' => ['array:key,butir_key,nomor_putaran,mulai,batas,riwayat'],
+            'putaran.*' => ['array:key,butir_key,nomor_putaran,nomor_surat_direksi,mulai,batas,riwayat'],
             'putaran.*.key' => ['required', 'uuid'],
             'putaran.*.butir_key' => ['nullable', 'uuid'],
-            'putaran.*.nomor_putaran' => ['present', 'nullable', 'integer', 'min:0'],
+            'putaran.*.nomor_putaran' => ['nullable', 'integer', 'min:0'],
+            'putaran.*.nomor_surat_direksi' => ['nullable', 'string', 'max:255'],
             'putaran.*.mulai' => $date,
             'putaran.*.batas' => $date,
             'putaran.*.riwayat' => ['present', 'array'],
             'putaran.*.riwayat.*' => ['array:isian,kompilasi,reviu'],
             'putaran.*.riwayat.*.isian' => ['nullable', 'array', 'list'],
-            'putaran.*.riwayat.*.isian.*' => ['array:key,unit_kerja_id,isi,deliverables,tanggal'],
+            'putaran.*.riwayat.*.isian.*' => ['array:key,unit_kerja_id,isi,deliverables,tanggal,nomor_surat_direksi'],
             'putaran.*.riwayat.*.isian.*.key' => ['required', 'uuid', 'distinct:strict'],
             'putaran.*.riwayat.*.isian.*.unit_kerja_id' => $unit,
             'putaran.*.riwayat.*.isian.*.isi' => $rich,
             'putaran.*.riwayat.*.isian.*.deliverables' => $text,
             'putaran.*.riwayat.*.isian.*.tanggal' => $date,
+            'putaran.*.riwayat.*.isian.*.nomor_surat_direksi' => ['nullable', 'string', 'max:255'],
             'putaran.*.riwayat.*.kompilasi' => ['nullable', 'array:hasil_kompilasi,deliverables,tanggal'],
             'putaran.*.riwayat.*.kompilasi.hasil_kompilasi' => $rich,
             'putaran.*.riwayat.*.kompilasi.deliverables' => $text,
@@ -115,7 +118,7 @@ class SimpanArsipSnpRequest extends FormRequest
                 }
 
                 $scope = $owner ?? 'tanpa-butir';
-                $nomor = $putaran['nomor_putaran'];
+                $nomor = $putaran['nomor_putaran'] ?? null;
                 if (isset($roundKeys[$scope][$putaran['key']])
                     || $nomor !== null && ($owner !== null || $legacy) && isset($roundNumbers[$scope][(int) $nomor])) {
                     $validator->errors()->add('putaran', 'Gunakan satu Tanggapan Awal dan nomor yang berbeda untuk setiap putaran pada butir yang sama.');
@@ -152,8 +155,10 @@ class SimpanArsipSnpRequest extends FormRequest
             'butir.*.komite_id' => 'Komite Dewas',
             'putaran.*.mulai' => 'tanggal mulai',
             'putaran.*.batas' => 'batas waktu',
+            'putaran.*.nomor_surat_direksi' => 'Nomor Surat dari Direksi',
             'putaran.*.riwayat.*.isian.*.unit_kerja_id' => 'Unit Pengisi',
             'putaran.*.riwayat.*.isian.*.tanggal' => 'tanggal isian unit',
+            'putaran.*.riwayat.*.isian.*.nomor_surat_direksi' => 'Nomor Surat dari Direksi',
             'putaran.*.riwayat.*.kompilasi.tanggal' => 'tanggal kompilasi',
             'putaran.*.riwayat.*.reviu.tanggal_reviu' => 'tanggal reviu',
             'putaran.*.riwayat.*.reviu.status' => 'status reviu',

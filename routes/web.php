@@ -205,6 +205,8 @@ Route::prefix('snp/arsip')->name('snp.arsip.')->middleware(['auth', 'verified', 
     Route::post('/', [ArsipSnpController::class, 'store'])->name('store');
     Route::get('/{arsip:uuid}/edit', [ArsipSnpController::class, 'edit'])->whereUuid('arsip')->name('edit');
     Route::patch('/{arsip:uuid}', [ArsipSnpController::class, 'update'])->whereUuid('arsip')->name('update');
+    Route::get('/{arsip:uuid}/butir/tambah', [ArsipSnpController::class, 'createButir'])->whereUuid('arsip')->name('butir.create');
+    Route::get('/{arsip:uuid}/butir/{butir}/edit', [ArsipSnpController::class, 'editButir'])->whereUuid(['arsip', 'butir'])->name('butir.edit');
     Route::post('/{archiveKey}/unggah/{jenis}', [ArsipSnpController::class, 'upload'])
         ->whereUuid('archiveKey')->whereIn('jenis', ['dokumen', 'gambar'])->name('upload');
 });

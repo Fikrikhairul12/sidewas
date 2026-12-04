@@ -203,7 +203,7 @@ class ReviuTahapService
         if (! $round->isLegacy()) {
             $rounds->arsipkan($round, $user->id);
         }
-        $nextRound = $rounds->buka($record, $user->id);
+        $nextRound = $rounds->buka($record, $user->id, $data['nomor_surat_direksi'] ?? null);
         app(SuratPutaranPenugasan::class)->capture($nextRound);
         $nextStage = $record->tahapanProses()->create([
             'putaran_asal_id' => $nextRound->id, 'kunci_asal' => 'reviu:'.$review->id,

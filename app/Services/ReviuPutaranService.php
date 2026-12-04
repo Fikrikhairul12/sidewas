@@ -201,9 +201,9 @@ class ReviuPutaranService
                     }
                 }
 
-                return DB::connection('mysql')->transaction(function () use ($review, $round, $user, $request, $old): ?SuratPutaran {
+                return DB::connection('mysql')->transaction(function () use ($review, $round, $user, $request, $old, $data): ?SuratPutaran {
                     $nextRound = $review->status === ReviuStatus::TindakLanjutBelumSesuai->value
-                        ? $this->reopenForRevision($review, $round, $user, $request)
+                        ? $this->reopenForRevision($review, $round, $user, $request, $data['nomor_surat_direksi'] ?? null)
                         : null;
                     if (SuratStatus::tryFrom($review->status)?->isClosed()) {
                         $this->closeLetter($review, $round, $user, $request);
@@ -238,7 +238,7 @@ class ReviuPutaranService
         ]);
     }
 
-    private function reopenForRevision(SnpReview|DjsnReview $review, SuratPutaran $round, User $user, Request $request): SuratPutaran
+    private function reopenForRevision(SnpReview|DjsnReview $review, SuratPutaran $round, User $user, Request $request, ?string $nomorSuratDireksi): SuratPutaran
     {
         $record = $review->butir->record;
         $old = ['record' => $record->getRawOriginal(), 'putaran' => $round->getRawOriginal()];
@@ -248,7 +248,7 @@ class ReviuPutaranService
         if (! $round->isLegacy()) {
             $rounds->arsipkan($round, $user->id);
         }
-        $nextRound = $rounds->buka($record, $user->id);
+        $nextRound = $rounds->buka($record, $user->id, $nomorSuratDireksi);
 
         LogActivity::create([
             'user_id' => $user->id, 'type_code' => $this->module($review), 'database_name' => 'sidewas_'.$this->module($review),

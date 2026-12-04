@@ -46,6 +46,7 @@ function reviewStageInput(array $f, int $unit, ?SuratTahap $stage = null, string
     $followUp = $stage?->tahap_proses === TahapProses::TindakLanjut;
     test()->actingAs($f['users'][$unit])->post($followUp ? route($f['module'].'.tindak-lanjut.store') : route($f['module'].'.tanggapan.store', $f['butir']), [
         'butir_id' => $f['butir']->id, 'tahap_id' => $stage?->id, 'butir_pic_id' => $f['pics'][$unit], 'isi' => $body, 'deliverables' => 'Hasil unit',
+        ...($f['module'] === 'snp' ? ['nomor_surat_direksi' => 'DIR/ISIAN/'.$unit] : []),
     ])->assertRedirect()->assertSessionHasNoErrors();
 
     return ($followUp ? $f['butir']->tindakLanjuts() : $f['butir']->tanggapanUnit())->latest('id')->firstOrFail();
@@ -65,7 +66,7 @@ function reviewStageDecide(array $f, Model $review, string $status, array $extra
 {
     test()->actingAs($f['actor'])->patch(route($f['module'].'.reviu.update', $review), array_merge([
         'status' => $status, 'hasil_review' => 'Hasil pemeriksaan resmi', 'jatuh_tempo_tl' => now('Asia/Jakarta')->addDays(14)->toDateString(),
-    ], $f['module'] === 'snp' ? ['tanggal_reviu' => '2026-10-25'] : [], $extra))->assertRedirect()->assertSessionHasNoErrors();
+    ], $f['module'] === 'snp' ? ['tanggal_reviu' => '2026-10-25', 'nomor_surat_direksi' => 'DIR/UJI'] : [], $extra))->assertRedirect()->assertSessionHasNoErrors();
 }
 
 test('R4 dua kali looping membuka Tindak Lanjut seluruh surat tanpa membuka Tanggapan Awal', function (string $module) {
@@ -249,7 +250,7 @@ test('R4 kegagalan audit membatalkan keputusan transisi dan unggahan', function 
     try {
         $this->actingAs($f['actor'])->patchJson(route($module.'.reviu.update', $review), [
             'status' => $decision, 'hasil_review' => 'Keputusan gagal', 'jatuh_tempo_tl' => now('Asia/Jakarta')->addDays(14)->toDateString(), 'dokumen' => UploadedFile::fake()->create('hasil.pdf', 5, 'application/pdf'),
-        ] + ($module === 'snp' ? ['tanggal_reviu' => '2026-10-25'] : []))->assertStatus(500);
+        ] + ($module === 'snp' ? ['tanggal_reviu' => '2026-10-25', 'nomor_surat_direksi' => 'DIR/UJI'] : []))->assertStatus(500);
         expect($review->fresh()->status)->toBe('belum_ditanggapi')->and($record->fresh()->getRawOriginal())->toBe($old)
             ->and($record->tahapanProses()->count())->toBe(1)->and($record->tahapAktif->archived_at)->toBeNull()
             ->and(Storage::disk('public')->allFiles('dokumen/reviu-'.$module))->toBe([]);

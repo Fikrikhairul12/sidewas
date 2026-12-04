@@ -218,6 +218,7 @@ class IsianUnitTahapService
                 'unit_label' => $source->unitKerja?->nama_unit ?? $pic?->unitKerja?->nama_unit ?? 'Unit tidak tercatat (data lama)',
                 'isi' => $isResponse ? $source->tanggapan : $source->tindak_lanjut,
                 'deliverables' => $source->deliverables,
+                ...($module === 'snp' ? ['nomor_surat_direksi' => $source->nomor_surat_direksi] : []),
                 'document_url' => $source->dokumen ? asset('storage/'.$source->dokumen) : null,
                 'creator' => $source->creator?->name ?? '-', 'created_at' => $source->created_at?->format('d/m/Y H:i') ?? '-',
                 'updater' => $source->updater?->name ?? '-', 'updated_at' => $source->updated_at?->format('d/m/Y H:i') ?? '-',
@@ -242,6 +243,9 @@ class IsianUnitTahapService
                 ? ($number === null ? ' (nomor belum terverifikasi)' : ' Putaran '.$number) : ''),
             'is_current' => $current,
             'dates' => app(SuratTanggalService::class)->presentation($butir->record, $stage, $butir),
+            ...($module === 'snp' ? [
+                'nomor_surat_direksi' => $butir->record->putaran->firstWhere('id', $stage->putaran_asal_id)?->nomor_surat_direksi,
+            ] : []),
             'is_closed' => $current && $this->isClosed($butir),
             'read_only' => ! $current || $this->isClosed($butir),
             'needs_reconciliation' => $stage->status_pemetaan !== 'terpetakan' || $this->hasUnknownUnits($butir, $stage),
@@ -316,6 +320,7 @@ class IsianUnitTahapService
                     'unit_kerja_id' => $pic->unit_kerja_id, 'butir_pic_id' => $pic->id,
                     $type === TahapProses::TanggapanAwal ? 'tanggapan' : 'tindak_lanjut' => $data['isi'],
                     'deliverables' => $data['deliverables'], 'dokumen' => $newFile, 'created_by' => $user->id, 'updated_by' => $user->id,
+                    ...($module === 'snp' && isset($data['nomor_surat_direksi']) ? ['nomor_surat_direksi' => $data['nomor_surat_direksi']] : []),
                     ...($type === TahapProses::TindakLanjut ? ['putaran_tl' => $stage->nomor_putaran] : []),
                 ]);
                 $model->save();
@@ -353,6 +358,7 @@ class IsianUnitTahapService
                 $source->fill([
                     $source->getTable() === 'tb_tanggapan' ? 'tanggapan' : 'tindak_lanjut' => $data['isi'],
                     'deliverables' => $data['deliverables'], 'dokumen' => $newFile ?? $source->dokumen, 'updated_by' => $user->id,
+                    ...($this->module($source) === 'snp' && isset($data['nomor_surat_direksi']) ? ['nomor_surat_direksi' => $data['nomor_surat_direksi']] : []),
                 ])->save();
                 $this->log($request, $user, $source, 'update_isian_tahap', $old);
             });

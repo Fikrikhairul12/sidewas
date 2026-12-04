@@ -24,6 +24,7 @@ class SnpTindakLanjut extends Model
         'butir_pic_id',
         'putaran_tl',
         'tindak_lanjut',
+        'nomor_surat_direksi',
         'deliverables',
         'dokumen',
         'jth_tempo',

@@ -4,6 +4,7 @@ use App\Enums\SuratStatus;
 use App\Enums\TahapProses;
 use App\Models\DjsnTanggapan;
 use App\Models\DjsnTindakLanjut;
+use App\Models\SnpButir;
 use App\Models\SnpTanggapan;
 use App\Models\SnpTindakLanjut;
 use App\Models\SuratTahap;
@@ -43,7 +44,10 @@ function stageUnitFixture(string $module): array
 
 function stageUnitPayload(array $fixture, int $pic, ?SuratTahap $stage = null, string $text = 'Jawaban unit A'): array
 {
-    return ['butir_id' => $fixture['butir']->id, 'tahap_id' => $stage?->id, 'butir_pic_id' => $pic, 'isi' => $text, 'deliverables' => 'Hasil unit'];
+    return [
+        'butir_id' => $fixture['butir']->id, 'tahap_id' => $stage?->id, 'butir_pic_id' => $pic, 'isi' => $text, 'deliverables' => 'Hasil unit',
+        ...($fixture['butir'] instanceof SnpButir ? ['nomor_surat_direksi' => 'DIR/UJI'] : []),
+    ];
 }
 
 /** Simulate the phase transition that R4 will connect to the reviewer decision. */

@@ -1,9 +1,11 @@
 <x-app-layout>
-    <div class="snp-archive" data-snp-archive x-data="snpArchiveForm(@js($formData), @js($catalogue), @js($uploadDocumentUrl), @js($uploadImageUrl))">
+    <div class="snp-archive" data-snp-archive @beforeunload.window="confirmLeave($event)"
+        x-data="snpArchiveForm(@js($formData), @js($catalogue), @js($uploadDocumentUrl), @js($uploadImageUrl))">
         <a href="{{ route('snp.arsip.index') }}" class="archive-back archive-link">← Kembali ke Arsip SNP</a>
         <noscript><p class="archive-notice archive-notice-error">Aktifkan JavaScript untuk mengisi arsip.</p></noscript>
 
-        <form action="{{ $arsip ? route('snp.arsip.update', ['arsip' => $arsip->uuid]) : route('snp.arsip.store') }}" method="post" @submit.prevent="save($el)">
+        <form action="{{ $arsip ? route('snp.arsip.update', ['arsip' => $arsip->uuid]) : route('snp.arsip.store') }}"
+            method="post" @submit.prevent="save($el, $event.submitter?.value)">
             @csrf
             <header class="archive-heading">
                 <div>
@@ -15,17 +17,9 @@
                             x-text="incomplete ? 'Riwayat belum lengkap' : 'Riwayat lengkap'"></span>
                     </div>
                 </div>
-                <button type="submit" class="archive-btn archive-btn-primary" :disabled="saving"
-                    x-text="saving ? 'Menyimpan…' : @js($arsip ? 'Simpan perubahan' : 'Simpan arsip')">{{ $arsip ? 'Simpan perubahan' : 'Simpan arsip' }}</button>
             </header>
 
-            <div data-arsip-errors tabindex="-1" role="alert" class="archive-notice archive-notice-error" x-show="errors.length" style="display: none">
-                <ul>
-                    <template x-for="(error, index) in errors" :key="index">
-                        <li x-text="error"></li>
-                    </template>
-                </ul>
-            </div>
+            @include('layouts.snp.arsip.notices')
 
             <section class="archive-card" aria-labelledby="arsip-data-heading">
                 <header class="archive-section-heading">
@@ -92,12 +86,32 @@
                         <h2 id="arsip-butir-heading">Daftar butir</h2>
                         <span class="archive-muted" x-text="form.butir.length + ' butir'"></span>
                     </div>
-                    <button type="button" class="archive-btn archive-btn-soft" @click="addButir()">+ Tambah butir</button>
+                    <button type="submit" value="butir_baru" class="archive-btn archive-btn-soft" :disabled="saving">
+                        {{ $arsip ? '+ Tambah Butir' : 'Simpan Surat dan Tambah Butir' }}
+                    </button>
                 </header>
                 <p class="archive-empty archive-divider" x-show="!form.butir.length">Belum ada butir.</p>
-                <template x-for="(butir, index) in form.butir" :key="butir.key">
-                    @include('layouts.snp.arsip.butir')
-                </template>
+                @if ($arsip)
+                    <ol>
+                        <template x-for="(butir, index) in form.butir" :key="butir.key">
+                            <li class="archive-record archive-divider">
+                                <div class="archive-item-heading">
+                                    <span class="archive-item-number" x-text="index + 1"></span>
+                                    <span class="archive-detail-title" x-text="butirCaption(butir)"></span>
+                                    <span class="archive-badge" :class="isClosed(butir) ? 'archive-complete' : 'archive-tag'"
+                                        x-text="isClosed(butir) ? 'Ditutup' : 'Dalam proses'"></span>
+                                </div>
+                                <div class="archive-inline-actions archive-row-actions">
+                                    <a class="archive-btn"
+                                        :href="(@js(route('snp.arsip.butir.edit', [$arsip->uuid, 'BUTIR_KEY']))).replace('BUTIR_KEY', butir.key)"
+                                        :aria-label="'Buka Butir ' + (index + 1)">Buka Butir</a>
+                                    <button type="button" class="archive-link archive-remove text-xs"
+                                        @click="removeButir(butir)" :aria-label="'Hapus Butir ' + (index + 1)">Hapus</button>
+                                </div>
+                            </li>
+                        </template>
+                    </ol>
+                @endif
             </section>
 
             <section class="archive-card" aria-labelledby="arsip-tanggal-lama" x-show="unlinkedRounds().length" style="display: none">
@@ -141,7 +155,7 @@
                     </label>
                     <p class="archive-muted">Tanggal dan dokumen yang belum ditemukan bisa dilengkapi nanti.</p>
                 </div>
-                <button type="submit" class="archive-btn archive-btn-primary" :disabled="saving"
+                <button type="submit" value="" class="archive-btn archive-btn-primary" :disabled="saving"
                     x-text="saving ? 'Menyimpan…' : @js($arsip ? 'Simpan perubahan' : 'Simpan arsip')">{{ $arsip ? 'Simpan perubahan' : 'Simpan arsip' }}</button>
             </footer>
         </form>

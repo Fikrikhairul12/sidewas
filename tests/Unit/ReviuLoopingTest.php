@@ -76,6 +76,7 @@ function loopingReject(string $module, SnpReview|DjsnReview $review, User $revie
 {
     test()->actingAs($reviewer)->patch(route($module.'.reviu.update', $review), [
         'hasil_review' => $text, 'status' => 'tindak_lanjut_belum_sesuai', 'deliverables' => 'Perbaikan diperlukan',
+        ...($module === 'snp' ? ['nomor_surat_direksi' => 'DIR/UJI'] : []),
     ])->assertRedirect(route($module.'.reviu.index'))->assertSessionHasNoErrors()->assertSessionHas('success');
     $round = $review->butir->record->fresh()->putaranAktif;
     expect($round)->not->toBeNull();
@@ -217,6 +218,7 @@ test('a failed round opening rolls back the review archive status due date and d
     });
     $this->actingAs($reviewer)->patchJson(route($module.'.reviu.update', $review), [
         'hasil_review' => 'Reviu gagal', 'status' => 'tindak_lanjut_belum_sesuai', 'status_pengajuan_tgl' => 'disetujui',
+        ...($module === 'snp' ? ['nomor_surat_direksi' => 'DIR/UJI'] : []),
         'dokumen' => UploadedFile::fake()->create('baru.pdf', 1, 'application/pdf'),
     ])->assertStatus(500);
     expect([$first->record->fresh()->getRawOriginal(), $round->fresh()->getRawOriginal(), $review->fresh()->getRawOriginal(), $review->kompilasiPutaran->fresh()->getRawOriginal()])->toBe($before)
@@ -257,7 +259,10 @@ test('failure of the second audit entry rolls back both audit entries and the en
         }
     });
     try {
-        $this->actingAs($reviewer)->patchJson(route($module.'.reviu.update', $review), ['hasil_review' => 'Keputusan gagal disimpan', 'status' => 'tindak_lanjut_belum_sesuai'])->assertStatus(500);
+        $this->actingAs($reviewer)->patchJson(route($module.'.reviu.update', $review), [
+            'hasil_review' => 'Keputusan gagal disimpan', 'status' => 'tindak_lanjut_belum_sesuai',
+            ...($module === 'snp' ? ['nomor_surat_direksi' => 'DIR/UJI'] : []),
+        ])->assertStatus(500);
     } finally {
         Event::forget($event);
     }

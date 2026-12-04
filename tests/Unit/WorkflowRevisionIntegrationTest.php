@@ -45,6 +45,7 @@ function revisionJourneyInput(array $f, int $unit, string $body, ?User $writer =
         'butir_id' => $f['butir']->id, 'tahap_id' => $stage->id, 'putaran_id' => $stage->putaran_asal_id,
         'butir_pic_id' => $f['butir']->butirPics()->where('unit_kerja_id', $unit)->firstOrFail()->id,
         'isi' => $body, 'deliverables' => 'Hasil unit '.$unit,
+        ...($f['module'] === 'snp' ? ['nomor_surat_direksi' => 'DIR/ISIAN/'.$unit] : []),
     ]);
     if ($duplicate) {
         $response->assertUnprocessable();
@@ -73,7 +74,7 @@ function revisionJourneyReview(array $f, Model $review, string $status, array $e
     test()->actingAs($f['actor'])->patch(route($f['module'].'.reviu.update', $review), $extra + [
         'hasil_review' => 'REVIU-RESMI-'.$review->tahap_id, 'status' => $status,
         ...($status === 'tindak_lanjut_belum_sesuai' ? ['jatuh_tempo_tl' => app(SuratTanggalService::class)->suggestedDate()] : []),
-        ...($f['module'] === 'snp' ? ['tanggal_reviu' => '2026-10-25'] : []),
+        ...($f['module'] === 'snp' ? ['tanggal_reviu' => '2026-10-25', 'nomor_surat_direksi' => 'DIR/UJI'] : []),
     ])->assertRedirect()->assertSessionHasNoErrors();
 }
 

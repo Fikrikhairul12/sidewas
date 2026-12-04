@@ -83,6 +83,7 @@ test('final decisions close the whole letter and late responses only complete th
     if ($afterLoop) {
         $this->actingAs($reviewer)->patch(route($module.'.reviu.update', $review), [
             'hasil_review' => 'Perbaikan', 'status' => 'tindak_lanjut_belum_sesuai',
+            ...($module === 'snp' ? ['nomor_surat_direksi' => 'DIR/UJI'] : []),
         ])->assertRedirect()->assertSessionHasNoErrors();
         $roundId = $butir->record->fresh()->putaran_aktif_id;
         closureResponse($module, $butir, $a, $roundId);

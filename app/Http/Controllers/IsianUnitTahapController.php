@@ -118,11 +118,15 @@ class IsianUnitTahapController extends Controller
     public function store(Request $request, string $module, TahapProses $type, SnpButir|DjsnButir|null $butir = null): RedirectResponse
     {
         $this->authorizePage($request->user(), $module, $type);
-        $data = $request->validate($this->rules() + [
+        $rules = $this->rules() + [
             'butir_id' => [$butir === null ? 'required' : 'nullable', 'integer'],
             'butir_pic_id' => ['required', 'integer'],
             'tahap_id' => [$type === TahapProses::TindakLanjut ? 'required' : 'nullable', 'integer'],
-        ]);
+        ];
+        if ($module === 'snp') {
+            $rules['nomor_surat_direksi'] = ['required', 'string', 'max:255'];
+        }
+        $data = $request->validate($rules, [], ['nomor_surat_direksi' => 'Nomor Surat dari Direksi']);
         $class = $module === 'snp' ? SnpButir::class : DjsnButir::class;
         $butir ??= $class::findOrFail($data['butir_id']);
         app(IsianUnitTahapService::class)->create($butir, $request->user(), $type, $data, $request);
@@ -136,7 +140,11 @@ class IsianUnitTahapController extends Controller
         $type = $source->tahapProses?->tahap_proses;
         abort_unless($type, 422, 'Riwayat belum dipetakan ke tahap proses.');
         $this->authorizePage($request->user(), $module, $type);
-        $data = $request->validate($this->rules());
+        $rules = $this->rules();
+        if ($module === 'snp') {
+            $rules['nomor_surat_direksi'] = ['sometimes', filled($source->nomor_surat_direksi) ? 'required' : 'nullable', 'string', 'max:255'];
+        }
+        $data = $request->validate($rules, [], ['nomor_surat_direksi' => 'Nomor Surat dari Direksi']);
         app(IsianUnitTahapService::class)->update($source, $request->user(), $data, $request);
 
         return redirect()->route($module.($type === TahapProses::TanggapanAwal ? '.tanggapan.index' : '.tindak-lanjut.index'))->with('success', 'Isian berhasil diperbarui melalui Detail.');

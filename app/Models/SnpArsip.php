@@ -69,14 +69,15 @@ class SnpArsip extends Model
                 continue;
             }
             $legacy = ! array_key_exists('butir_key', $round);
-            $initial = $legacy && in_array($round['nomor_putaran'], [0, '0'], true);
+            $initial = $legacy && in_array($round['nomor_putaran'] ?? null, [0, '0'], true);
+            $hasMetadata = filled($round['mulai'] ?? null) || filled($round['batas'] ?? null) || filled($round['nomor_surat_direksi'] ?? null);
             $owners = array_filter($keys, fn (string $key): bool => $initial
                 || self::adaIsiPutaran($round, $key, $berkas)
-                || $legacy && count($keys) === 1 && (filled($round['mulai'] ?? null) || filled($round['batas'] ?? null)));
+                || $legacy && count($keys) === 1 && $hasMetadata);
             foreach ($owners as $key) {
                 $hasil[] = array_replace($round, ['butir_key' => $key, 'riwayat' => [$key => $round['riwayat'][$key] ?? []]]);
             }
-            if ($owners === [] && (filled($round['mulai'] ?? null) || filled($round['batas'] ?? null))) {
+            if ($owners === [] && $hasMetadata) {
                 $hasil[] = array_replace($round, ['butir_key' => null, 'riwayat' => []]);
             }
         }
@@ -105,7 +106,7 @@ class SnpArsip extends Model
     public function keputusanButir(string $key, ?array $rounds = null): ?string
     {
         $last = collect($rounds ?? $this->putaranPerButir())->where('butir_key', $key)
-            ->filter(fn (array $round): bool => filled($round['mulai'] ?? null) || filled($round['batas'] ?? null)
+            ->filter(fn (array $round): bool => filled($round['mulai'] ?? null) || filled($round['batas'] ?? null) || filled($round['nomor_surat_direksi'] ?? null)
                 || self::adaIsiPutaran($round, $key, $this->berkas ?? []))
             ->sortBy(fn (array $round): int => (int) ($round['nomor_putaran'] ?? PHP_INT_MAX))->last();
 

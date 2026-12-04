@@ -159,13 +159,19 @@ class ReviuPutaranController extends Controller
         ];
         if ($review instanceof SnpReview) {
             $rules['dokumen_memo'] = $rules['dokumen'];
+            $rules['nomor_surat_direksi'] = [
+                'exclude_unless:status,'.ReviuStatus::TindakLanjutBelumSesuai->value,
+                'required', 'string', 'max:255',
+            ];
             $rules['tanggal_reviu'] = [
                 'exclude_unless:status,'.implode(',', SnpReview::CLOSING_STATUSES),
                 'required',
                 'date_format:Y-m-d',
             ];
         }
-        $nextRound = $this->workflow->review($review, $request->user(), $request->validate($rules), $request);
+        $nextRound = $this->workflow->review($review, $request->user(), $request->validate($rules, [], [
+            'nomor_surat_direksi' => 'Nomor Surat dari Direksi',
+        ]), $request);
 
         if ($review instanceof SnpReview && SnpButirWorkflow::enabled()) {
             $butir = $review->fresh()->butir;

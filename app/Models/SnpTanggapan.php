@@ -27,6 +27,7 @@ class SnpTanggapan extends Model
         'id_butir_snp',
         'butir_pic_id',
         'tanggapan',
+        'nomor_surat_direksi',
         'deliverables',
         'dokumen',
         'created_by',

@@ -235,6 +235,12 @@
                                     class="w-full rounded-xl border-slate-300">
                             </div>
                         </template>
+                        <template x-if="selected.status === 'tindak_lanjut_belum_sesuai' && (!selected.is_correction || selected.status !== selected.status_awal)">
+                            <label class="mt-5 block text-sm font-semibold">Nomor Surat dari Direksi
+                                <input type="text" name="nomor_surat_direksi" maxlength="255" required
+                                    x-model="selected.nomor_surat_direksi" class="mt-2 w-full rounded-xl border-slate-300">
+                            </label>
+                        </template>
                     @endif
                     @if (\App\Services\IsianUnitTahapService::enabled($module))
                         <template x-if="selected.status === 'tindak_lanjut_belum_sesuai' && (!selected.is_correction || selected.status !== selected.status_awal)">

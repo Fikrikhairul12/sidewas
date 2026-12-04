@@ -153,6 +153,7 @@ test('only four new review values are accepted and decisions reopen or close the
         $data = [
             'hasil_review' => SnpButirContent::PREFIX.'<p><em>Hasil aman</em><script>bad()</script></p>',
             'status' => $status, 'kompilasi_id' => 999, 'putaran_id' => 999, 'komite_id' => 999,
+            ...($module === 'snp' ? ['nomor_surat_direksi' => 'DIR/UJI'] : []),
         ];
         if ($closesSnpReview) {
             $this->patchJson($url, $data)->assertUnprocessable()->assertJsonValidationErrors('tanggal_reviu');
