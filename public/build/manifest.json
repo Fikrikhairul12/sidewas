@@ -47,7 +47,7 @@
     "src": "resources/fonts/kunjungan/plus-jakarta-sans-latin.woff2"
   },
   "resources/js/app.js": {
-    "file": "assets/app-_9pcvfnB.js",
+    "file": "assets/app-j0kNCx95.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,
@@ -80,7 +80,7 @@
     "src": "resources/js/kunjungan/monev-map-data.json"
   },
   "resources/js/snp-butir-editor.js": {
-    "file": "assets/snp-butir-editor-CaNWd6mc.js",
+    "file": "assets/snp-butir-editor-KwqtoeQ2.js",
     "name": "snp-butir-editor",
     "src": "resources/js/snp-butir-editor.js",
     "isDynamicEntry": true,

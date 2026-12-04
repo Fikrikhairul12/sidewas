@@ -265,7 +265,8 @@ test('each archived butir is edited on its own page and saved before adding the 
         ->and($arsip->putaran[0]['riwayat'][$first]['isian'][0]['nomor_surat_direksi'])->toBe('DIR/TANGGAPAN/22')
         ->and($arsip->putaran[0]['riwayat'][$first]['isian'][0]['tanggal_surat_direksi'])->toBe('2022-07-12')
         ->and($arsip->putaran[0]['riwayat'][$first]['reviu']['hasil_review'])->toContain('Catatan reviu arsip')
-        ->and($arsip->putaran[1]['nomor_surat_direksi'])->toBe('DIR/PUTARAN/22')
+        ->and($arsip->putaran[1])->not->toHaveKey('nomor_surat_direksi')
+        ->and($arsip->putaran[1]['riwayat'][$first]['isian'][0]['nomor_surat_direksi'])->toBe('DIR/PUTARAN/22')
         ->and($arsip->putaran[2]['riwayat'][$first]['isian'])->toBe([])
         ->and($arsip->putaran[2]['nomor_surat_direksi'] ?? null)->toBeNull();
 
@@ -323,9 +324,11 @@ test('legacy archive rounds reopen under their own butir and keep manual dates a
             ['key' => $initial, 'nomor_putaran' => 0, 'mulai' => '2020-01-01', 'batas' => null, 'riwayat' => [
                 $a => ['reviu' => ['status' => 'tindak_lanjut_sesuai']],
             ]],
-            ['key' => $followUp, 'nomor_putaran' => 1, 'mulai' => null, 'batas' => '2020-02-19', 'riwayat' => [
-                $a => ['isian' => []], $b => ['isian' => $legacyIsian, 'kompilasi' => $legacyKompilasi],
-            ]],
+            [
+                'key' => $followUp, 'nomor_putaran' => 1, 'nomor_surat_direksi' => 'DIR/PUTARAN/LAMA',
+                'mulai' => null, 'batas' => '2020-02-19',
+                'riwayat' => [$a => ['isian' => []], $b => ['isian' => $legacyIsian, 'kompilasi' => $legacyKompilasi]],
+            ],
             ['key' => $unlinked, 'nomor_putaran' => 2, 'mulai' => '2020-03-08', 'batas' => null, 'riwayat' => []],
         ],
         'berkas' => [
@@ -351,8 +354,10 @@ test('legacy archive rounds reopen under their own butir and keep manual dates a
     expect($arsip->status)->toBe('selesai')->and($arsip->keputusanButir($a))->toBe('tindak_lanjut_sesuai')
         ->and($arsip->keputusanButir($b))->toBe('tidak_dapat_ditindaklanjuti')
         ->and(collect($arsip->putaran)->firstWhere('key', $unlinked)['mulai'])->toBe('2020-03-08');
-    $stored = collect($arsip->putaran)->firstWhere('key', $followUp)['riwayat'][$b];
-    expect($stored['isian'][0]['tanggal_surat_direksi'])->toBe('2020-02-07')
+    $storedRound = collect($arsip->putaran)->firstWhere('key', $followUp);
+    $stored = $storedRound['riwayat'][$b];
+    expect($storedRound['nomor_surat_direksi'])->toBe('DIR/PUTARAN/LAMA')
+        ->and($stored['isian'][0]['tanggal_surat_direksi'])->toBe('2020-02-07')
         ->and($stored['isian'][0]['tanggal'])->toBe('2020-02-08')
         ->and($stored['isian'][0]['unit_kerja_id'])->toBe(1)
         ->and($stored['isian'][1])->toBe($legacyIsian[1])

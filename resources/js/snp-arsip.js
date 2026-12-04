@@ -98,7 +98,7 @@ export function snpArchiveForm(initial, catalogue, uploadDocumentUrl, uploadImag
         newRound(butir, number) {
             const round = {
                 key: this.newKey(), butir_key: butir.key, nomor_putaran: number,
-                nomor_surat_direksi: '', mulai: null, batas: null, riwayat: {},
+                mulai: null, batas: null, riwayat: {},
             };
             this.initializeEntry(round, butir);
             this.form.putaran.push(round);

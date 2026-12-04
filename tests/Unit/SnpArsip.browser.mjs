@@ -75,6 +75,7 @@ try {
     }, date);
 
     const roundPicker = 'select[x-model="selectedRoundKey"]';
+    const letterNumber = 'input[x-model="response.nomor_surat_direksi"]';
     const waitForRound = text => page.waitForFunction((selector, label) => {
         const select = document.querySelector(selector);
         return select?.selectedOptions[0]?.textContent === label;
@@ -96,21 +97,25 @@ try {
     assert.equal(await main.$('select[x-model="responseKey"]'), null);
     await typeIn(main, 'Tanggapan Awal', 'Tanggapan historis');
     await fillDate('input[x-model="response.tanggal_surat_direksi"]', '2022-07-12');
-    await page.type('input[x-model="response.nomor_surat_direksi"]', 'DIR/TANGGAPAN/22');
+    await page.type(letterNumber, 'DIR/TANGGAPAN/22');
     await click(tabs, 'Reviu');
     await typeIn(main, 'Hasil Reviu', 'Catatan reviu arsip');
 
     await click('button', '+ Tambah Putaran');
     await waitForRound('Putaran 1');
-    const roundNumber = await page.waitForSelector('input[x-model="round.nomor_surat_direksi"]', { visible: true });
-    await roundNumber.type('DIR/PUTARAN/22');
+    const followUpNumber = await page.waitForFunction(selector =>
+        [...document.querySelectorAll(selector)].find(field => field.getClientRects().length), {}, letterNumber);
+    await followUpNumber.asElement().type('DIR/PUTARAN/22');
+    await followUpNumber.dispose();
     await typeIn(main, 'Isi Tindak Lanjut', 'Perbaikan historis');
 
     await click('button', '+ Tambah Putaran');
     await waitForRound('Putaran 2');
     assert.equal(await main.$eval(roundPicker, field => field.options.length), 3);
     assert.equal(await main.$$eval('input[type="number"]', fields => fields.filter(field => field.getClientRects().length).length), 0);
-    assert.equal(await main.$$eval('input[x-model="round.nomor_surat_direksi"]', fields => fields.filter(field => field.getClientRects().length).length), 1);
+    assert.equal(await main.$('input[x-model="round.nomor_surat_direksi"]'), null);
+    await page.waitForFunction(selector =>
+        [...document.querySelectorAll(selector)].filter(field => field.getClientRects().length).length === 1, {}, letterNumber);
 
     await page.setViewport({ width: 375, height: 850 });
     const fits = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
@@ -118,6 +123,9 @@ try {
     if (process.env.SNP_ARCHIVE_QA_SCREENSHOT) {
         await page.screenshot({ path: process.env.SNP_ARCHIVE_QA_SCREENSHOT, fullPage: true });
     }
+    await click(tabs, 'Reviu');
+    await page.waitForFunction(selector =>
+        [...document.querySelectorAll(selector)].every(field => !field.getClientRects().length), {}, letterNumber);
 
     await Promise.all([page.waitForNavigation(), click('button[type=submit]', 'Simpan dan Tambah Butir')]);
     assert.ok(submitted);
@@ -137,7 +145,9 @@ try {
     assert.match(initialHistory.reviu.hasil_review, /Catatan reviu arsip/);
     assert.equal(first.nomor_putaran, undefined);
     assert.equal(second.nomor_putaran, undefined);
+    assert.equal(first.nomor_surat_direksi, undefined);
     assert.equal(first.riwayat[butir.key].isian.length, 1);
+    assert.equal(first.riwayat[butir.key].isian[0].nomor_surat_direksi, 'DIR/PUTARAN/22');
     assert.match(first.riwayat[butir.key].isian[0].isi, /Perbaikan historis/);
     assert.deepEqual(errors, []);
     process.stdout.write(JSON.stringify(submitted));

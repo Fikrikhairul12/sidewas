@@ -4,6 +4,9 @@
         @include('layouts.sidebar-icon', ['icon' => 'chevron', 'iconClass' => 'archive-chevron h-4 w-4'])
     </summary>
     <div class="archive-detail-body archive-stack">
+        <p x-show="round.nomor_surat_direksi?.trim()">
+            <strong>Nomor surat putaran lama</strong> <span x-text="round.nomor_surat_direksi"></span>
+        </p>
         <p x-show="response.tanggal"><strong>Tanggal tanggapan lama</strong> <span x-text="response.tanggal"></span></p>
         <template x-for="item in history.isian.slice(1)" :key="item.key">
             <section class="archive-response archive-stack" x-data="{ attachment: form.berkas[slot(round, butir, 'isian', item)] }">

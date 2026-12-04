@@ -56,7 +56,7 @@
         </div>
     </div>
 
-    <template x-if="response.tanggal || history.isian.length > 1 || hasArchivedCompilation(round, butir)">
+    <template x-if="round.nomor_surat_direksi?.trim() || response.tanggal || history.isian.length > 1 || hasArchivedCompilation(round, butir)">
         @include('layouts.snp.arsip.riwayat-lama')
     </template>
 </div>

@@ -1,11 +1,5 @@
 <div class="archive-stack">
-    <div class="archive-grid" :class="{ 'archive-grid-three': !isInitial(round) }">
-        <template x-if="!isInitial(round)">
-            <label class="archive-field">
-                <span class="archive-field-label">Nomor Surat dari Direksi <span class="archive-muted">(opsional)</span></span>
-                <input type="text" maxlength="255" class="archive-input" x-model="round.nomor_surat_direksi">
-            </label>
-        </template>
+    <div class="archive-grid">
         <label class="archive-field">
             <span class="archive-field-label">Tanggal Mulai</span>
             <input type="date" class="archive-input" x-model="round.mulai">
