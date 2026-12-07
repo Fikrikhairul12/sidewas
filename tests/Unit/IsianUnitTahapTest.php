@@ -283,6 +283,10 @@ test('Tanggapan SNP memilih jumlah surat per halaman dan mempertahankan filter',
     $this->get(route($route))->assertOk()
         ->assertSee('Surat per halaman')
         ->assertSee('value="10" selected', false)
+        ->assertSee('aria-label="Pagination"', false)
+        ->assertDontSee('data-snp-workflow-toolbar', false)
+        ->assertDontSee('id="filter-snp-status"', false)
+        ->assertDontSee('snp-surat-card__number', false)
         ->assertViewHas($viewKey, fn ($items): bool => $items->perPage() === 10 && $items->count() === 10 && $items->total() === 52);
 
     $this->get(route($route, $filters + ['per_page' => 25]))->assertOk()

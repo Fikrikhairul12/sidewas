@@ -522,6 +522,7 @@ test('tombol Edit Reviu membuka formulir lengkap di browser', function (): void 
             'html' => $historyPage->getContent(),
         ]],
         'css' => $manifest['resources/css/app.css']['file'],
+        'snpCss' => $manifest['resources/css/snp.css']['file'],
         'js' => $manifest['resources/js/app.js']['file'],
     ], JSON_THROW_ON_ERROR));
     $process->setTimeout(60)->run();

@@ -1,3 +1,6 @@
+@php($embedded = $embedded ?? false)
+
+@unless ($embedded)
 <div x-data="{ openFilter: false, selectedClusterId: @js(request('cluster_id', '')) }" class="rounded-2xl border border-blue-100 bg-white shadow-sm">
     <button type="button" @click="openFilter = !openFilter"
         class="flex w-full items-center justify-between px-6 py-4 text-left">
@@ -21,8 +24,10 @@
             <path stroke-linecap="round" stroke-linejoin="round" d="m19 9-7 7-7-7" />
         </svg>
     </button>
+@endunless
 
-    <div x-show="openFilter" x-transition class="border-t border-blue-50 px-6 py-5" style="display: none;">
+    <div @if ($embedded) x-data="{ selectedClusterId: @js(request('cluster_id', '')) }"
+        @else x-show="openFilter" x-transition class="border-t border-blue-50 px-6 py-5" style="display: none;" @endif>
 
         <form method="GET" action="{{ $action }}">
             @isset($pageSize)
@@ -33,8 +38,8 @@
                 <x-filter-keterlambatan module="snp" />
                 {{-- Status --}}
                 <div>
-                    <label class="mb-2 block text-sm font-medium text-slate-700">Status</label>
-                    <select name="status"
+                    <label @if ($embedded) for="filter-snp-status" @endif class="mb-2 block text-sm font-medium text-slate-700">Status</label>
+                    <select @if ($embedded) id="filter-snp-status" @endif name="status"
                         class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
                         <option value="">Semua Status</option>
 
@@ -48,10 +53,10 @@
 
                 {{-- Direktorat --}}
                 <div>
-                    <label class="mb-2 block text-sm font-medium text-slate-700">
+                    <label @if ($embedded) for="filter-snp-direktorat" @endif class="mb-2 block text-sm font-medium text-slate-700">
                         Direktorat Penanggung Jawab
                     </label>
-                    <select name="direktorat_id"
+                    <select @if ($embedded) id="filter-snp-direktorat" @endif name="direktorat_id"
                         class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
                         <option value="">Semua Direktorat</option>
                         @foreach ($direktorats as $direktorat)
@@ -64,10 +69,10 @@
 
                 {{-- Unit Kerja Utama --}}
                 <div>
-                    <label class="mb-2 block text-sm font-medium text-slate-700">
+                    <label @if ($embedded) for="filter-snp-unit-utama" @endif class="mb-2 block text-sm font-medium text-slate-700">
                         Unit Kerja Utama
                     </label>
-                    <select name="unit_kerja_utama_id"
+                    <select @if ($embedded) id="filter-snp-unit-utama" @endif name="unit_kerja_utama_id"
                         class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
                         <option value="">Semua Unit Kerja Utama</option>
                         @foreach ($unitKerjas as $unit)
@@ -80,10 +85,10 @@
 
                 {{-- PIC Pendukung --}}
                 <div>
-                    <label class="mb-2 block text-sm font-medium text-slate-700">
+                    <label @if ($embedded) for="filter-snp-pendukung" @endif class="mb-2 block text-sm font-medium text-slate-700">
                         PIC Pendukung
                     </label>
-                    <select name="unit_kerja_pendukung_id"
+                    <select @if ($embedded) id="filter-snp-pendukung" @endif name="unit_kerja_pendukung_id"
                         class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
                         <option value="">Semua PIC Pendukung</option>
                         @foreach ($unitKerjas as $unit)
@@ -96,8 +101,8 @@
 
                 {{-- Komite --}}
                 <div>
-                    <label class="mb-2 block text-sm font-medium text-slate-700">Komite</label>
-                    <select name="komite_id"
+                    <label @if ($embedded) for="filter-snp-komite" @endif class="mb-2 block text-sm font-medium text-slate-700">Komite</label>
+                    <select @if ($embedded) id="filter-snp-komite" @endif name="komite_id"
                         class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
                         <option value="">Semua Komite</option>
                         @foreach ($komites as $komite)
@@ -110,8 +115,8 @@
 
                 {{-- Cluster --}}
                 <div>
-                    <label class="mb-2 block text-sm font-medium text-slate-700">Cluster</label>
-                    <select name="cluster_id" x-model="selectedClusterId"
+                    <label @if ($embedded) for="filter-snp-cluster" @endif class="mb-2 block text-sm font-medium text-slate-700">Cluster</label>
+                    <select @if ($embedded) id="filter-snp-cluster" @endif name="cluster_id" x-model="selectedClusterId"
                         class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
                         <option value="">Semua Cluster</option>
                         @foreach ($clusters as $cluster)
@@ -124,8 +129,8 @@
 
                 {{-- Sub Cluster --}}
                 <div>
-                    <label class="mb-2 block text-sm font-medium text-slate-700">Sub Cluster</label>
-                    <select name="sub_cluster_id"
+                    <label @if ($embedded) for="filter-snp-subcluster" @endif class="mb-2 block text-sm font-medium text-slate-700">Sub Cluster</label>
+                    <select @if ($embedded) id="filter-snp-subcluster" @endif name="sub_cluster_id"
                         class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
                         <option value="">Semua Sub Cluster</option>
 
@@ -140,19 +145,30 @@
                     </select>
                 </div>
 
-                {{-- Tanggal Mulai --}}
+                @if ($showReviewStage ?? false)
                 <div>
-                    <label class="mb-2 block text-sm font-medium text-slate-700">Tanggal Mulai</label>
-                    <input type="date" name="tanggal_mulai" value="{{ request('tanggal_mulai') }}"
+                    <label for="filter-tahap-review" class="mb-2 block text-sm font-medium text-slate-700">Tahap Reviu</label>
+                    <select id="filter-tahap-review" name="tahap_review" class="w-full text-sm">
+                        <option value="">Semua Tahap</option>
+                        <option value="tanggapan" @selected(request('tahap_review') === 'tanggapan')>Tanggapan</option>
+                        <option value="tindak_lanjut" @selected(request('tahap_review') === 'tindak_lanjut')>Tindak Lanjut</option>
+                    </select>
+                </div>
+                @endif
+
+                @if ($showDates ?? true)
+                <div>
+                    <label @if ($embedded) for="filter-tanggal-mulai" @endif class="mb-2 block text-sm font-medium text-slate-700">Tanggal Mulai</label>
+                    <input @if ($embedded) id="filter-tanggal-mulai" @endif type="date" name="tanggal_mulai" value="{{ request('tanggal_mulai') }}"
                         class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
                 </div>
 
-                {{-- Tanggal Selesai --}}
                 <div>
-                    <label class="mb-2 block text-sm font-medium text-slate-700">Tanggal Selesai</label>
-                    <input type="date" name="tanggal_selesai" value="{{ request('tanggal_selesai') }}"
+                    <label @if ($embedded) for="filter-tanggal-selesai" @endif class="mb-2 block text-sm font-medium text-slate-700">Tanggal Selesai</label>
+                    <input @if ($embedded) id="filter-tanggal-selesai" @endif type="date" name="tanggal_selesai" value="{{ request('tanggal_selesai') }}"
                         class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
                 </div>
+                @endif
 
                 {{-- Keyword --}}
                 @if ($externalSearch ?? false)
@@ -170,16 +186,20 @@
             </div>
 
             <div class="mt-5 flex justify-end gap-3">
+                @unless ($embedded)
                 <a href="{{ isset($pageSize) ? url()->query($action, ['per_page' => $pageSize]) : $action }}"
                     class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
                     Reset
                 </a>
+                @endunless
 
-                <button type="submit" class="rounded-xl px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
-                    style="background-color: #2377b9;">
+                <button type="submit" @class(['snp-workflow-button snp-workflow-button--primary' => $embedded, 'rounded-xl px-4 py-2 text-sm font-semibold text-white hover:opacity-90' => ! $embedded])
+                    @unless ($embedded) style="background-color: #2377b9;" @endunless>
                     Terapkan Filter
                 </button>
             </div>
         </form>
     </div>
+@unless ($embedded)
 </div>
+@endunless

@@ -312,6 +312,7 @@ test('the actual compilation and review modals keep toolbar content and post the
     $process->setInput(json_encode([
         'pages' => $pages, 'statuses' => array_keys(ReviuStatus::options()),
         'css' => $manifest['resources/css/app.css']['file'], 'js' => $manifest['resources/js/app.js']['file'],
+        'snpCss' => $module === 'snp' ? $manifest['resources/css/snp.css']['file'] : null,
         'screenshot' => base_path('tmp/reviu-stage6a-'.$module.'.png'),
     ]));
     $process->setTimeout(60)->run();

@@ -1,6 +1,7 @@
 @import './workspace-masthead.css';
 @import './snp-arsip.css';
 @import './snp-surat-list.css';
+@import './snp-workflow.css';
 
 .snp-workspace {
     --ink: #0f2a45;

@@ -1,4 +1,4 @@
-@props(['paginator'])
+@props(['paginator', 'workflowNavigation' => false])
 
 @if ($paginator->hasPages())
     @php
@@ -8,14 +8,14 @@
         $pageEnd = min($lastPage, $pageStart + 4);
     @endphp
 
-    <nav class="flex items-center justify-end" aria-label="Pagination">
+    <nav class="flex items-center justify-end" aria-label="{{ $workflowNavigation ? 'Navigasi halaman' : 'Pagination' }}">
         <div class="inline-flex overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
             @if ($paginator->onFirstPage())
                 <span class="inline-flex cursor-not-allowed items-center px-4 py-3 text-sm font-semibold text-slate-300">
                     &lsaquo;
                 </span>
             @else
-                <a href="{{ $paginator->previousPageUrl() }}"
+                <a href="{{ $paginator->previousPageUrl() }}" @if ($workflowNavigation) aria-label="Halaman sebelumnya" @endif
                     class="inline-flex items-center px-4 py-3 text-sm font-semibold text-slate-500 hover:bg-slate-50">
                     &lsaquo;
                 </a>
@@ -30,12 +30,12 @@
 
             @for ($page = $pageStart; $page <= $pageEnd; $page++)
                 @if ($page === $currentPage)
-                    <span
+                    <span @if ($workflowNavigation) aria-current="page" @endif
                         class="inline-flex items-center border-l border-slate-200 bg-slate-100 px-4 py-3 text-sm font-semibold text-slate-800">
                         {{ $page }}
                     </span>
                 @else
-                    <a href="{{ $paginator->url($page) }}"
+                    <a href="{{ $paginator->url($page) }}" @if ($workflowNavigation) aria-label="Halaman {{ $page }}" @endif
                         class="inline-flex items-center border-l border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">
                         {{ $page }}
                     </a>
@@ -50,7 +50,7 @@
             @endif
 
             @if ($paginator->hasMorePages())
-                <a href="{{ $paginator->nextPageUrl() }}"
+                <a href="{{ $paginator->nextPageUrl() }}" @if ($workflowNavigation) aria-label="Halaman berikutnya" @endif
                     class="inline-flex items-center border-l border-slate-200 px-4 py-3 text-sm font-semibold text-slate-500 hover:bg-slate-50">
                     &rsaquo;
                 </a>

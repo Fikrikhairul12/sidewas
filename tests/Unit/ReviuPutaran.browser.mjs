@@ -12,7 +12,8 @@ const server = createServer((request, response) => {
     const index = /^\/(\d+)$/.exec(request.url)?.[1];
     if (index !== undefined) {
         response.setHeader('Content-Type', 'text/html; charset=utf-8');
-        response.end(fixture.pages[Number(index)].html.replace('</head>', `<link rel="stylesheet" href="/build/${fixture.css}"><script type="module" src="/build/${fixture.js}"></script></head>`));
+        const styles = [fixture.css, fixture.snpCss].filter(Boolean).map(css => `<link rel="stylesheet" href="/build/${css}">`).join('');
+        response.end(fixture.pages[Number(index)].html.replace('</head>', `${styles}<script type="module" src="/build/${fixture.js}"></script></head>`));
         return;
     }
     const path = resolve(root, decodeURIComponent(request.url).replace(/^\/build\//, ''));
@@ -40,14 +41,34 @@ try {
             ?.closest('details[data-snp-surat]:not([open])')?.querySelector('summary'), action);
         await summary.asElement()?.click();
         await summary.dispose();
+        await page.waitForFunction(selector => {
+            const button = document.querySelector(selector);
+            const letter = button?.closest('details[data-snp-surat]');
+            return !letter || (letter.open && letter.getBoundingClientRect().bottom >= button.getBoundingClientRect().bottom);
+        }, {}, action);
         await page.click(action);
         await page.waitForSelector('[role="dialog"]', { visible: true });
         await page.waitForFunction(() => getComputedStyle(document.querySelector('[x-show="openModal"]')).opacity === '1');
         await page.waitForFunction(() => document.querySelector('.tiptap') && !document.querySelector('[data-snp-editor]')._x_dataStack[0].busy);
         const form = `[data-${data.kind}-form]`;
+        const hasWorkflowLayout = Boolean(fixture.snpCss) && data.action.startsWith('/snp/');
         assert.ok((await page.$eval(form, node => node.action)).endsWith(data.action));
         assert.equal((await page.$$(`${form} textarea[name="deliverables"]`)).length, 1);
         assert.equal((await page.$$(`${form} [aria-label="Format ${data.kind === 'kompilasi' ? 'Hasil Kompilasi' : 'Hasil Reviu'}"]`)).length, 1);
+        if (hasWorkflowLayout) {
+            await page.waitForFunction(() => document.activeElement.hasAttribute('data-snp-modal-close'));
+            await page.setViewport({ width: 360, height: 650 });
+            const modal = await page.$eval('[data-snp-modal-open] [role="dialog"]', node => ({
+                width: node.clientWidth, viewportWidth: document.documentElement.clientWidth,
+            }));
+            assert.ok(modal.width >= modal.viewportWidth - 1, JSON.stringify(modal));
+            assert.ok(await page.$eval('[data-snp-modal-open] .snp-workflow-dialog__body', node => node.scrollHeight > node.clientHeight));
+            assert.ok(await page.$eval('.snp-workflow-dialog__footer button[type="submit"]', (button, selector) => {
+                const box = button.getBoundingClientRect();
+                return box.top >= 0 && box.bottom <= innerHeight && button.form === document.querySelector(selector);
+            }, form));
+            await page.setViewport({ width: 1366, height: 1000 });
+        }
         await page.click(`${form} [aria-label="Tebal"]`);
         await page.type(`${form} .tiptap`, ' Isi Berformat');
         await page.type(`${form} textarea[name="deliverables"]`, 'Teks <literal>', { delay: 10 });
@@ -71,12 +92,13 @@ try {
             await page.select('#status-reviu', 'tindak_lanjut_belum_sesuai');
             assert.ok(await page.$eval('[data-compilation-preview]', node => node.innerText.includes('Kompilasi sumber')));
         }
-        const posted = await page.$eval(form, node => {
+        const posted = await page.$eval(form, (node, useVisibleSubmit) => {
             let result;
             node.addEventListener('submit', event => { event.preventDefault(); result = Object.fromEntries(new FormData(node).entries()); });
-            node.requestSubmit();
+            if (useVisibleSubmit) document.querySelector('.snp-workflow-dialog__footer button[type="submit"]').click();
+            else node.requestSubmit();
             return result;
-        });
+        }, hasWorkflowLayout);
         assert.ok(posted[field].includes('<strong>'));
         assert.equal(posted.deliverables, 'Teks <literal>');
         if (data.kind === 'kompilasi') {
@@ -91,6 +113,11 @@ try {
         assert.deepEqual(errors, [], 'The modal and toolbar must run without Alpine errors');
         if (fixture.screenshot && data.kind === 'reviu') await page.screenshot({ path: fixture.screenshot });
         if (data.screenshot) await page.screenshot({ path: data.screenshot });
+        if (hasWorkflowLayout) {
+            await page.keyboard.press('Escape');
+            await page.waitForSelector('[role="dialog"]', { hidden: true });
+            assert.ok(await page.$eval(action, node => document.activeElement === node));
+        }
     }
 } finally {
     await browser?.close();

@@ -52,7 +52,7 @@ test('snp pages use compact pagination window', function () {
 
     foreach ($views as [$source, $paginator]) {
         expect($source)
-            ->toContain("@include('layouts.partials.compact-pagination', ['paginator' => \${$paginator}])")
+            ->toContain("@include('layouts.partials.compact-pagination', ['paginator' => \${$paginator}")
             ->not->toContain("{{ \${$paginator}->links() }}")
             ->not->toContain("getUrlRange(1, \${$paginator}->lastPage())");
     }

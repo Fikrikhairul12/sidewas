@@ -12,7 +12,8 @@ const server = createServer((request, response) => {
     const index = /^\/(\d+)$/.exec(request.url)?.[1];
     if (index !== undefined) {
         response.setHeader('Content-Type', 'text/html; charset=utf-8');
-        response.end(fixture.pages[Number(index)].html.replace('</head>', `<link rel="stylesheet" href="/build/${fixture.css}"><script type="module" src="/build/${fixture.js}"></script></head>`));
+        const styles = [fixture.css, fixture.snpCss].filter(Boolean).map(css => `<link rel="stylesheet" href="/build/${css}">`).join('');
+        response.end(fixture.pages[Number(index)].html.replace('</head>', `${styles}<script type="module" src="/build/${fixture.js}"></script></head>`));
         return;
     }
     if (fixture.images[request.url]) {
@@ -124,7 +125,10 @@ try {
         assert.deepEqual(writes, [], 'Reading and navigating preview must not submit or save');
         assert.deepEqual(errors, [], 'Preview and form must run without Alpine errors');
         if (data.count === 3) {
-            await page.evaluate(() => { document.querySelector('[x-show="openModal"]').scrollTop = 0; });
+            await page.evaluate(() => {
+                const modal = document.querySelector('[x-show="openModal"]');
+                (modal.querySelector('.snp-workflow-dialog__body') ?? modal).scrollTop = 0;
+            });
             await page.screenshot({ path: `${fixture.screenshot}-${data.kind}.png` });
             await page.setViewport({ width: 390, height: 844 });
             assert.ok(await page.$eval('[data-bahan-preview]', node => node.scrollWidth <= node.clientWidth + 1), 'Preview must fit a narrow modal');

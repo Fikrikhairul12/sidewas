@@ -14,7 +14,11 @@ const server = createServer((request, response) => {
         response.setHeader('Content-Type', 'text/html; charset=utf-8');
         const styles = [fixture.css, fixture.snpCss].filter(Boolean)
             .map(css => `<link rel="stylesheet" href="/build/${css}">`).join('');
-        response.end(fixture.pages[Number(index)].html
+        let html = fixture.pages[Number(index)].html;
+        if (fixture.logo) {
+            html = html.replace(/class="workspace-emblem" src="[^"]*"/, `class="workspace-emblem" src="/build/${fixture.logo}"`);
+        }
+        response.end(html
             .replace(/https?:\/\/[^/"\s]+\/build\//g, '/build/')
             .replace('</head>', `${styles}<script type="module" src="/build/${fixture.js}"></script></head>`));
         return;
@@ -28,6 +32,78 @@ const server = createServer((request, response) => {
     response.setHeader('Content-Type', assetTypes[extname(path)] ?? 'application/javascript');
     response.end(readFileSync(path));
 });
+
+async function checkWorkflowLayout(page, data, surat) {
+    const panel = '#snp-workflow-filters';
+    const filterButton = '[data-snp-workflow-filter]';
+    await page.waitForSelector(panel, { hidden: true });
+    await page.click(filterButton);
+    await page.waitForSelector(panel, { visible: true });
+    assert.equal(await page.$eval(filterButton, node => node.getAttribute('aria-expanded')), 'true');
+    assert.equal(await page.$eval(panel + ' form', node => new FormData(node).get('keyword')), 'SURAT-UJI');
+    assert.equal(await page.$eval('[data-snp-surat-total]', node => node.textContent), '2');
+    assert.equal((await page.$$(panel + ' input[name="tanggal_mulai"]')).length, data.page === 'reviu' ? 1 : 0);
+    await page.click(filterButton);
+    await page.waitForSelector(panel, { hidden: true });
+
+    const row = `${surat} [data-snp-butir-search^="${data.butirId} "]`;
+    const label = `${data.page}${data.legacy ? ' alur lama' : ''}`;
+    for (const width of [1920, 1440, 1280, 1024, 768, 390, 360]) {
+        await page.setViewport({ width, height: 900 });
+        const metrics = await page.$eval(row, node => ({
+            row: getComputedStyle(node).display,
+            documentFits: document.documentElement.scrollWidth <= innerWidth + 2,
+            tableFits: node.closest('.overflow-x-auto').scrollWidth <= node.closest('.overflow-x-auto').clientWidth + 2,
+        }));
+        assert.deepEqual(metrics, { row: width < 768 ? 'block' : 'table-row', documentFits: true, tableFits: true }, `${label} pada ${width} px`);
+    }
+
+    if (data.page === 'reviu') {
+        const clipped = `${row} .snp-workflow-preview[data-preview-clipped]`;
+        await page.waitForSelector(clipped, { visible: true });
+        assert.ok(await page.$eval(clipped, node => {
+            const area = node.querySelector('.snp-workflow-preview__area');
+            return area.clientHeight < area.scrollHeight;
+        }));
+        if (data.legacy) {
+            const trigger = `${row} [data-snp-legacy-detail]`;
+            const previousScroll = await page.$eval(trigger, node => {
+                node.scrollIntoView({ block: 'center' });
+                node.focus({ preventScroll: true });
+                return scrollY;
+            });
+            await page.click(trigger);
+            const dialog = '[data-snp-workflow-modal="detail"] [role="dialog"]';
+            await page.waitForSelector(dialog, { visible: true });
+            assert.match(await page.$eval(dialog, node => node.textContent), /Penutup hasil reviu dan rujukan dokumen/);
+            await page.waitForFunction(() => document.activeElement.hasAttribute('data-snp-modal-close'));
+            assert.equal(await page.evaluate(() => getComputedStyle(document.body).overflow), 'hidden');
+            const drawer = await page.$eval(dialog, node => ({
+                width: node.clientWidth, height: node.clientHeight,
+                viewportWidth: document.documentElement.clientWidth, viewportHeight: document.documentElement.clientHeight,
+            }));
+            assert.ok(drawer.width >= drawer.viewportWidth - 1 && drawer.height >= drawer.viewportHeight - 1, JSON.stringify(drawer));
+            await page.keyboard.press('Escape');
+            await page.waitForSelector(dialog, { hidden: true });
+            assert.ok(await page.$eval(trigger, node => document.activeElement === node));
+            assert.ok(await page.evaluate(scroll => Math.abs(scrollY - scroll) <= 2, previousScroll));
+        } else {
+            const more = `${clipped} button`;
+            await page.click(more);
+            assert.ok(await page.$eval(`${row} [data-preview-expanded]`, node => {
+                const area = node.querySelector('.snp-workflow-preview__area');
+                return area.scrollHeight <= area.clientHeight + 1 && area.querySelector('strong');
+            }));
+            await page.click(`${row} [data-preview-expanded] button`);
+            await page.waitForSelector(clipped, { visible: true });
+        }
+    }
+
+    assert.equal(await page.$eval(surat, node => node.open), true);
+    assert.equal(await page.$eval('[data-snp-surat-search]', node => node.value), 'SURAT-UJI');
+    await page.setViewport({ width: 1440, height: 900 });
+}
+
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const executablePath = [
     process.env.PUPPETEER_EXECUTABLE_PATH, await puppeteer.executablePath(),
@@ -76,6 +152,11 @@ try {
             });
             await page.waitForFunction(selector => document.querySelectorAll(selector).length === 2, {}, visibleRows);
             await page.click(`${other} > summary`);
+            if (data.page === 'kompilasi' || data.page === 'reviu') {
+                await checkWorkflowLayout(page, data, surat);
+            } else {
+                assert.equal(await page.$('[data-snp-workflow-toolbar]'), null);
+            }
             await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
             if (data.screenshot) await page.screenshot({ path: data.screenshot, fullPage: true });
             await page.setViewport({ width: 390, height: 844 });

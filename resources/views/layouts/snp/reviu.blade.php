@@ -46,20 +46,10 @@
 
             return this.filteredDetailButirs[0] ?? null;
         },
-    }" class="space-y-6">
-        <div class="rounded-2xl border border-blue-100 bg-white p-6 shadow-sm">
-            <p class="text-sm font-semibold uppercase tracking-wide" style="color: #2377b9;">
-                SNP Dewas
-            </p>
-
-            <h1 class="mt-2 text-3xl font-bold text-slate-800">
-                Reviu Tanggapan & Tindak Lanjut SNP
-            </h1>
-
-            <p class="mt-2 text-sm text-slate-500">
-                Halaman ini digunakan komite untuk mereviu tanggapan dan tindak lanjut SNP.
-            </p>
-        </div>
+    }" class="snp-workflow"
+        @keydown.escape.window="if (!$event.target.closest?.('dialog[open]')) { openModal = false; openDetailModal = false }">
+        <x-snp-workflow-header title="Reviu Tanggapan dan Tindak Lanjut SNP"
+            description="Periksa bahan kompilasi dan catat keputusan reviu untuk setiap butir pada putarannya." />
 
         @if (session('success'))
             <div class="rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-semibold text-green-700">
@@ -77,38 +67,29 @@
             <p role="alert" class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{{ $message }}</p>
         @enderror
 
-        {{-- FILTER --}}
-        @include('layouts.snp.partials.filter-lanjutan', [
-            'action' => route('snp.reviu.index'),
-            'pageSize' => $reviews->perPage(),
-            'externalSearch' => true,
-            'statusOptions' => [
-                'belum_ditanggapi' => 'Belum Ditanggapi',
-                'dalam_proses_reviu_dewas' => 'Dalam Proses Reviu Dewas',
-                'dalam_proses_tindak_lanjut_direksi' => 'Dalam Proses Tindak Lanjut Direksi',
-                'selesai_tuntas' => 'Selesai Tuntas',
-            ],
-            'keywordPlaceholder' =>
-                'Cari ID SNP, ID butir, nomor surat, perihal, tanggapan, tindak lanjut, atau hasil reviu...',
-        ])
-
         <x-snp-surat-list :paginator="$reviews" :action="route('snp.reviu.index')">
+            <x-slot:filters>
+                @include('layouts.snp.partials.filter-lanjutan', [
+                    'action' => route('snp.reviu.index'), 'statusOptions' => $statusOptions,
+                    'pageSize' => $reviews->perPage(), 'embedded' => true, 'externalSearch' => true, 'showReviewStage' => true,
+                ])
+            </x-slot:filters>
             @foreach ($reviews as $group)
-            <x-snp-surat-card :group="$group" :open="$reviews->count() === 1">
+            <x-snp-surat-card :group="$group" :open="$reviews->count() === 1" :workflow="true">
             <div class="overflow-x-auto">
-                <table class="min-w-full divide-y divide-slate-200">
+                <table class="snp-workflow-table divide-y divide-slate-200" role="table" aria-label="Butir reviu {{ $group['record']?->nomor_surat }}">
                     <thead class="bg-slate-50">
                         <tr>
-                            <th class="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-slate-600">
+                            <th scope="col">
                                 Butir SNP
                             </th>
-                            <th class="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-slate-600">
+                            <th scope="col">
                                 Tahap Reviu
                             </th>
-                            <th class="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-slate-600">
+                            <th scope="col">
                                 Reviu
                             </th>
-                            <th class="px-6 py-4 text-center text-xs font-bold uppercase tracking-wider text-slate-600">
+                            <th scope="col">
                                 Aksi
                             </th>
                         </tr>
@@ -129,6 +110,7 @@
                                 $isiKompilasi = $kompilasi?->hasil_kompilasi;
                                 $deliverablesKompilasi = $kompilasi?->deliverables;
                                 $dokumenAda = $kompilasi?->dokumen;
+                                $reviewLabel = ucwords(str_replace('_', ' ', $review->status));
 
                                 $detailRecordPayload = [
                                     'id_snp' => $record?->id_snp,
@@ -199,15 +181,20 @@
                                             ->values()
                                             ->all() ?? [],
                                 ];
+                                $detailButir = collect($detailRecordPayload['butirs'])->firstWhere('id', $review->butir?->id);
+                                $hasCompilationDetail = ($detailButir['kompilasi'] ?? null) === $isiKompilasi
+                                    && ($detailButir['kompilasi_deliverables'] ?? null) === $deliverablesKompilasi;
+                                $hasReviewDetail = ($detailButir['review_id'] ?? null) === $review->id;
                             @endphp
 
                             <tr class="hover:bg-blue-50/40"
                                 data-snp-butir-search="{{ $review->id_butir_snp.' '.app(\App\Services\SnpButirContent::class)->plain($review->butir->butir_snp) }}"
                                 x-show="matchesButir($el)">
                                 <td class="px-6 py-6 align-top">
-                                    <p class="text-xs font-bold" style="color: #2377b9;">
+                                    <p class="snp-workflow-item-id">
                                         {{ $review->id_butir_snp }}
                                     </p>
+                                    <span class="snp-workflow-badge snp-workflow-mobile-status" data-status="{{ $review->status }}">{{ $reviewLabel }}</span>
 
                                     <x-snp-butir-preview class="mt-3" :content="$review->butir?->butir_snp ?? ''" :butir-id="$review->id_butir_snp" context="Reviu SNP" />
 
@@ -217,8 +204,8 @@
                                 </td>
 
                                 <td class="px-6 py-6 align-top">
-                                    <span class="inline-flex rounded-xl px-3 py-1 text-xs font-bold text-white"
-                                        style="background-color: {{ $isTanggapan ? '#2377b9' : '#6bb17e' }};">
+                                    <span class="snp-workflow-mobile-label" aria-hidden="true">Tahap Reviu</span>
+                                    <span class="snp-workflow-badge" data-status="info">
                                         {{ $isTanggapan ? 'Reviu Tanggapan' : 'Reviu Tindak Lanjut' }}
                                     </span>
 
@@ -226,14 +213,10 @@
                                         <p class="mt-4 text-xs font-bold uppercase tracking-wide text-slate-500">
                                             Tanggapan
                                         </p>
-                                        <x-rich-content :content="$isiKompilasi" class="mt-2 max-w-lg text-xs text-slate-800" />
-
-                                        <p class="mt-4 text-xs font-bold uppercase tracking-wide text-slate-500">
-                                            Deliverables Tanggapan
-                                        </p>
-                                        <p class="mt-2 max-w-lg text-xs text-slate-800">
-                                            {{ $deliverablesKompilasi ?? '-' }}
-                                        </p>
+                                        <x-snp-workflow-preview :expandable="!$hasCompilationDetail" label="bahan reviu">
+                                            <x-rich-content :content="$isiKompilasi" />
+                                            <p class="mt-2 whitespace-pre-line">Deliverables Tanggapan: {{ $deliverablesKompilasi ?? '-' }}</p>
+                                        </x-snp-workflow-preview>
 
                                         @if ($kompilasi?->ubah_tgl)
                                             <p class="mt-4 text-xs text-slate-500">
@@ -259,14 +242,10 @@
                                         <p class="mt-4 text-xs font-bold uppercase tracking-wide text-slate-500">
                                             Tindak Lanjut
                                         </p>
-                                        <x-rich-content :content="$isiKompilasi" class="mt-2 max-w-lg text-xs text-slate-800" />
-
-                                        <p class="mt-4 text-xs font-bold uppercase tracking-wide text-slate-500">
-                                            Deliverables Tindak Lanjut
-                                        </p>
-                                        <p class="mt-2 max-w-lg text-xs text-slate-800">
-                                            {{ $deliverablesKompilasi ?? '-' }}
-                                        </p>
+                                        <x-snp-workflow-preview :expandable="!$hasCompilationDetail" label="bahan reviu">
+                                            <x-rich-content :content="$isiKompilasi" />
+                                            <p class="mt-2 whitespace-pre-line">Deliverables Tindak Lanjut: {{ $deliverablesKompilasi ?? '-' }}</p>
+                                        </x-snp-workflow-preview>
 
                                         <p class="mt-4 text-xs text-slate-500">
                                             Jatuh Tempo:
@@ -284,16 +263,14 @@
                                         <div class="mt-2 flex flex-wrap gap-2">
                                             @if ($dokumenAda)
                                                 <a href="{{ route('snp.reviu.dokumen', $review->id) }}"
-                                                    class="inline-flex rounded-lg px-3 py-2 text-xs font-bold text-white hover:opacity-90"
-                                                    style="background-color: #2377b9;">
+                                                    class="snp-workflow-link">
                                                     Download Dokumen
                                                 </a>
                                             @endif
 
                                             @if ($review->dokumen_memo)
                                                 <a href="{{ route('snp.reviu.dokumen-memo', $review->id) }}"
-                                                    class="inline-flex rounded-lg px-3 py-2 text-xs font-bold text-white hover:opacity-90"
-                                                    style="background-color: #2377b9;">
+                                                    class="snp-workflow-link">
                                                     Download Memo Reviu
                                                 </a>
                                             @endif
@@ -304,33 +281,23 @@
                                 </td>
 
                                 <td class="px-6 py-6 align-top">
-                                    <span class="inline-flex rounded-xl px-3 py-1 text-xs font-bold text-white"
-                                        style="background-color: #2377b9;">
-                                        {{ ucwords(str_replace('_', ' ', $review->status)) }}
-                                    </span>
+                                    <span class="snp-workflow-mobile-label" aria-hidden="true">Hasil Reviu</span>
+                                    <span class="snp-workflow-badge snp-workflow-desktop-status" data-status="{{ $review->status }}">{{ $reviewLabel }}</span>
                                     @if (filled($review->nomor_surat_direksi))
                                         <p class="mt-2 text-xs text-slate-600">Nomor Surat dari Direksi {{ $review->nomor_surat_direksi }}</p>
                                     @endif
 
-                                    <p class="mt-4 text-xs font-bold uppercase tracking-wide text-slate-500">
-                                        Hasil Reviu
-                                    </p>
-                                    <x-rich-content :content="$review->hasil_review" class="mt-2 max-w-lg text-xs text-slate-800" />
-
-                                    <p class="mt-4 text-xs font-bold uppercase tracking-wide text-slate-500">
-                                        Deliverables Reviu
-                                    </p>
-                                    <p class="mt-2 max-w-lg text-xs text-slate-800">
-                                        {{ $review->deliverables ?? '-' }}
-                                    </p>
+                                    <x-snp-workflow-preview :expandable="!$hasReviewDetail" label="hasil reviu">
+                                        <x-rich-content :content="$review->hasil_review" />
+                                        <p class="mt-2 whitespace-pre-line">Deliverables Reviu: {{ $review->deliverables ?? '-' }}</p>
+                                    </x-snp-workflow-preview>
                                 </td>
 
                                 <td class="px-6 py-6 align-top">
-                                    <div class="flex flex-wrap justify-center gap-2">
-                                        <button type="button"
+                                    <div class="snp-workflow-actions">
+                                        <button type="button" data-snp-legacy-detail
                                             @click="openDetailModalFor(@js($detailRecordPayload), {{ $review->butir?->id ?? 'null' }})"
-                                            class="rounded-lg px-4 py-2 text-xs font-bold text-white shadow-sm hover:opacity-90"
-                                            style="background-color: #6bb17e;">
+                                            class="snp-workflow-button">
                                             Detail
                                         </button>
 
@@ -339,11 +306,11 @@
                                                 ($review->tahap_review === 'tindak_lanjut' && $review->status === 'dalam_proses_tindak_lanjut_direksi') ||
                                                 ($review->tahap_review === 'tindak_lanjut' && $review->status === 'selesai_tuntas'))
                                             <button type="button" disabled
-                                                class="cursor-not-allowed rounded-lg bg-slate-200 px-4 py-2 text-xs font-bold text-slate-400">
+                                                class="snp-workflow-button">
                                                 Sudah Direviu
                                             </button>
-                                        @else
-                                            <button type="button"
+                                        @elseif (auth()->user()->canReviewSnpByKomite($review->komite_id))
+                                            <button type="button" data-snp-legacy-action
                                                 @click="selectedReview = {
                                                     id: {{ $review->id }},
                                                     id_butir_snp: @js($review->id_butir_snp),
@@ -357,10 +324,11 @@
                                                     image_upload_url: @js(route('snp.reviu.images.store', $review->id, false)),
                                                     deliverables: @js($review->deliverables ?? '')
                                                 }; openModal = true"
-                                                class="rounded-lg px-4 py-2 text-xs font-bold text-white shadow-sm hover:opacity-90"
-                                                style="background-color: #FFA500;">
+                                                class="snp-workflow-button snp-workflow-button--primary">
                                                 Detail / Reviu
                                             </button>
+                                        @else
+                                            <span class="text-xs text-slate-500">Hanya dapat dibaca</span>
                                         @endif
                                     </div>
                                 </td>
@@ -375,31 +343,28 @@
         </x-snp-surat-list>
 
         {{-- Modal Detail Surat Reviu --}}
-        <div x-show="openDetailModal" x-transition.opacity
+        <div x-show="openDetailModal" x-transition.opacity.duration.180ms data-snp-workflow-modal="detail" x-snp-workflow-modal="openDetailModal"
             class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/60 px-4 py-8"
             style="display: none;">
-            <div @click.outside="openDetailModal = false" x-transition
-                class="w-full max-w-6xl overflow-hidden rounded-2xl bg-white shadow-2xl">
+            <div @click.outside="openDetailModal = false" class="snp-workflow-dialog snp-workflow-dialog--detail"
+                role="dialog" aria-modal="true" aria-labelledby="judul-detail-reviu">
 
-                <div class="flex items-start justify-between border-b border-slate-100 px-6 py-5">
+                <header class="snp-workflow-dialog__header">
                     <div>
-                        <h2 class="text-2xl font-bold text-slate-800">
+                        <h2 id="judul-detail-reviu">
                             Detail Reviu SNP
                         </h2>
                         <p class="mt-1 text-sm font-semibold text-slate-500" x-text="detailRecord?.id_snp ?? '-'"></p>
                     </div>
 
-                    <button type="button" @click="openDetailModal = false"
-                        class="rounded-xl p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
-                        <svg class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="2"
-                            viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
-                        </svg>
+                    <button type="button" @click="openDetailModal = false" data-snp-modal-close aria-label="Tutup detail"
+                        class="snp-workflow-button">
+                        @include('layouts.sidebar-icon', ['icon' => 'close'])
                     </button>
-                </div>
+                </header>
 
-                <div class="flex max-h-[72vh] flex-col overflow-hidden">
-                    <details class="shrink-0 border-b border-slate-100 px-6 py-3">
+                <div class="snp-workflow-dialog__body">
+                    <details class="border-b border-slate-200 pb-3">
                         <summary class="cursor-pointer text-sm font-semibold text-sidewas-blue">Pilih atau cari butir lain</summary>
                         <div class="mt-3">
                             <div class="relative">
@@ -450,7 +415,7 @@
                         </div>
                     </details>
 
-                    <div class="min-h-0 flex-1 overflow-y-auto p-6">
+                    <div class="pt-4">
                         <template x-if="selectedDetailButir">
                             <div class="space-y-5">
                                 <div>
@@ -526,30 +491,29 @@
                     </div>
                 </div>
 
-                <div class="flex justify-end border-t border-slate-100 px-6 py-4">
-                    <button type="button" @click="openDetailModal = false"
-                        class="rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                <footer class="snp-workflow-dialog__footer">
+                    <button type="button" @click="openDetailModal = false" class="snp-workflow-button">
                         Tutup
                     </button>
-                </div>
+                </footer>
             </div>
         </div>
 
         {{-- Modal Reviu --}}
-        <div x-show="openModal" x-transition.opacity
+        <div x-show="openModal" x-transition.opacity.duration.180ms data-snp-workflow-modal x-snp-workflow-modal="openModal"
             class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/60 px-4 py-8"
             style="display: none;">
-            <div @click.outside="openModal = false" x-transition
-                class="w-full max-w-3xl overflow-hidden rounded-2xl bg-white shadow-2xl">
+            <div @click.outside="openModal = false" class="snp-workflow-dialog"
+                role="dialog" aria-modal="true" aria-labelledby="judul-form-reviu">
 
-                <div class="flex items-start justify-between border-b border-slate-100 px-6 py-5">
+                <header class="snp-workflow-dialog__header">
                     <div>
-                        <p class="text-sm font-semibold uppercase tracking-wide" style="color: #2377b9;">
+                        <p class="text-sm font-semibold">
                             <span
                                 x-text="selectedReview?.tahap_review === 'tindak_lanjut' ? 'Form Reviu Tindak Lanjut' : 'Form Reviu Tanggapan'"></span>
                         </p>
 
-                        <h2 class="mt-1 text-2xl font-bold text-slate-800">
+                        <h2 id="judul-form-reviu" class="mt-1">
                             <span x-text="selectedReview?.id_butir_snp"></span>
                         </h2>
 
@@ -558,14 +522,15 @@
                         </p>
                     </div>
 
-                    <button type="button" @click="openModal = false"
-                        class="rounded-xl p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
-                        ✕
+                    <button type="button" @click="openModal = false" data-snp-modal-close aria-label="Tutup modal"
+                        class="snp-workflow-button">
+                        @include('layouts.sidebar-icon', ['icon' => 'close'])
                     </button>
-                </div>
+                </header>
 
+                <div class="snp-workflow-dialog__body">
                 <form method="POST" :action="`/snp/reviu/${selectedReview?.id}`" enctype="multipart/form-data"
-                    class="px-6 py-6">
+                    id="snp-workflow-reviu-form">
                     @csrf
                     <x-snp-butir-preview class="mb-5" content-expression="selectedReview?.butir_snp" id-expression="selectedReview?.id_butir_snp" context="Rujukan reviu SNP" />
                     @method('PATCH')
@@ -656,19 +621,9 @@
                         </div>
                     </div>
 
-                    <div class="mt-8 flex justify-end gap-3 border-t border-slate-100 pt-5">
-                        <button type="button" @click="openModal = false"
-                            class="rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-                            Batal
-                        </button>
-
-                        <button type="submit"
-                            class="rounded-xl px-5 py-3 text-sm font-semibold text-white shadow-sm hover:opacity-90"
-                            style="background-color: #2377b9;">
-                            Simpan Reviu
-                        </button>
-                    </div>
                 </form>
+                </div>
+                <x-snp-workflow-form-actions form="snp-workflow-reviu-form" submit="Simpan Reviu" />
             </div>
         </div>
     </div>

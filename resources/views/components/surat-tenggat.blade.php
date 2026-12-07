@@ -1,8 +1,8 @@
-@props(['record', 'stage' => null, 'butir' => null])
+@props(['record', 'stage' => null, 'butir' => null, 'showLabel' => true])
 @if (\App\Services\IsianUnitTahapService::enabled($record->getConnectionName()))
     @php($tenggat = app(\App\Services\SuratTanggalService::class)->presentation($record, $stage, $butir))
     <div data-surat-tenggat class="mt-3 space-y-1 break-words text-xs text-slate-600">
-        <p class="font-semibold">{{ $tenggat['label'] }}</p>
+        @if ($showLabel)<p class="font-semibold">{{ $tenggat['label'] }}</p>@endif
         @if ($tenggat['verified'])
             <p>Mulai: {{ $tenggat['mulai'] ?? '-' }}</p>
             <p>Batas: {{ $tenggat['batas'] }}</p>

@@ -12,7 +12,8 @@ const server = createServer((request, response) => {
     const index = /^\/(\d+)$/.exec(request.url)?.[1];
     if (index !== undefined) {
         response.setHeader('Content-Type', 'text/html; charset=utf-8');
-        response.end(fixture.pages[Number(index)].html.replace('</head>', `<link rel="stylesheet" href="/build/${fixture.css}"><script type="module" src="/build/${fixture.js}"></script></head>`));
+        const styles = [fixture.css, fixture.snpCss].filter(Boolean).map(css => `<link rel="stylesheet" href="/build/${css}">`).join('');
+        response.end(fixture.pages[Number(index)].html.replace('</head>', `${styles}<script type="module" src="/build/${fixture.js}"></script></head>`));
         return;
     }
     const path = resolve(root, decodeURIComponent(request.url).replace(/^\/build\//, ''));

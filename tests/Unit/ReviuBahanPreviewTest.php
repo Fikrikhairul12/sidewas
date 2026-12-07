@@ -284,6 +284,7 @@ test('the browser previews zero one or three responses and retains every unsaved
     $process->setInput(json_encode([
         'pages' => $pages, 'images' => $images, 'compiler' => $compiler->name, 'upload' => $upload->getPathname(),
         'css' => $manifest['resources/css/app.css']['file'], 'js' => $manifest['resources/js/app.js']['file'],
+        'snpCss' => $module === 'snp' ? $manifest['resources/css/snp.css']['file'] : null,
         'screenshot' => base_path('tmp/reviu-bahan-preview-'.$module),
     ]));
     $process->setTimeout(90)->run();

@@ -1,10 +1,18 @@
 <x-app-layout>
-    <div data-workflow-page x-data="reviuBahanPage({ status: 'belum_ditanggapi', deliverables: '', status_pengajuan_tgl: 'pending' })" @keydown.escape.window="openModal = false" class="space-y-6">
+    <div data-workflow-page x-data="reviuBahanPage({ status: 'belum_ditanggapi', deliverables: '', status_pengajuan_tgl: 'pending' })"
+        @if ($grouped) @keydown.escape.window="if (!$event.target.closest?.('dialog[open]')) openModal = false"
+        @else @keydown.escape.window="openModal = false" @endif
+        @class(['snp-workflow' => $grouped, 'space-y-6' => ! $grouped])>
+        @if ($grouped)
+            <x-snp-workflow-header :title="\App\Services\IsianUnitTahapService::enabled($module) ? 'Reviu Tanggapan dan Tindak Lanjut SNP' : 'Reviu Tanggapan SNP'"
+                description="Periksa bahan kompilasi dan catat keputusan reviu untuk setiap butir pada putarannya." />
+        @else
         <div class="rounded-2xl border border-blue-100 bg-white p-6 shadow-sm">
             <p class="text-sm font-semibold text-blue-700">{{ $moduleLabel }}</p>
             <h1 class="mt-2 text-3xl font-bold text-slate-800">Reviu Tanggapan{{ \App\Services\IsianUnitTahapService::enabled($module) ? ' & Tindak Lanjut' : '' }} {{ strtoupper($module) }}</h1>
             <p class="mt-2 text-sm text-slate-500">Reviu dilakukan oleh komite berwenang atas kompilasi pada tahap dan putaran yang sedang diproses.</p>
         </div>
+        @endif
         @if (session('success'))
             <p role="status" class="rounded-xl bg-green-50 p-4 text-green-700">{{ session('success') }}</p>
         @endif
@@ -13,20 +21,30 @@
                 @foreach ($errors->all() as $error)<p>{{ $error }}</p>@endforeach
             </div>
         @endif
+        @unless ($grouped)
         @include('layouts.'.$module.'.partials.filter-lanjutan', [
             'action' => route($module.'.reviu.index'), 'statusOptions' => $statusOptions,
-            'pageSize' => $grouped ? $reviews->perPage() : null, 'externalSearch' => $grouped,
             'keywordPlaceholder' => 'Cari nomor surat, ID butir, kompilasi, atau hasil reviu...',
         ])
+        @endunless
         <x-snp-surat-list :paginator="$reviews" :action="route($module.'.reviu.index')" :grouped="$grouped">
+        @if ($grouped)
+            <x-slot:filters>
+                @include('layouts.snp.partials.filter-lanjutan', [
+                    'action' => route('snp.reviu.index'), 'statusOptions' => $statusOptions,
+                    'embedded' => true, 'externalSearch' => true, 'showReviewStage' => true, 'pageSize' => $reviews->perPage(),
+                ])
+            </x-slot:filters>
+        @endif
         <div @class(['space-y-3' => $grouped, 'overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-sm' => !$grouped])>
             @foreach ($grouped ? $reviews : [['record' => null, 'items' => $reviews]] as $group)
-            <x-snp-surat-card :group="$group" :open="$reviews->count() === 1">
+            <x-snp-surat-card :group="$group" :open="$reviews->count() === 1" :workflow="$grouped">
             <div class="overflow-x-auto">
-                <table class="min-w-full divide-y divide-slate-200">
+                <table @class(['snp-workflow-table' => $grouped, 'min-w-full divide-y divide-slate-200' => ! $grouped])
+                    @if ($grouped) role="table" aria-label="Butir reviu {{ $group['record']?->nomor_surat }}" @endif>
                     <thead class="bg-slate-50"><tr>
                         @foreach ([$grouped ? 'Butir SNP' : 'Informasi Surat', 'Bahan Reviu', 'Hasil Reviu', 'Aksi'] as $heading)
-                            <th class="px-6 py-4 text-left text-xs font-bold uppercase text-slate-600">{{ $heading }}</th>
+                            <th @if ($grouped) scope="col" @endif class="px-6 py-4 text-left text-xs font-bold uppercase text-slate-600">{{ $heading }}</th>
                         @endforeach
                     </tr></thead>
                     <tbody class="divide-y divide-slate-100">
@@ -39,6 +57,8 @@
                                     : ($module === 'snp' ? $review->nomor_surat_direksi : null);
                                 $correction = $perButir ? app(\App\Services\SnpReviewCorrection::class) : null;
                                 $canCorrect = $correction?->canCorrect(auth()->user(), $review) ?? false;
+                                $canReview = $workflow->canReview(auth()->user(), $review);
+                                $reviewLabel = \App\Enums\ReviuStatus::labelFor($review->status);
                                 $revised = \App\Services\IsianUnitTahapService::enabled($module);
                                 $compilation = $materials['compilation'] !== null ? $review->kompilasiPutaran : null;
                                 $legacySource = $review->tahap_review === 'tindak_lanjut' ? $review->tindakLanjut : $review->tanggapan;
@@ -90,7 +110,8 @@
                             @endif>
                                 <td class="px-6 py-5 align-top">
                                     @if ($grouped)
-                                        <p class="font-bold text-blue-700">{{ $review->id_butir_snp }}</p>
+                                        <p class="snp-workflow-item-id">{{ $review->id_butir_snp }}</p>
+                                        <span class="snp-workflow-badge snp-workflow-mobile-status" data-status="{{ $review->status }}">{{ $reviewLabel }}</span>
                                         <p class="mt-2 text-xs text-slate-600">{{ $roundLabel }}</p>
                                     @else
                                         <p class="font-bold text-blue-700">{{ $materials['letter_number'] ?? $review->butir?->record?->nomor_surat }}</p>
@@ -112,14 +133,19 @@
                                     @endif
                                     <p class="mt-2 text-xs text-slate-600">Komite: {{ $review->komite?->nama_komite ?? 'Belum ditetapkan' }}</p>
                                     <x-butir-preview class="mt-3" :content="$butirContent" :butir-id="$review->{'id_butir_'.$module}" />
-                                    @if ($revised)<x-surat-tenggat :record="$review->butir->record" :stage="$review->tahapProses" :butir="$review->butir" />@endif
+                                    @if ($revised)
+                                        <x-surat-tenggat :record="$review->butir->record" :stage="$review->tahapProses" :butir="$review->butir" :show-label="!$grouped || $review->tahapProses === null" />
+                                    @endif
                                 </td>
                                 <td class="px-6 py-5 align-top text-sm">
+                                    @if ($grouped)<span class="snp-workflow-mobile-label" aria-hidden="true">Bahan Reviu</span>@endif
                                     @if ($compilation)
                                         <p class="font-semibold text-slate-600">Hasil Kompilasi</p>
                                         @if ($revised)<p class="mt-2 text-xs text-blue-700">Salinan bahan saat kompilasi</p>@endif
-                                        <x-rich-content :content="$materials['compilation']['content']" class="mt-3" />
-                                        <p class="mt-3 whitespace-pre-line">Deliverables: {{ $materials['compilation']['deliverables'] ?? '-' }}</p>
+                                        <x-snp-workflow-preview :enabled="$grouped" :expandable="!$canReview && !$canCorrect" label="bahan reviu">
+                                            <x-rich-content :content="$materials['compilation']['content']" :class="!$grouped ? 'mt-3' : ''" />
+                                            <p @class(['whitespace-pre-line', 'mt-2' => $grouped, 'mt-3' => ! $grouped])>Deliverables: {{ $materials['compilation']['deliverables'] ?? '-' }}</p>
+                                        </x-snp-workflow-preview>
                                         @if ($compilation->ubah_tgl)
                                             <p class="mt-3 text-xs text-slate-600">Pengajuan jatuh tempo: {{ $compilation->ubah_tgl->format('d/m/Y') }} · {{ $compilation->status_pengajuan_tgl }}</p>
                                         @endif
@@ -131,15 +157,19 @@
                                         <p class="mt-2 text-xs text-slate-500">Riwayat tetap tersimpan. Reviu dinonaktifkan sampai hubungan tahap dan kompilasi dapat diverifikasi.</p>
                                     @else
                                         <p class="font-semibold text-slate-500">Riwayat alur lama · {{ $review->tahap_review === 'tindak_lanjut' ? 'Tindak Lanjut' : 'Tanggapan' }}</p>
-                                        <p class="mt-3 whitespace-pre-line">{{ $review->tahap_review === 'tindak_lanjut' ? $review->tindakLanjut?->tindak_lanjut : $review->tanggapan?->tanggapan }}</p>
-                                        <p class="mt-3 whitespace-pre-line">Deliverables: {{ $legacySource?->deliverables ?? '-' }}</p>
+                                        <x-snp-workflow-preview :enabled="$grouped" label="bahan reviu lama">
+                                            <p @class(['whitespace-pre-line', 'mt-2' => $grouped, 'mt-3' => ! $grouped])>{{ $review->tahap_review === 'tindak_lanjut' ? $review->tindakLanjut?->tindak_lanjut : $review->tanggapan?->tanggapan }}</p>
+                                            <p @class(['whitespace-pre-line', 'mt-2' => $grouped, 'mt-3' => ! $grouped])>Deliverables: {{ $legacySource?->deliverables ?? '-' }}</p>
+                                        </x-snp-workflow-preview>
                                         @if ($legacySource?->dokumen && auth()->user()->{'canReview'.ucfirst($module).'ByKomite'}($review->komite_id))
                                             <a href="{{ route($module.'.reviu.dokumen', $review) }}" class="mt-3 inline-block text-blue-700 underline">Dokumen Bahan Reviu Lama</a>
                                         @endif
                                     @endif
                                 </td>
                                 <td class="px-6 py-5 align-top text-sm">
-                                    <p class="font-semibold text-blue-700">{{ \App\Enums\ReviuStatus::labelFor($review->status) }}</p>
+                                    @if ($grouped)<span class="snp-workflow-mobile-label" aria-hidden="true">Hasil Reviu</span>@endif
+                                    <p @class(['snp-workflow-badge snp-workflow-desktop-status' => $grouped, 'font-semibold text-blue-700' => ! $grouped])
+                                        @if ($grouped) data-status="{{ $review->status }}" @endif>{{ $reviewLabel }}</p>
                                     @if (filled($nomorSuratDireksi))
                                         <p class="mt-2 text-xs text-slate-600">Nomor Surat dari Direksi {{ $nomorSuratDireksi }}</p>
                                     @endif
@@ -149,9 +179,17 @@
                                             <p class="mt-2 text-xs text-slate-600">Jatuh Tempo Tindak Lanjut Putaran Berikutnya: {{ $tanggal->tanggal_baru->format('d/m/Y') }} 23.59 WIB. {{ $tanggal->alasan }}</p>
                                         @endforeach
                                     @endif
-                                    <x-rich-content :content="$review->hasil_review" class="mt-3" />
-                                    <p class="mt-3 whitespace-pre-line">Deliverables: {{ $review->deliverables ?? '-' }}</p>
-                                    <p class="mt-3 text-xs text-slate-500">Disimpan oleh: {{ $review->updater?->name ?? $review->creator?->name ?? '-' }} · {{ $review->updated_at?->format('d/m/Y H:i') ?? '-' }}</p>
+                                    @if (! $grouped || $review->hasil_review || $review->deliverables)
+                                        <x-snp-workflow-preview :enabled="$grouped" :expandable="!$canReview && !$canCorrect" label="hasil reviu">
+                                            <x-rich-content :content="$review->hasil_review" :class="!$grouped ? 'mt-3' : ''" />
+                                            <p @class(['whitespace-pre-line', 'mt-2' => $grouped, 'mt-3' => ! $grouped])>Deliverables: {{ $review->deliverables ?? '-' }}</p>
+                                        </x-snp-workflow-preview>
+                                    @else
+                                        <p class="mt-2 text-slate-500">Belum ada hasil reviu.</p>
+                                    @endif
+                                    @if (! $grouped || $review->updater || $review->creator || $review->updated_at)
+                                        <p @class(['text-xs text-slate-500', 'mt-2' => $grouped, 'mt-3' => ! $grouped])>Disimpan oleh: {{ $review->updater?->name ?? $review->creator?->name ?? '-' }} · {{ $review->updated_at?->format('d/m/Y H:i') ?? '-' }}</p>
+                                    @endif
                                     @if ($review->dokumen && auth()->user()->{'canReview'.ucfirst($module).'ByKomite'}($review->komite_id))
                                         <a href="{{ route($module.'.reviu.hasil-dokumen', $review) }}" class="mt-3 inline-block text-blue-700 underline">Dokumen Hasil Reviu</a>
                                     @endif
@@ -160,10 +198,11 @@
                                     @endif
                                 </td>
                                 <td class="px-6 py-5 align-top">
-                                    @if ($workflow->canReview(auth()->user(), $review))
-                                        <button type="button" data-reviu-putaran @click="openMaterialModal(@js($payload))" class="rounded-xl bg-amber-500 px-4 py-2 text-sm font-bold text-white">Detail / Reviu</button>
+                                    @if ($canReview)
+                                        <button type="button" data-reviu-putaran @click="openMaterialModal(@js($payload))"
+                                            @class(['snp-workflow-button snp-workflow-button--primary' => $grouped, 'rounded-xl bg-amber-500 px-4 py-2 text-sm font-bold text-white' => ! $grouped])>Detail / Reviu</button>
                                     @elseif ($canCorrect)
-                                        <button type="button" data-edit-reviu @click="openMaterialModal(@js($correctionPayload))" class="rounded-xl border border-blue-200 px-4 py-2 text-sm font-bold text-blue-700 hover:bg-blue-50">Edit Reviu</button>
+                                        <button type="button" data-edit-reviu @click="openMaterialModal(@js($correctionPayload))" class="snp-workflow-button snp-workflow-button--primary">Edit Reviu</button>
                                     @else
                                         <span class="text-xs text-slate-500">Hanya dapat dibaca</span>
                                     @endif
@@ -182,18 +221,23 @@
             @endunless
         </div>
         </x-snp-surat-list>
-        <div x-show="openModal" x-transition.opacity style="display: none;" class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/60 px-4 py-8">
-            <div class="w-full max-w-3xl rounded-2xl bg-white p-6 shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="judul-dialog-reviu">
-                <div class="mb-5 flex justify-between gap-4">
+        <div x-show="openModal" style="display: none;" class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/60 px-4 py-8"
+            @if ($grouped) x-transition.opacity.duration.180ms data-snp-workflow-modal x-snp-workflow-modal="openModal"
+            @else x-transition.opacity @endif>
+            <div @class(['snp-workflow-dialog' => $grouped, 'w-full max-w-3xl rounded-2xl bg-white p-6 shadow-2xl' => ! $grouped])
+                role="dialog" aria-modal="true" aria-labelledby="judul-dialog-reviu">
+                <div @class(['snp-workflow-dialog__header' => $grouped, 'mb-5 flex justify-between gap-4' => ! $grouped])>
                     <div>
                         <h2 id="judul-dialog-reviu" class="text-xl font-bold text-slate-800"
                             x-text="selected.is_correction ? 'Edit Reviu' : @js(\App\Services\IsianUnitTahapService::enabled($module) ? 'Reviu Tanggapan & Tindak Lanjut' : 'Reviu Tanggapan')">Reviu</h2>
                         <p data-workflow-context class="mt-1 text-sm text-slate-500" x-text="selected.butir_id + ' · ' + selected.round_label"></p>
                     </div>
-                    <button type="button" @click="openModal = false" aria-label="Tutup modal" class="text-2xl text-slate-500">&times;</button>
+                    <button type="button" @click="openModal = false" aria-label="Tutup modal" @if ($grouped) data-snp-modal-close @endif
+                        @class(['snp-workflow-button' => $grouped, 'text-2xl text-slate-500' => ! $grouped])>&times;</button>
                 </div>
+                @if ($grouped)<div class="snp-workflow-dialog__body">@endif
                 @include('layouts.partials.reviu-bahan-preview', ['showCompilation' => true])
-                <form method="POST" :action="selected.action" enctype="multipart/form-data" data-reviu-form>
+                <form method="POST" :action="selected.action" enctype="multipart/form-data" data-reviu-form @if ($grouped) id="snp-workflow-reviu-form" @endif>
                     @csrf
                     @method('PATCH')
                     @if ($module === 'snp')
@@ -281,11 +325,18 @@
                             </div>
                         </template>
                     @endif
+                    @unless ($grouped)
                     <div class="mt-6 flex justify-end gap-3">
                         <button type="button" @click="openModal = false" class="rounded-xl border px-4 py-2">Batal</button>
                         <button type="submit" x-text="selected.is_correction ? 'Simpan Perubahan' : 'Simpan Reviu'" class="rounded-xl bg-blue-700 px-4 py-2 font-semibold text-white">Simpan Reviu</button>
                     </div>
+                    @endunless
                 </form>
+                @if ($grouped)
+                    </div>
+                    <x-snp-workflow-form-actions form="snp-workflow-reviu-form" submit="Simpan Reviu"
+                        submit-expression="selected.is_correction ? 'Simpan Perubahan' : 'Simpan Reviu'" />
+                @endif
             </div>
         </div>
     </div>

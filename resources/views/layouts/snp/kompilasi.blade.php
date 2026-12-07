@@ -1,18 +1,8 @@
 <x-app-layout>
-    <div x-data="{ openModal: false, selectedItem: null }" class="space-y-6">
-        <div class="rounded-2xl border border-blue-100 bg-white p-6 shadow-sm">
-            <p class="text-sm font-semibold uppercase tracking-wide" style="color: #2377b9;">
-                SNP Dewas
-            </p>
-
-            <h1 class="mt-2 text-3xl font-bold text-slate-800">
-                Kompilasi Tanggapan & Tindak Lanjut SNP
-            </h1>
-
-            <p class="mt-2 text-sm text-slate-500">
-                Merangkum tanggapan atau tindak lanjut PIC Unit sebelum masuk ke reviu Dewas. Input PIC bersifat opsional.
-            </p>
-        </div>
+    <div x-data="{ openModal: false, selectedItem: {} }" class="snp-workflow"
+        @keydown.escape.window="if (!$event.target.closest?.('dialog[open]')) openModal = false">
+        <x-snp-workflow-header title="Kompilasi Tanggapan dan Tindak Lanjut SNP"
+            description="Rangkum isian unit kerja dan kirim kompilasi ke reviu Dewas. Kompilasi dapat dikirim sebelum seluruh unit mengisi." />
 
         @if (session('success'))
             <div class="rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-semibold text-green-700">
@@ -26,21 +16,8 @@
             </div>
         @endif
 
-        <div x-data="{ openFilter: false }" class="rounded-2xl border border-blue-100 bg-white shadow-sm">
-            <button type="button" @click="openFilter = !openFilter"
-                class="flex w-full items-center justify-between px-6 py-4 text-left">
-                <div>
-                    <p class="font-semibold text-slate-800">Filter Kompilasi</p>
-                    <p class="text-sm text-slate-500">Cari data yang siap dikompilasi atau sudah masuk proses reviu.</p>
-                </div>
-
-                <svg class="h-5 w-5 text-slate-500 transition-transform" :class="{ 'rotate-180': openFilter }"
-                    fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="m19 9-7 7-7-7" />
-                </svg>
-            </button>
-
-            <div x-show="openFilter" x-transition class="border-t border-blue-50 px-6 py-5" style="display: none;">
+        <x-snp-surat-list :paginator="$kompilasiItems" :action="route('snp.kompilasi.index')">
+            <x-slot:filters>
                 <form method="GET" action="{{ route('snp.kompilasi.index') }}">
                     <input type="hidden" name="per_page" value="{{ $kompilasiItems->perPage() }}">
                     @if (request()->filled('keyword'))
@@ -48,8 +25,8 @@
                     @endif
                     <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                         <div>
-                            <label class="mb-2 block text-sm font-medium text-slate-700">Tahap Kompilasi</label>
-                            <select name="tahap_kompilasi"
+                            <label for="filter-tahap-kompilasi" class="mb-2 block text-sm font-medium text-slate-700">Tahap Kompilasi</label>
+                            <select id="filter-tahap-kompilasi" name="tahap_kompilasi"
                                 class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
                                 <option value="">Semua Tahap</option>
                                 <option value="tanggapan" @selected(request('tahap_kompilasi') === 'tanggapan')>Tanggapan</option>
@@ -58,8 +35,8 @@
                         </div>
 
                         <div>
-                            <label class="mb-2 block text-sm font-medium text-slate-700">Status Kompilasi</label>
-                            <select name="status"
+                            <label for="filter-snp-status" class="mb-2 block text-sm font-medium text-slate-700">Status Kompilasi</label>
+                            <select id="filter-snp-status" name="status"
                                 class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
                                 <option value="">Semua Status</option>
                                 @foreach ($statusOptions as $value => $label)
@@ -71,8 +48,8 @@
                         </div>
 
                         <div>
-                            <label class="mb-2 block text-sm font-medium text-slate-700">Cluster</label>
-                            <select name="cluster_id"
+                            <label for="filter-snp-cluster" class="mb-2 block text-sm font-medium text-slate-700">Cluster</label>
+                            <select id="filter-snp-cluster" name="cluster_id"
                                 class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
                                 <option value="">Semua Cluster</option>
                                 @foreach ($clusters as $cluster)
@@ -84,8 +61,8 @@
                         </div>
 
                         <div>
-                            <label class="mb-2 block text-sm font-medium text-slate-700">Direktorat</label>
-                            <select name="direktorat_id"
+                            <label for="filter-snp-direktorat" class="mb-2 block text-sm font-medium text-slate-700">Direktorat</label>
+                            <select id="filter-snp-direktorat" name="direktorat_id"
                                 class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
                                 <option value="">Semua Direktorat</option>
                                 @foreach ($direktorats as $direktorat)
@@ -97,8 +74,8 @@
                         </div>
 
                         <div>
-                            <label class="mb-2 block text-sm font-medium text-slate-700">Unit Kerja Utama</label>
-                            <select name="unit_kerja_utama_id"
+                            <label for="filter-snp-unit-utama" class="mb-2 block text-sm font-medium text-slate-700">Unit Kerja Utama</label>
+                            <select id="filter-snp-unit-utama" name="unit_kerja_utama_id"
                                 class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
                                 <option value="">Semua Unit Kerja Utama</option>
                                 @foreach ($unitKerjas as $unit)
@@ -110,8 +87,8 @@
                         </div>
 
                         <div>
-                            <label class="mb-2 block text-sm font-medium text-slate-700">Komite</label>
-                            <select name="komite_id"
+                            <label for="filter-snp-komite" class="mb-2 block text-sm font-medium text-slate-700">Komite</label>
+                            <select id="filter-snp-komite" name="komite_id"
                                 class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
                                 <option value="">Semua Komite</option>
                                 @foreach ($komites as $komite)
@@ -125,38 +102,28 @@
                     </div>
 
                     <div class="mt-5 flex justify-end gap-3">
-                        <a href="{{ route('snp.kompilasi.index', ['per_page' => $kompilasiItems->perPage()]) }}"
-                            class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-                            Reset
-                        </a>
-
-                        <button type="submit"
-                            class="rounded-xl px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
-                            style="background-color: #2377b9;">
+                        <button type="submit" class="snp-workflow-button snp-workflow-button--primary">
                             Terapkan Filter
                         </button>
                     </div>
                 </form>
-            </div>
-        </div>
-
-        <x-snp-surat-list :paginator="$kompilasiItems" :action="route('snp.kompilasi.index')">
+            </x-slot:filters>
             @foreach ($kompilasiItems as $group)
-            <x-snp-surat-card :group="$group" :open="$kompilasiItems->count() === 1">
+            <x-snp-surat-card :group="$group" :open="$kompilasiItems->count() === 1" :workflow="true">
             <div class="overflow-x-auto">
-                <table class="min-w-full divide-y divide-slate-200">
+                <table class="snp-workflow-table divide-y divide-slate-200" role="table" aria-label="Butir kompilasi {{ $group['record']?->nomor_surat }}">
                     <thead class="bg-slate-50">
                         <tr>
-                            <th class="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-slate-600">
+                            <th scope="col">
                                 Butir SNP
                             </th>
-                            <th class="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-slate-600">
+                            <th scope="col">
                                 Data PIC Unit
                             </th>
-                            <th class="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-slate-600">
+                            <th scope="col">
                                 Status Kompilasi
                             </th>
-                            <th class="px-6 py-4 text-center text-xs font-bold uppercase tracking-wider text-slate-600">
+                            <th scope="col">
                                 Aksi
                             </th>
                         </tr>
@@ -170,7 +137,7 @@
                                 $kompilasi = $item->kompilasi;
                                 $locked = $item->status === 'dalam_proses_reviu_dewas';
                                 $statusLabel = $locked ? 'Dalam Proses Reviu Dewas' : 'Belum Dikompilasi';
-                                $statusColor = $locked ? '#2377b9' : '#64748b';
+                                $canOpenCompilation = $canCreateKompilasi && ! $locked;
                                 $visibleDataUnit = $item->data_unit->take(2);
                                 $remainingDataUnitCount = max($item->data_unit->count() - $visibleDataUnit->count(), 0);
                                 $remainingDataUnitLabel =
@@ -181,23 +148,21 @@
                                 data-snp-butir-search="{{ $butir->id_butir_snp.' '.app(\App\Services\SnpButirContent::class)->plain($butir->butir_snp) }}"
                                 x-show="matchesButir($el)">
                                 <td class="px-6 py-6 align-top">
-                                    <p class="text-xs font-bold" style="color: #2377b9;">
+                                    <p class="snp-workflow-item-id">
                                         {{ $butir->id_butir_snp }}
                                     </p>
-                                    <x-snp-butir-preview class="mt-3" :content="$butir->butir_snp" :butir-id="$butir->id_butir_snp" context="Kompilasi SNP" />
+                                    <span class="snp-workflow-badge snp-workflow-mobile-status" data-status="{{ $item->status }}">{{ $statusLabel }}</span>
+                                    <x-snp-butir-preview class="mt-2" :content="$butir->butir_snp" :butir-id="$butir->id_butir_snp" context="Kompilasi SNP" />
 
-                                    <div class="mt-4">
-                                        <p class="text-xs font-bold uppercase tracking-wide text-slate-500">
-                                            Tahap
-                                        </p>
-                                        <span class="mt-2 inline-flex rounded-xl px-3 py-1 text-xs font-bold text-white"
-                                            style="background-color: {{ $item->tahap === 'tanggapan' ? '#2377b9' : '#6bb17e' }};">
+                                    <div class="mt-2">
+                                        <span class="snp-workflow-badge" data-status="info">
                                             {{ $item->tahap_label }}
                                         </span>
                                     </div>
                                 </td>
 
                                 <td class="px-6 py-6 align-top">
+                                    <span class="snp-workflow-mobile-label" aria-hidden="true">Data PIC Unit</span>
                                     @forelse ($visibleDataUnit as $picId => $rows)
                                         @php
                                             $firstRow = $rows->first();
@@ -207,10 +172,9 @@
                                             );
                                         @endphp
 
-                                        <div class="mb-4 rounded-xl border border-slate-200 bg-white p-4">
+                                        <div class="snp-workflow-unit">
                                             <div class="flex flex-wrap items-start justify-between gap-3">
-                                                <p class="text-xs font-bold uppercase tracking-wide"
-                                                    style="color: #2377b9;">
+                                                <p class="font-semibold text-slate-700">
                                                     {{ $unitLabel }}
                                                 </p>
 
@@ -228,20 +192,14 @@
                                                         : $previewRow?->tindak_lanjut;
                                             @endphp
 
-                                            <div class="mt-3 rounded-xl bg-slate-50 p-4">
+                                            <div class="mt-2">
                                                 <p class="text-xs font-bold uppercase tracking-wide text-slate-500">
                                                     {{ $item->tahap === 'tanggapan' ? 'Tanggapan Singkat' : 'Tindak Lanjut Singkat' }}
                                                 </p>
-                                                <p class="mt-2 text-xs leading-relaxed text-slate-800">
-                                                    {{ \Illuminate\Support\Str::limit($previewText ?? '-', 140) }}
-                                                </p>
-
-                                                <p class="mt-3 text-xs font-bold uppercase tracking-wide text-slate-500">
-                                                    Deliverables
-                                                </p>
-                                                <p class="mt-2 text-xs leading-relaxed text-slate-800">
-                                                    {{ \Illuminate\Support\Str::limit($previewRow?->deliverables ?? '-', 100) }}
-                                                </p>
+                                                <x-snp-workflow-preview label="isian unit">
+                                                    <x-rich-content :content="$previewText" />
+                                                    <p class="mt-2 whitespace-pre-line">Deliverables: {{ $previewRow?->deliverables ?? '-' }}</p>
+                                                </x-snp-workflow-preview>
 
                                                 @if ($item->tahap === 'tanggapan' && $previewRow?->ubah_tgl)
                                                     <p class="mt-3 text-xs text-slate-500">
@@ -287,25 +245,22 @@
                                 </td>
 
                                 <td class="px-6 py-6 align-top">
-                                    <span class="inline-flex rounded-xl px-3 py-1 text-xs font-bold text-white"
-                                        style="background-color: {{ $statusColor }};">
+                                    <span class="snp-workflow-mobile-label" aria-hidden="true">Hasil Kompilasi</span>
+                                    <span class="snp-workflow-badge snp-workflow-desktop-status" data-status="{{ $item->status }}">
                                         {{ $statusLabel }}
                                     </span>
 
-                                    @if ($kompilasi?->hasil_kompilasi)
-                                        <p class="mt-4 text-xs font-bold uppercase tracking-wide text-slate-500">
-                                            Hasil Kompilasi
-                                        </p>
-                                        <x-rich-content :content="$kompilasi->hasil_kompilasi" class="mt-2 text-xs text-slate-800" />
-                                    @endif
-
-                                    @if ($kompilasi?->deliverables)
-                                        <p class="mt-4 text-xs font-bold uppercase tracking-wide text-slate-500">
-                                            Deliverables Kompilasi
-                                        </p>
-                                        <p class="mt-2 whitespace-pre-line text-xs text-slate-800">
-                                            {{ $kompilasi->deliverables }}
-                                        </p>
+                                    @if ($kompilasi?->hasil_kompilasi || $kompilasi?->deliverables)
+                                        <x-snp-workflow-preview :expandable="!$canOpenCompilation" label="hasil kompilasi">
+                                            @if ($kompilasi->hasil_kompilasi)
+                                                <x-rich-content :content="$kompilasi->hasil_kompilasi" />
+                                            @endif
+                                            @if ($kompilasi->deliverables)
+                                                <p class="mt-2 whitespace-pre-line">Deliverables Kompilasi: {{ $kompilasi->deliverables }}</p>
+                                            @endif
+                                        </x-snp-workflow-preview>
+                                    @else
+                                        <p class="mt-2 text-slate-500">Belum ada hasil kompilasi.</p>
                                     @endif
 
                                     @if ($kompilasi?->ubah_tgl)
@@ -331,8 +286,7 @@
                                                 Dokumen Kompilasi
                                             </p>
                                             <a href="{{ route('snp.kompilasi.dokumen', $kompilasi->id) }}"
-                                                class="mt-2 inline-flex rounded-lg px-3 py-2 text-xs font-bold text-white hover:opacity-90"
-                                                style="background-color: #2377b9;">
+                                                class="snp-workflow-link mt-2 inline-block">
                                                 Download Dokumen
                                             </a>
                                         </div>
@@ -340,10 +294,10 @@
                                 </td>
 
                                 <td class="px-6 py-6 align-top">
-                                    <div class="flex justify-center">
+                                    <div class="snp-workflow-actions">
                                         @if ($locked)
                                             <button type="button" disabled
-                                                class="cursor-not-allowed rounded-lg bg-slate-200 px-4 py-2 text-xs font-bold text-slate-400">
+                                                class="snp-workflow-button">
                                                 Sudah Masuk Reviu
                                             </button>
                                         @elseif (! $canCreateKompilasi)
@@ -352,7 +306,7 @@
                                                 Hanya dapat melihat
                                             </span>
                                         @else
-                                            <button type="button"
+                                            <button type="button" data-snp-legacy-action
                                                 @click="selectedItem = {
                                                     id: {{ $butir->id }},
                                                     id_butir_snp: @js($butir->id_butir_snp),
@@ -366,8 +320,7 @@
                                                     deliverables: @js($kompilasi?->deliverables ?? ''),
                                                     ubah_tgl: @js($kompilasi?->ubah_tgl ? \Carbon\Carbon::parse($kompilasi->ubah_tgl)->format('Y-m-d') : ''),
                                                 }; openModal = true"
-                                                class="rounded-lg px-4 py-2 text-xs font-bold text-white shadow-sm hover:opacity-90"
-                                                style="background-color: #FFA500;">
+                                                class="snp-workflow-button snp-workflow-button--primary">
                                                 Kompilasi
                                             </button>
                                         @endif
@@ -384,19 +337,19 @@
         </x-snp-surat-list>
 
         @if ($canCreateKompilasi)
-            <div x-show="openModal" x-transition.opacity
+            <div x-show="openModal" x-transition.opacity.duration.180ms data-snp-workflow-modal x-snp-workflow-modal="openModal"
                 class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/60 px-4 py-8"
                 style="display: none;">
-                <div @click.outside="openModal = false" x-transition
-                    class="w-full max-w-3xl overflow-hidden rounded-2xl bg-white shadow-2xl">
+                <div @click.outside="openModal = false" class="snp-workflow-dialog"
+                    role="dialog" aria-modal="true" aria-labelledby="judul-dialog-kompilasi">
 
-                <div class="flex items-start justify-between border-b border-slate-100 px-6 py-5">
+                <header class="snp-workflow-dialog__header">
                     <div>
-                        <p class="text-sm font-semibold uppercase tracking-wide" style="color: #2377b9;">
+                        <p class="text-sm font-semibold">
                             <span x-text="selectedItem?.tahap_label"></span>
                         </p>
 
-                        <h2 class="mt-1 text-2xl font-bold text-slate-800">
+                        <h2 id="judul-dialog-kompilasi" class="mt-1">
                             <span x-text="selectedItem?.id_butir_snp"></span>
                         </h2>
 
@@ -405,14 +358,15 @@
                         </p>
                     </div>
 
-                    <button type="button" @click="openModal = false"
-                        class="rounded-xl p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
-                        ✕
+                    <button type="button" @click="openModal = false" data-snp-modal-close aria-label="Tutup modal"
+                        class="snp-workflow-button">
+                        @include('layouts.sidebar-icon', ['icon' => 'close'])
                     </button>
-                </div>
+                </header>
 
+                <div class="snp-workflow-dialog__body">
                 <form method="POST" :action="`/snp/kompilasi/${selectedItem?.id}`" enctype="multipart/form-data"
-                    class="px-6 py-6">
+                    id="snp-workflow-kompilasi-form">
                     @csrf
                     <x-snp-butir-preview class="mb-5" content-expression="selectedItem?.butir_snp" id-expression="selectedItem?.id_butir_snp" context="Rujukan kompilasi SNP" />
 
@@ -473,19 +427,9 @@
                         </div>
                     </div>
 
-                    <div class="mt-8 flex justify-end gap-3 border-t border-slate-100 pt-5">
-                        <button type="button" @click="openModal = false"
-                            class="rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-                            Batal
-                        </button>
-
-                        <button type="submit"
-                            class="rounded-xl px-5 py-3 text-sm font-semibold text-white shadow-sm hover:opacity-90"
-                            style="background-color: #2377b9;">
-                            Simpan & Kirim ke Reviu Dewas
-                        </button>
-                    </div>
                 </form>
+                </div>
+                <x-snp-workflow-form-actions form="snp-workflow-kompilasi-form" submit="Simpan dan Kirim ke Reviu Dewas" />
                 </div>
             </div>
         @endif

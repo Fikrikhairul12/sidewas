@@ -2,12 +2,20 @@
     $revision = \App\Services\IsianUnitTahapService::enabled($module);
 @endphp
 <x-app-layout :compact-header="$revision">
-    <div data-workflow-page x-data="reviuBahanPage({ deliverables: '', ubah_tgl: '' })" @keydown.escape.window="openModal = false" class="space-y-6">
+    <div data-workflow-page x-data="reviuBahanPage({ deliverables: '', ubah_tgl: '' })"
+        @if ($grouped) @keydown.escape.window="if (!$event.target.closest?.('dialog[open]')) openModal = false"
+        @else @keydown.escape.window="openModal = false" @endif
+        @class(['snp-workflow' => $grouped, 'space-y-6' => ! $grouped])>
+        @if ($grouped)
+            <x-snp-workflow-header :title="$revision ? 'Kompilasi Tanggapan dan Tindak Lanjut SNP' : 'Kompilasi Tanggapan SNP'"
+                description="Rangkum isian unit kerja dan kirim kompilasi ke reviu Dewas. Kompilasi dapat dikirim sebelum seluruh unit mengisi." />
+        @else
         <div class="rounded-2xl border border-blue-100 bg-white p-6 shadow-sm">
             <p class="text-sm font-semibold text-blue-700">{{ $moduleLabel }}</p>
             <h1 class="mt-2 text-3xl font-bold text-slate-800">Kompilasi {{ $revision ? 'Tanggapan dan Tindak Lanjut' : 'Tanggapan' }} {{ strtoupper($module) }}</h1>
             <p class="mt-2 text-sm text-slate-500">Kompilasi dapat dikirim ke reviu tanpa menunggu seluruh unit kerja mengisi tanggapan.</p>
         </div>
+        @endif
         @if (session('success'))
             <p role="status" class="rounded-xl bg-green-50 p-4 text-green-700">{{ session('success') }}</p>
         @endif
@@ -16,21 +24,31 @@
                 @foreach ($errors->all() as $error)<p>{{ $error }}</p>@endforeach
             </div>
         @endif
+        @unless ($grouped)
         @include('layouts.'.$module.'.partials.filter-lanjutan', [
             'action' => route($module.'.kompilasi.index'), 'statusOptions' => $statusOptions,
-            'pageSize' => $grouped ? $butirs->perPage() : null, 'externalSearch' => $grouped,
             'keywordPlaceholder' => 'Cari nomor surat, ID butir, perihal, atau tanggapan...',
         ])
+        @endunless
         <x-snp-surat-list :paginator="$butirs" :action="route($module.'.kompilasi.index')" :grouped="$grouped">
+        @if ($grouped)
+            <x-slot:filters>
+                @include('layouts.snp.partials.filter-lanjutan', [
+                    'action' => route('snp.kompilasi.index'), 'statusOptions' => $statusOptions,
+                    'embedded' => true, 'externalSearch' => true, 'showDates' => false, 'pageSize' => $butirs->perPage(),
+                ])
+            </x-slot:filters>
+        @endif
         <div @class(['space-y-3' => $grouped, 'overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-sm' => !$grouped])>
             @foreach ($grouped ? $butirs : [['record' => null, 'items' => $butirs]] as $group)
-            <x-snp-surat-card :group="$group" :open="$butirs->count() === 1">
+            <x-snp-surat-card :group="$group" :open="$butirs->count() === 1" :workflow="$grouped">
             <div class="overflow-x-auto">
-                <table class="min-w-full divide-y divide-slate-200">
+                <table @class(['snp-workflow-table' => $grouped, 'min-w-full divide-y divide-slate-200' => ! $grouped])
+                    @if ($grouped) role="table" aria-label="Butir kompilasi {{ $group['record']?->nomor_surat }}" @endif>
                     <thead class="bg-slate-50">
                         <tr>
                             @foreach ([$grouped ? 'Butir SNP' : 'Informasi Surat', 'Tanggapan Unit', 'Hasil Kompilasi', 'Aksi'] as $heading)
-                                <th class="px-6 py-4 text-left text-xs font-bold uppercase text-slate-600">{{ $heading }}</th>
+                                <th @if ($grouped) scope="col" @endif class="px-6 py-4 text-left text-xs font-bold uppercase text-slate-600">{{ $heading }}</th>
                             @endforeach
                         </tr>
                     </thead>
@@ -47,6 +65,10 @@
                                 $unitIds = $butir->butirPics->whereIn('jenis_pic', ['utama', 'pendukung'])->pluck('unit_kerja_id')->filter()->unique();
                                 $responses = $revision ? $snapshotWorkflow->sources($butir) : $workflow->current($butir->tanggapanAktif, $butir);
                                 $answered = $responses->pluck('unit_kerja_id')->filter()->unique();
+                                $canCompile = $workflow->canCompile(auth()->user(), $butir);
+                                $compilationStatus = $compilation?->status ?? 'belum_dikompilasi';
+                                $compilationLabel = $statusOptions[$compilationStatus] ?? $compilation?->status;
+                                $foldUnits = $grouped && $responses->count() > 2;
                                 $payload = [
                                     'preview' => $previewBahan[$butir->id],
                                     'action' => route($module.'.kompilasi.store', $butir), 'putaran_id' => $roundId,
@@ -66,7 +88,8 @@
                             @endif>
                                 <td class="px-6 py-5 align-top">
                                     @if ($grouped)
-                                        <p class="font-bold text-blue-700">{{ $butir->id_butir_snp }}</p>
+                                        <p class="snp-workflow-item-id">{{ $butir->id_butir_snp }}</p>
+                                        <span class="snp-workflow-badge snp-workflow-mobile-status" data-status="{{ $compilationStatus }}">{{ $compilationLabel }}</span>
                                     @else
                                         <p class="font-bold text-blue-700">{{ $butir->record->nomor_surat }}</p>
                                     @endif
@@ -77,16 +100,28 @@
                                         <p class="mt-1 text-xs text-slate-500">Bahan kompilasi terkunci. Tanggapan setelah penutupan tersedia melalui Detail di halaman Tanggapan.</p>
                                     @endif
                                     <p class="mt-2 text-xs text-slate-600">@unless ($grouped){{ $butir->{'id_butir_'.$module} }} · @endunless{{ $stageLabel }}</p>
-                                    @if ($revision)<x-surat-tenggat :record="$butir->record" :stage="$stage" :butir="$butir" />@endif
+                                    @if ($revision)
+                                        <x-surat-tenggat :record="$butir->record" :stage="$stage" :butir="$butir" :show-label="!$grouped || $stage === null" />
+                                    @endif
                                     <x-butir-preview class="mt-3" :content="$butir->{'butir_'.$module}" :butir-id="$butir->{'id_butir_'.$module}" />
                                 </td>
                                 <td class="px-6 py-5 align-top text-sm text-slate-700">
+                                    @if ($grouped)<span class="snp-workflow-mobile-label" aria-hidden="true">Tanggapan Unit</span>@endif
                                     <p class="font-semibold">{{ $answered->intersect($unitIds)->count() }} dari {{ $unitIds->count() }} unit telah menanggapi</p>
+                                    @if ($foldUnits)
+                                        <details class="snp-workflow-unit">
+                                            <summary>Rincian isian unit</summary>
+                                    @endif
                                     @forelse ($responses as $response)
-                                        <details class="mt-3">
+                                        <details @class(['snp-workflow-unit' => $grouped, 'mt-3' => ! $grouped])>
                                             <summary class="cursor-pointer font-semibold">{{ $response->unitKerja?->nama_unit ?? 'Unit pengisi belum teridentifikasi (data lama)' }}</summary>
                                             <p class="mt-2 text-xs text-slate-500">{{ $response->creator?->name ?? '-' }} · {{ $response->created_at?->format('d/m/Y H:i') ?? '-' }}</p>
-                                            <p class="mt-2 whitespace-pre-line">{{ $response->getTable() === 'tb_tindak_lanjut' ? $response->tindak_lanjut : $response->tanggapan }}</p>
+                                            @php($responseContent = $response->getTable() === 'tb_tindak_lanjut' ? $response->tindak_lanjut : $response->tanggapan)
+                                            @if ($grouped)
+                                                <x-rich-content :content="$responseContent" class="mt-2" />
+                                            @else
+                                                <p class="mt-2 whitespace-pre-line">{{ $responseContent }}</p>
+                                            @endif
                                             <p class="mt-2">Deliverables: {{ $response->deliverables ?? '-' }}</p>
                                             @if ($revision && $response->submitted_after_compilation_at !== null)
                                                 <p class="mt-2 text-xs font-semibold text-amber-800">Tidak termasuk kompilasi</p>
@@ -98,18 +133,32 @@
                                     @empty
                                         <p class="mt-3 text-slate-500">Belum ada tanggapan pada putaran ini.</p>
                                     @endforelse
+                                    @if ($foldUnits)</details>@endif
                                 </td>
                                 <td class="px-6 py-5 align-top text-sm">
-                                    <p class="font-semibold text-slate-600">{{ $statusOptions[$compilation?->status ?? 'belum_dikompilasi'] ?? $compilation?->status }}</p>
-                                    <x-rich-content :content="$compilation?->hasil_kompilasi" class="mt-3" />
-                                    <p class="mt-3 whitespace-pre-line">{{ $compilation?->deliverables ?? '-' }}</p>
+                                    @if ($grouped)
+                                        <span class="snp-workflow-mobile-label" aria-hidden="true">Hasil Kompilasi</span>
+                                        <p class="snp-workflow-badge snp-workflow-desktop-status" data-status="{{ $compilationStatus }}">{{ $compilationLabel }}</p>
+                                    @else
+                                        <p class="font-semibold text-slate-600">{{ $compilationLabel }}</p>
+                                    @endif
+                                    @if (! $grouped || $compilation?->hasil_kompilasi || $compilation?->deliverables)
+                                        <x-snp-workflow-preview :enabled="$grouped" :expandable="!$canCompile" label="hasil kompilasi">
+                                            <x-rich-content :content="$compilation?->hasil_kompilasi" :class="!$grouped ? 'mt-3' : ''" />
+                                            <p @class(['whitespace-pre-line', 'mt-2' => $grouped, 'mt-3' => ! $grouped])>{{ $compilation?->deliverables ?? '-' }}</p>
+                                        </x-snp-workflow-preview>
+                                    @elseif ($grouped)
+                                        <p class="mt-2 text-slate-500">Belum ada hasil kompilasi.</p>
+                                    @endif
                                     @if ($compilation?->dokumen)
-                                        <a class="mt-3 inline-block text-blue-700 underline" href="{{ route($module.'.kompilasi.dokumen', $compilation) }}">Dokumen Kompilasi</a>
+                                        <a @class(['inline-block text-blue-700 underline', 'snp-workflow-link mt-2' => $grouped, 'mt-3' => ! $grouped])
+                                            href="{{ route($module.'.kompilasi.dokumen', $compilation) }}">Dokumen Kompilasi</a>
                                     @endif
                                 </td>
                                 <td class="px-6 py-5 align-top">
-                                    @if ($workflow->canCompile(auth()->user(), $butir))
-                                        <button type="button" data-kompilasi-putaran @click="openMaterialModal(@js($payload))" class="rounded-xl bg-amber-500 px-4 py-2 text-sm font-bold text-white">Kompilasi</button>
+                                    @if ($canCompile)
+                                        <button type="button" data-kompilasi-putaran @click="openMaterialModal(@js($payload))"
+                                            @class(['snp-workflow-button snp-workflow-button--primary' => $grouped, 'rounded-xl bg-amber-500 px-4 py-2 text-sm font-bold text-white' => ! $grouped])>Kompilasi</button>
                                     @else
                                         <span class="text-xs text-slate-500">Hanya dapat dibaca</span>
                                     @endif
@@ -128,18 +177,23 @@
             @endunless
         </div>
         </x-snp-surat-list>
-        <div x-show="openModal" x-transition.opacity style="display: none;" class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/60 px-4 py-8">
-            <div class="w-full max-w-3xl rounded-2xl bg-white p-6 shadow-2xl" role="dialog" aria-modal="true" aria-label="Kompilasi tanggapan">
-                <div class="mb-5 flex justify-between gap-4">
+        <div x-show="openModal" style="display: none;" class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/60 px-4 py-8"
+            @if ($grouped) x-transition.opacity.duration.180ms data-snp-workflow-modal x-snp-workflow-modal="openModal"
+            @else x-transition.opacity @endif>
+            <div @class(['snp-workflow-dialog' => $grouped, 'w-full max-w-3xl rounded-2xl bg-white p-6 shadow-2xl' => ! $grouped])
+                role="dialog" aria-modal="true" aria-label="Kompilasi tanggapan">
+                <div @class(['snp-workflow-dialog__header' => $grouped, 'mb-5 flex justify-between gap-4' => ! $grouped])>
                     <div>
                         <h2 class="text-xl font-bold text-slate-800">{{ $revision ? 'Kompilasi Bahan' : 'Kompilasi Tanggapan' }}</h2>
                         <p data-workflow-context class="mt-1 text-sm text-slate-500" x-text="selected.butir_id + ' · ' + selected.round_label"></p>
                         <p class="mt-2 text-sm text-slate-500">Setelah dikirim, hasil kompilasi dikunci sebagai bahan reviu.</p>
                     </div>
-                    <button type="button" @click="openModal = false" aria-label="Tutup modal" class="text-2xl text-slate-500">&times;</button>
+                    <button type="button" @click="openModal = false" aria-label="Tutup modal" @if ($grouped) data-snp-modal-close @endif
+                        @class(['snp-workflow-button' => $grouped, 'text-2xl text-slate-500' => ! $grouped])>&times;</button>
                 </div>
+                @if ($grouped)<div class="snp-workflow-dialog__body">@endif
                 @include('layouts.partials.reviu-bahan-preview', ['showCompilation' => false])
-                <form method="POST" :action="selected.action" enctype="multipart/form-data" data-kompilasi-form>
+                <form method="POST" :action="selected.action" enctype="multipart/form-data" data-kompilasi-form @if ($grouped) id="snp-workflow-kompilasi-form" @endif>
                     @csrf
                     <input type="hidden" name="tahap_kompilasi" :value="selected.tahap_kompilasi ?? 'tanggapan'">
                     @if ($revision)
@@ -166,11 +220,17 @@
                     <label class="mb-2 mt-5 block text-sm font-semibold">Dokumen Kompilasi</label>
                     <input type="file" name="dokumen" accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png" class="w-full rounded-xl border p-3">
                     <p class="mt-1 text-xs text-slate-500">PDF, Word, Excel, JPG, PNG. Maksimal 5 MB.</p>
+                    @unless ($grouped)
                     <div class="mt-6 flex justify-end gap-3">
                         <button type="button" @click="openModal = false" class="rounded-xl border px-4 py-2">Batal</button>
                         <button type="submit" class="rounded-xl bg-blue-700 px-4 py-2 font-semibold text-white">Simpan &amp; Kirim ke Reviu Dewas</button>
                     </div>
+                    @endunless
                 </form>
+                @if ($grouped)
+                    </div>
+                    <x-snp-workflow-form-actions form="snp-workflow-kompilasi-form" submit="Simpan dan Kirim ke Reviu Dewas" />
+                @endif
             </div>
         </div>
     </div>
