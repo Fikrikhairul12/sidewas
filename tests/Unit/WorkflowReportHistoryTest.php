@@ -58,9 +58,8 @@ function reportHistoryFixture(string $module, string $decision): SnpButir|DjsnBu
         test()->patch(route($module.'.reviu.update', $review), [
             'hasil_review' => SnpButirContent::PREFIX.'<p><em>REVIU-PUTARAN-'.$number.'</em></p>',
             'status' => $number < 2 ? 'tindak_lanjut_belum_sesuai' : $decision,
-        ] + ($module === 'snp'
-            ? ($number < 2 ? ['nomor_surat_direksi' => 'DIR/UJI/'.$number] : ['tanggal_reviu' => '2026-10-25'])
-            : []))->assertRedirect()->assertSessionHasNoErrors();
+        ] + ($module === 'snp' ? ['nomor_surat_direksi' => 'DIR/UJI/'.$number, 'tanggal_reviu' => '2026-10-25'] : []))
+            ->assertRedirect()->assertSessionHasNoErrors();
         test()->travel(1)->days();
     }
     $pic = $butir->butirPics()->where('unit_kerja_id', 2)->firstOrFail();
@@ -259,7 +258,7 @@ test('long compilation and review content images and late plain text survive reg
     $reviewContent = SnpButirContent::PREFIX.'<p style="text-align:right"><em>REVIU-AWAL</em></p><p><span style="font-size:24px">'.implode(' ', array_map(fn ($number) => 'REV-'.$number, range(1, 170))).'</span></p><p><img src="'.$reviewImage.'" data-width="100"></p><p><u>REVIU-AKHIR</u></p>';
     $this->patch(route($module.'.reviu.update', $review), [
         'hasil_review' => $reviewContent, 'status' => 'tindak_lanjut_sesuai',
-    ] + ($module === 'snp' ? ['tanggal_reviu' => '2026-10-25'] : []))->assertRedirect()->assertSessionHasNoErrors();
+    ] + ($module === 'snp' ? ['tanggal_reviu' => '2026-10-25', 'nomor_surat_direksi' => 'DIR/UJI'] : []))->assertRedirect()->assertSessionHasNoErrors();
     $this->travel(1)->days();
     $pic = $butir->butirPics()->where('unit_kerja_id', 1)->firstOrFail();
     $plain = 'LITERAL <strong>BUKAN TOOLBAR</strong> '.implode(' ', array_map(fn ($number) => 'LATE-'.$number, range(1, 300)));
@@ -336,9 +335,8 @@ test('changed PIC assignments never rewrite missing units in an earlier round or
         $review = $butir->reviews()->latest('id')->firstOrFail();
         $this->patch(route($module.'.reviu.update', $review), [
             'hasil_review' => 'Hasil '.$number, 'status' => $number === 0 ? 'tindak_lanjut_belum_sesuai' : 'tindak_lanjut_sesuai',
-        ] + ($module === 'snp'
-            ? ($number === 0 ? ['nomor_surat_direksi' => 'DIR/UJI/0'] : ['tanggal_reviu' => '2026-10-25'])
-            : []))->assertRedirect()->assertSessionHasNoErrors();
+        ] + ($module === 'snp' ? ['nomor_surat_direksi' => 'DIR/UJI/'.$number, 'tanggal_reviu' => '2026-10-25'] : []))
+            ->assertRedirect()->assertSessionHasNoErrors();
     }
     $data = app(WorkflowReportHistory::class)->data(['records' => $butir->record->newCollection([$butir->record->fresh()])], $module);
     $rounds = $data['workflowReport']['butirs'][0]['rounds'];

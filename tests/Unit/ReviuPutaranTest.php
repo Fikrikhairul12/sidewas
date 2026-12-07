@@ -53,6 +53,30 @@ test('stage 6A stays inactive by default and the legacy DJSN response flow still
     $this->get(route('djsn.reviu.index'))->assertOk()->assertSee('Dalam Proses Reviu Dewan Pengawas');
 });
 
+test('the legacy SNP review form requires and stores the Direksi letter number for every status', function () {
+    config(['sidewas.reviu_putaran_enabled' => false, 'sidewas.alur_revisi_enabled' => false]);
+    $this->actingAs(workflowUser('super_admin'));
+
+    foreach (['belum_ditanggapi', 'dalam_proses_reviu_dewas', 'dalam_proses_tindak_lanjut_direksi', 'selesai_tuntas'] as $status) {
+        $review = workflowReview('snp', workflowButir('snp'));
+        $url = route('snp.reviu.update', $review);
+        $data = ['status' => $status, 'hasil_review' => 'Hasil reviu'];
+        $this->patchJson($url, $data)->assertUnprocessable()->assertJsonValidationErrors('nomor_surat_direksi');
+        $this->patch($url, $data + ['nomor_surat_direksi' => 'DIR/UJI'])->assertRedirect()->assertSessionHasNoErrors();
+
+        expect($review->fresh()->nomor_surat_direksi)->toBe('DIR/UJI');
+    }
+
+    $index = route('snp.reviu.index');
+    $review = workflowReview('snp', workflowButir('snp'));
+    $this->from($index)->patch(route('snp.reviu.update', $review), ['status' => 'belum_ditanggapi', 'hasil_review' => 'Hasil reviu'])
+        ->assertRedirect($index)->assertSessionHasErrors('nomor_surat_direksi');
+    $this->get($index)->assertOk()
+        ->assertSee('name="nomor_surat_direksi" maxlength="255" required', false)
+        ->assertSee('Nomor Surat dari Direksi DIR/UJI')
+        ->assertSee(trans('validation.required', ['attribute' => 'Nomor Surat dari Direksi']));
+});
+
 test('both modules compile with zero or partial unit responses and create one linked review only after compilation', function (string $module, int $responseCount) {
     $actor = workflowUser('super_admin');
     $this->actingAs($actor);
@@ -101,7 +125,10 @@ test('review authority stays with the existing role and assigned committee inclu
     }
     $this->actingAs($user);
     $allowed = $role === 'super_admin' || ($sameCommittee && in_array($role, ['pic', 'moderator'], true));
-    $patch = $this->patchJson(route($module.'.reviu.update', $review), ['hasil_review' => 'Hasil baru', 'status' => 'belum_ditanggapi', 'komite_id' => 999]);
+    $patch = $this->patchJson(route($module.'.reviu.update', $review), [
+        'hasil_review' => 'Hasil baru', 'status' => 'belum_ditanggapi', 'komite_id' => 999,
+        ...($module === 'snp' ? ['nomor_surat_direksi' => 'DIR/UJI'] : []),
+    ]);
     $upload = $this->postJson(route($module.'.reviu.images.store', $review), ['image' => UploadedFile::fake()->image('reviu.png')]);
     $download = $this->get(route($module.'.reviu.dokumen', $review));
     if ($allowed) {
@@ -155,6 +182,12 @@ test('only four new review values are accepted and decisions reopen or close the
             'status' => $status, 'kompilasi_id' => 999, 'putaran_id' => 999, 'komite_id' => 999,
             ...($module === 'snp' ? ['nomor_surat_direksi' => 'DIR/UJI'] : []),
         ];
+        if ($module === 'snp') {
+            $dataWithoutNumber = ['nomor_surat_direksi' => '   '] + $data + ['tanggal_reviu' => $date];
+            $this->patchJson($url, $dataWithoutNumber)->assertUnprocessable()->assertJsonValidationErrors('nomor_surat_direksi');
+            expect($review->fresh()->nomor_surat_direksi)->toBeNull()
+                ->and($butir->record->fresh()->getRawOriginal())->toBe($before);
+        }
         if ($closesSnpReview) {
             $this->patchJson($url, $data)->assertUnprocessable()->assertJsonValidationErrors('tanggal_reviu');
             $this->patchJson($url, $data + ['tanggal_reviu' => '2026-02-30'])
@@ -165,7 +198,8 @@ test('only four new review values are accepted and decisions reopen or close the
         expect($result->getStatusCode())->toBe(302, $status.': '.$result->getContent());
         expect($review->fresh()->status)->toBe($status)->and($review->fresh()->hasil_review)->toContain('<em>Hasil aman</em>')->not->toContain('script');
         if ($module === 'snp') {
-            expect($review->fresh()->tanggal_reviu?->toDateString())->toBe($closesSnpReview ? $date : null);
+            expect($review->fresh()->tanggal_reviu?->toDateString())->toBe($closesSnpReview ? $date : null)
+                ->and($review->fresh()->nomor_surat_direksi)->toBe('DIR/UJI');
         }
         if ($status === 'tindak_lanjut_belum_sesuai') {
             expect($butir->record->fresh()->status)->toBe('proses_tindak_lanjut_belum_sesuai')
@@ -244,6 +278,7 @@ test('compiled due date proposals are reviewed without changing the original uni
     $this->actingAs(workflowUser('pic_'.$module));
     $this->patch(route($module.'.reviu.update', $review), [
         'hasil_review' => 'Pengajuan disetujui', 'status' => 'belum_ditanggapi', 'status_pengajuan_tgl' => 'disetujui',
+        ...($module === 'snp' ? ['nomor_surat_direksi' => 'DIR/UJI'] : []),
     ])->assertRedirect()->assertSessionHasNoErrors();
     expect($review->kompilasiPutaran->fresh()->status_pengajuan_tgl)->toBe('disetujui')
         ->and($butir->record->fresh()->jth_tempo->format('Y-m-d'))->toBe('2027-02-15');

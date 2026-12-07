@@ -296,9 +296,17 @@ test('Super Admin memperbarui hasil, deliverables, lampiran dan tanggal tanpa me
         ->assertCreated()->json('url');
 
     $correct = route('snp.reviu.correct', $review);
+    $this->patchJson($correct, [
+        'versi_reviu' => app(SnpReviewCorrection::class)->version($review->fresh()),
+        'status' => $old['status'],
+        'hasil_review' => 'Nomor surat kosong',
+    ])->assertUnprocessable()->assertJsonValidationErrors('nomor_surat_direksi');
+    expect($review->fresh()->getRawOriginal())->toBe($old);
+
     $this->patch($correct, [
         'versi_reviu' => app(SnpReviewCorrection::class)->version($review->fresh()),
         'status' => $old['status'],
+        'nomor_surat_direksi' => 'DIR/KOREKSI',
         'hasil_review' => SnpButirContent::PREFIX.'<p>Hasil yang sudah diperbaiki<img src="'.$image.'"></p>',
         'deliverables' => 'Bukti hasil koreksi',
         'dokumen' => UploadedFile::fake()->create('hasil-koreksi.pdf', 7, 'application/pdf'),
@@ -311,6 +319,7 @@ test('Super Admin memperbarui hasil, deliverables, lampiran dan tanggal tanpa me
     expect($content->plain($updated->hasil_review))->toBe('Hasil yang sudah diperbaiki')
         ->and($content->images($updated->hasil_review)[0]['url'])->toBe($image)
         ->and($updated->deliverables)->toBe('Bukti hasil koreksi')
+        ->and($updated->nomor_surat_direksi)->toBe('DIR/KOREKSI')
         ->and($updated->dokumen)->not->toBe($old['dokumen'])
         ->and($updated->dokumen_memo)->not->toBe($old['dokumen_memo'])
         ->and($updated->tanggal_reviu->toDateString())->toBe('2025-12-12')
@@ -327,6 +336,7 @@ test('Super Admin memperbarui hasil, deliverables, lampiran dan tanggal tanpa me
 
     $this->patch($correct, [
         'versi_reviu' => app(SnpReviewCorrection::class)->version($updated),
+        'nomor_surat_direksi' => $updated->nomor_surat_direksi,
         'deliverables' => null,
         'lepas_dokumen_memo' => '1',
     ])->assertRedirect()->assertSessionHasNoErrors();
@@ -351,11 +361,13 @@ test('koreksi lampiran riwayat lama bisa disimpan meski hasil atau tanggal reviu
     $this->patch($correct, [
         'versi_reviu' => app(SnpReviewCorrection::class)->version($review->fresh()),
         'hasil_review' => null,
+        'nomor_surat_direksi' => 'DIR/RIWAYAT',
         'dokumen_memo' => UploadedFile::fake()->create('memo-arsip.pdf', 5, 'application/pdf'),
     ])->assertRedirect()->assertSessionHasNoErrors();
 
     $updated = $review->fresh();
     expect($updated->hasil_review)->toBeNull()
+        ->and($updated->nomor_surat_direksi)->toBe('DIR/RIWAYAT')
         ->and($updated->tanggal_reviu)->toBeNull()
         ->and($updated->status)->toBe('selesai_tuntas')
         ->and($a->fresh()->getRawOriginal())->toBe($before);
@@ -438,6 +450,7 @@ test('koreksi membatalkan putaran kosong dan dapat membukanya kembali tanpa mena
     $this->patch($correct, [
         'versi_reviu' => app(SnpReviewCorrection::class)->version($review->fresh()),
         'hasil_review' => 'Revisi catatan putaran sebelumnya',
+        'nomor_surat_direksi' => $review->fresh()->nomor_surat_direksi,
     ])->assertRedirect()->assertSessionHasNoErrors();
     expect($a->fresh()->getRawOriginal())->toBe($beforeButir)
         ->and($reviewTerakhir->fresh()->getRawOriginal())->toBe($beforeLastReview)
@@ -465,6 +478,18 @@ test('reviu yang dikoreksi ke Belum Ditanggapi dapat diputuskan kembali oleh kom
         ->and($record->fresh()->status)->toBe('proses');
 });
 
+test('reviu lama menampilkan nomor surat Direksi dari putaran lanjutan yang terkait', function (): void {
+    migrateSnpButirWorkflow();
+    [$admin, $record, $butir] = snpWorkflowLetter();
+    $review = snpWorkflowCompile($admin, $butir, $butir->tahapAktif);
+    snpWorkflowDecide($admin, $review, 'tindak_lanjut_belum_sesuai');
+    $review->newQuery()->whereKey($review->id)->update(['nomor_surat_direksi' => null]);
+
+    $this->get(route('snp.reviu.index', ['keyword' => $butir->id_butir_snp]))->assertOk()
+        ->assertSee('Nomor Surat dari Direksi DIR/PUTARAN/'.$review->id);
+    expect($review->fresh()->nomor_surat_direksi)->toBeNull();
+});
+
 test('tombol Edit Reviu membuka formulir lengkap di browser', function (): void {
     migrateSnpButirWorkflow();
     [$admin, $record, $a] = snpWorkflowLetter();
@@ -477,6 +502,7 @@ test('tombol Edit Reviu membuka formulir lengkap di browser', function (): void 
     $version = app(SnpReviewCorrection::class)->version($review->fresh());
     $review->newQuery()->whereKey($review->id)->update([
         'tahap_id' => null, 'status' => 'selesai_tuntas', 'hasil_review' => null, 'tanggal_reviu' => null,
+        'nomor_surat_direksi' => null,
     ]);
     $historyPage = $this->get(route('snp.reviu.index', ['keyword' => $a->id_butir_snp]))->assertOk();
     $manifest = json_decode(file_get_contents(public_path('build/manifest.json')), true, flags: JSON_THROW_ON_ERROR);
@@ -489,6 +515,7 @@ test('tombol Edit Reviu membuka formulir lengkap di browser', function (): void 
             'action' => route('snp.reviu.correct', $review, false),
             'suggestedDate' => app(SuratTanggalService::class)->suggestedDate(),
             'version' => $version,
+            'letterNumber' => 'DIR/PUTARAN/'.$review->id,
             'memo' => route('snp.reviu.dokumen-memo', $review, false),
         ], [
             'kind' => 'correction-history',

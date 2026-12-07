@@ -66,6 +66,7 @@ function tanggalInput(array $f, int $unit = 1): Model
     test()->actingAs($f['users'][$unit])->post($followUp ? route($f['module'].'.tindak-lanjut.store') : route($f['module'].'.tanggapan.store', $f['butir']), [
         'butir_id' => $f['butir']->id, 'tahap_id' => $stage->id, 'isi' => 'Isian unit '.$unit, 'deliverables' => 'Hasil unit',
         'butir_pic_id' => $f['butir']->butirPics()->where('unit_kerja_id', $unit)->firstOrFail()->id,
+        ...($f['module'] === 'snp' ? ['nomor_surat_direksi' => 'DIR/ISIAN/'.$unit] : []),
     ])->assertRedirect()->assertSessionHasNoErrors();
 
     return ($followUp ? $f['butir']->tindakLanjuts() : $f['butir']->tanggapanUnit())->where('tahap_id', $stage->id)->where('unit_kerja_id', $unit)->firstOrFail();
@@ -86,6 +87,7 @@ function tanggalReview(array $f, Model $review, string $status = 'tindak_lanjut_
 {
     test()->actingAs($f['actor'])->patch(route($f['module'].'.reviu.update', $review), array_merge([
         'status' => $status, 'hasil_review' => 'Keputusan reviewer',
+        ...($f['module'] === 'snp' ? ['nomor_surat_direksi' => 'DIR/UJI'] : []),
         ...($status === 'tindak_lanjut_belum_sesuai' ? ['jatuh_tempo_tl' => app(SuratTanggalService::class)->suggestedDate()] : []),
     ], $extra))->assertRedirect()->assertSessionHasNoErrors();
 }
@@ -162,6 +164,7 @@ test('R5 keputusan Belum Sesuai menolak tanggal hilang tidak valid dan alasan ku
     $review = tanggalCompile($f);
     $this->actingAs($f['actor'])->patchJson(route($module.'.reviu.update', $review), array_merge([
         'status' => 'tindak_lanjut_belum_sesuai', 'hasil_review' => 'Perbaiki',
+        ...($module === 'snp' ? ['nomor_surat_direksi' => 'DIR/UJI'] : []),
     ], $extra))->assertUnprocessable()->assertJsonValidationErrors($error);
     expect($f['record']->tahapanProses()->count())->toBe(1)->and($review->fresh()->status)->toBe('belum_ditanggapi');
 })->with(['snp', 'djsn'])->with([
@@ -256,8 +259,11 @@ test('R5 audit gagal membatalkan tanggal putaran dan keputusan', function (strin
         }
     });
     try {
-        $this->actingAs($f['actor'])->patchJson(route($module.'.reviu.update', $review), ['status' => 'tindak_lanjut_belum_sesuai',
-            'hasil_review' => 'Gagal', 'jatuh_tempo_tl' => '2026-11-20', 'alasan_jatuh_tempo' => 'Alasan tanggal'])->assertStatus(500);
+        $this->actingAs($f['actor'])->patchJson(route($module.'.reviu.update', $review), [
+            'status' => 'tindak_lanjut_belum_sesuai',
+            'hasil_review' => 'Gagal', 'jatuh_tempo_tl' => '2026-11-20', 'alasan_jatuh_tempo' => 'Alasan tanggal',
+            ...($module === 'snp' ? ['nomor_surat_direksi' => 'DIR/UJI'] : []),
+        ])->assertStatus(500);
         expect($f['record']->tahapanProses()->count())->toBe(1)->and($review->fresh()->status)->toBe('belum_ditanggapi')
             ->and($review->getConnection()->table('tb_surat_tanggal_riwayat')->count())->toBe(1);
     } finally {
@@ -280,13 +286,15 @@ test('R5 persetujuan tanggal butuh alasan dan tidak boleh mengesahkan tanggal ya
     $f = tanggalFixture($module);
     tanggalReview($f, tanggalCompile($f));
     $review = tanggalCompile($f, ['ubah_tgl' => '2026-11-03', 'alasan_pengajuan_tgl' => 'Mempercepat penyelesaian']);
-    $this->actingAs($f['actor'])->patchJson(route($module.'.reviu.update', $review), [
+    $data = [
         'status' => 'belum_ditanggapi', 'hasil_review' => 'Ditinjau', 'status_pengajuan_tgl' => 'disetujui',
-    ])->assertUnprocessable()->assertJsonValidationErrors('alasan_keputusan_tgl');
+        ...($module === 'snp' ? ['nomor_surat_direksi' => 'DIR/UJI'] : []),
+    ];
+    $this->actingAs($f['actor'])->patchJson(route($module.'.reviu.update', $review), $data)
+        ->assertUnprocessable()->assertJsonValidationErrors('alasan_keputusan_tgl');
     $this->travel(3)->days();
-    $this->patchJson(route($module.'.reviu.update', $review), [
-        'status' => 'belum_ditanggapi', 'hasil_review' => 'Ditinjau', 'status_pengajuan_tgl' => 'disetujui', 'alasan_keputusan_tgl' => 'Tanggal lewat',
-    ])->assertUnprocessable()->assertJsonValidationErrors('status_pengajuan_tgl');
+    $this->patchJson(route($module.'.reviu.update', $review), $data + ['alasan_keputusan_tgl' => 'Tanggal lewat'])
+        ->assertUnprocessable()->assertJsonValidationErrors('status_pengajuan_tgl');
     tanggalReview($f, $review, 'belum_ditanggapi', ['status_pengajuan_tgl' => 'ditolak', 'alasan_keputusan_tgl' => 'Tanggal yang diajukan telah lewat']);
     expect($f['record']->fresh()->tahapAktif->jatuh_tempo->toDateString())->toBe('2026-11-15');
 })->with(['snp', 'djsn']);

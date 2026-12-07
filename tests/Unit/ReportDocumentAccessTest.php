@@ -44,6 +44,7 @@ function bugReportSubmission(array $f, string $label): Model
         'butir_id' => $f['butir']->id, 'tahap_id' => $stage?->id,
         'butir_pic_id' => $f['butir']->butirPics()->where('jenis_pic', 'utama')->firstOrFail()->id,
         'isi' => 'Tanggapan '.$label, 'deliverables' => 'Hasil '.$label,
+        ...($f['module'] === 'snp' ? ['nomor_surat_direksi' => 'DIR/ISIAN'] : []),
         'dokumen' => UploadedFile::fake()->createWithContent('bukti.pdf', bugReportPdf($label)),
     ])->assertRedirect()->assertSessionHasNoErrors();
 
@@ -167,7 +168,10 @@ test('BUG-001 PDF biasa custom dan lampiran reviu memakai tautan login yang dapa
     $this->actingAs($f['actor'])->patch(route($module.'.reviu.update', $f['review']), [
         'status' => 'belum_ditanggapi', 'hasil_review' => 'Catatan pemeriksaan',
         'dokumen' => UploadedFile::fake()->createWithContent('reviu.pdf', bugReportPdf('DOKUMEN REVIU')),
-        ...($module === 'snp' ? ['dokumen_memo' => UploadedFile::fake()->createWithContent('memo.pdf', bugReportPdf('MEMO'))] : []),
+        ...($module === 'snp' ? [
+            'dokumen_memo' => UploadedFile::fake()->createWithContent('memo.pdf', bugReportPdf('MEMO')),
+            'nomor_surat_direksi' => 'DIR/UJI',
+        ] : []),
     ])->assertRedirect()->assertSessionHasNoErrors();
 
     foreach (['cetak', 'cetak-custom'] as $kind) {
@@ -205,13 +209,14 @@ test('BUG-001 salinan dua putaran dan Close tetap dapat dibuka sesudah sumber di
         $this->patch(route($module.'.reviu.update', $review), [
             'hasil_review' => 'Perbaiki', 'status' => 'tindak_lanjut_belum_sesuai',
             'jatuh_tempo_tl' => app(SuratTanggalService::class)->suggestedDate(),
+            ...($module === 'snp' ? ['nomor_surat_direksi' => 'DIR/UJI/'.$number] : []),
         ])->assertRedirect()->assertSessionHasNoErrors();
         bugReportSubmission($f, 'TL '.$number);
         $review = bugReportCompilation($f, 'TL '.$number);
     }
     $this->patch(route($module.'.reviu.update', $review), [
         'hasil_review' => 'Keputusan akhir', 'status' => $decision,
-    ] + ($module === 'snp' ? ['tanggal_reviu' => '2026-10-25'] : []))->assertRedirect()->assertSessionHasNoErrors();
+    ] + ($module === 'snp' ? ['tanggal_reviu' => '2026-10-25', 'nomor_surat_direksi' => 'DIR/UJI/AKHIR'] : []))->assertRedirect()->assertSessionHasNoErrors();
     $this->get($f['url'])->assertOk()->assertContent($oldBytes);
     $data = app(KompilasiBahanReader::class)->read($review->kompilasiPutaran);
     $this->get($data['materials']->sole()['documents']->sole()['url'])->assertOk();

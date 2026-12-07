@@ -34,6 +34,7 @@ class SnpReview extends Model
         'tahap_review',
         'komite_id',
         'hasil_review',
+        'nomor_surat_direksi',
         'deliverables',
         'dokumen',
         'dokumen_memo',

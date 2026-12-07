@@ -67,11 +67,17 @@ try {
             await page.waitForSelector(form + ' input[name="versi_reviu"]');
             assert.equal((await page.$$(form + ' [data-snp-editor]')).length, 1);
             assert.equal(await page.$eval(form, node => node.enctype), 'multipart/form-data');
+            const numberSelector = form + ' [name="nomor_surat_direksi"]';
+            const letterNumber = await page.waitForSelector(numberSelector, { visible: true });
+            assert.equal(await letterNumber.evaluate(input => input.required), true);
+            assert.equal(await letterNumber.evaluate(input => input.value), data.letterNumber ?? '');
 
             if (data.kind === 'correction-history') {
                 assert.equal(await page.$eval('#status-reviu', node => node.disabled), true);
                 assert.ok(await page.$eval(form, node => node.innerText.includes('Status terkunci')));
                 assert.equal(await page.$eval('#tanggal-reviu', node => node.required), false);
+                assert.equal(await letterNumber.evaluate(input => input.validity.valueMissing), true);
+                await letterNumber.type('DIR/RIWAYAT/01');
                 await page.focus(form + ' textarea[name="deliverables"]');
                 await page.keyboard.press('End');
                 await page.keyboard.type(' diperbarui');
@@ -79,6 +85,7 @@ try {
                 assert.equal(posted.status, undefined);
                 assert.equal(posted.hasil_review, '');
                 assert.equal(posted.deliverables, 'Bukti awal diperbarui');
+                assert.equal(posted.nomor_surat_direksi, 'DIR/RIWAYAT/01');
             } else {
                 assert.ok((await page.$eval(form, node => node.action)).endsWith(data.action));
                 assert.equal(await page.$eval('#status-reviu', node => node.value), 'tindak_lanjut_sesuai');
@@ -105,6 +112,7 @@ try {
                 const content = await postData(form);
                 assert.equal(content.status, 'tindak_lanjut_sesuai');
                 assert.equal(content.tanggal_reviu, '2025-12-12');
+                assert.equal(content.nomor_surat_direksi, data.letterNumber);
                 assert.equal(content.jatuh_tempo_tl, undefined);
                 assert.match(content.hasil_review, /Keputusan reviu diperbaiki/);
                 assert.equal(content.deliverables, 'Bukti awal diperbarui');
@@ -114,7 +122,10 @@ try {
 
                 await page.select('#status-reviu', 'tindak_lanjut_belum_sesuai');
                 await page.waitForSelector(form + ' [name="jatuh_tempo_tl"]', { visible: true });
-                const letterNumber = await page.waitForSelector(form + ' [name="nomor_surat_direksi"]', { visible: true });
+                await letterNumber.evaluate(input => {
+                    input.value = '';
+                    input.dispatchEvent(new Event('input', { bubbles: true }));
+                });
                 assert.equal(await letterNumber.evaluate(input => input.validity.valueMissing), true);
                 await letterNumber.type('DIR/KOREKSI/01');
                 const posted = await postData(form);
@@ -133,6 +144,9 @@ try {
             await page.waitForFunction(() => document.querySelector('.tiptap') && !document.querySelector('[data-snp-editor]')._x_dataStack[0].busy);
             await page.click(`${form} .tiptap`);
             await page.type(`${form} .tiptap`, 'Catatan pemeriksaan tanggal');
+            if (kind === 'reviu' && fixture.module === 'snp') {
+                await page.type(form + ' [name="nomor_surat_direksi"]', 'DIR/UJI');
+            }
             if (data.kind === 'initial-compile') {
                 assert.equal((await page.$$(`${form} input[name="ubah_tgl"]`)).length, 0);
             } else if (data.kind === 'open-review') {

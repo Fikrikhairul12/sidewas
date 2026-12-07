@@ -138,7 +138,7 @@ test('materials follow the selected review round through two loops and keep late
     $review = materialPreviewCompile($module, $butir, $compiler, $roundId, 'Kompilasi terbaru');
     $this->patch(route($module.'.reviu.update', $review), [
         'hasil_review' => 'Sesuai', 'status' => 'tindak_lanjut_sesuai',
-    ] + ($module === 'snp' ? ['tanggal_reviu' => '2026-10-25'] : []))->assertSessionHasNoErrors();
+    ] + ($module === 'snp' ? ['tanggal_reviu' => '2026-10-25', 'nomor_surat_direksi' => 'DIR/UJI'] : []))->assertSessionHasNoErrors();
     $late = materialPreviewRespond($module, $butir, $writers[2], $roundId, 'Kelengkapan terlambat');
     $snapshot = materialPreviewSnapshot($module);
     $preview = $service->forReview($review->fresh(), $compiler);
@@ -233,6 +233,7 @@ test('date approval by the reviewer does not replace the compilation author or o
     $this->travel(1)->days();
     $this->actingAs($reviewer)->patch(route($module.'.reviu.update', $review), [
         'hasil_review' => 'Masih dipelajari', 'status' => 'belum_ditanggapi', 'status_pengajuan_tgl' => 'disetujui',
+        ...($module === 'snp' ? ['nomor_surat_direksi' => 'DIR/UJI'] : []),
     ])->assertRedirect()->assertSessionHasNoErrors();
     expect($review->kompilasiPutaran->fresh()->updated_by)->toBe($reviewer->id);
     $preview = app(ReviuBahanPreviewService::class)->forReview($review->fresh(), $reviewer);

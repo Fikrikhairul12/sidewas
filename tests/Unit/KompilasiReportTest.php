@@ -55,6 +55,7 @@ function compiledReportInput(array $f, int $unit, string $content, bool $documen
         'butir_id' => $f['butir']->id, 'tahap_id' => $stage?->id,
         'butir_pic_id' => $f['butir']->butirPics()->where('unit_kerja_id', $unit)->firstOrFail()->id,
         'isi' => $content, 'deliverables' => 'HASIL-UNIT-'.$unit,
+        ...($f['module'] === 'snp' ? ['nomor_surat_direksi' => 'DIR/ISIAN/'.$unit] : []),
         ...($document ? ['dokumen' => UploadedFile::fake()->create('sumber.pdf', 1, 'application/pdf')] : []),
     ])->assertRedirect()->assertSessionHasNoErrors();
 
@@ -78,7 +79,7 @@ function compiledReportDecide(array $f, Model $review, string $status, string $b
     test()->actingAs($f['actor'])->patch(route($f['module'].'.reviu.update', $review), [
         'hasil_review' => $body, 'status' => $status,
         ...($status === 'tindak_lanjut_belum_sesuai' ? ['jatuh_tempo_tl' => app(SuratTanggalService::class)->suggestedDate()] : []),
-        ...($f['module'] === 'snp' ? ['tanggal_reviu' => '2026-10-25'] : []),
+        ...($f['module'] === 'snp' ? ['tanggal_reviu' => '2026-10-25', 'nomor_surat_direksi' => 'DIR/UJI'] : []),
     ])->assertRedirect()->assertSessionHasNoErrors();
 }
 
@@ -337,6 +338,7 @@ test('R6 gambar bahan dan tanggal saat kompilasi tetap utuh setelah sumber dihap
     $this->actingAs($f['actor'])->patch(route($module.'.reviu.update', $review), [
         'hasil_review' => 'Perubahan tanggal disetujui', 'status' => 'belum_ditanggapi',
         'status_pengajuan_tgl' => 'disetujui', 'alasan_keputusan_tgl' => 'Tambahan waktu diberikan reviewer',
+        ...($module === 'snp' ? ['nomor_surat_direksi' => 'DIR/UJI'] : []),
     ])->assertRedirect()->assertSessionHasNoErrors();
     Storage::disk('local')->delete($path);
     foreach ([false, true] as $custom) {

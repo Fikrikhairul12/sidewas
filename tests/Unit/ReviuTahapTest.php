@@ -188,6 +188,7 @@ test('R4 kewenangan komite lama tetap berlaku untuk baca tulis dan unggah', func
     $user = workflowUser($role === 'super_admin' ? $role : $role.'_'.$module);
     $response = $this->actingAs($user)->patchJson(route($module.'.reviu.update', $review), [
         'status' => 'belum_ditanggapi', 'hasil_review' => 'Uji kewenangan',
+        ...($module === 'snp' ? ['nomor_surat_direksi' => 'DIR/UJI'] : []),
     ]);
     $allowed ? $response->assertRedirect() : $response->assertForbidden();
     $response = $this->postJson(route($module.'.reviu.images.store', $review), ['image' => UploadedFile::fake()->image('gambar.png')]);

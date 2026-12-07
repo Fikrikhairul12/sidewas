@@ -114,7 +114,7 @@ class ReviuPutaranController extends Controller
             $query->with(['tahapProses', 'butir.record.tahapanProses', 'kompilasiPutaran.bahan', 'riwayatTanggal']);
         }
         if ($module === 'snp' && SnpButirWorkflow::enabled()) {
-            $query->with(['butir.tahapAktif', 'butir.kompilasis', 'butir.reviews', 'butir.tindakLanjuts', 'butir.butirPics']);
+            $query->with(['butir.tahapAktif', 'butir.kompilasis', 'butir.reviews', 'butir.tindakLanjuts', 'butir.butirPics', 'butir.record.tahapanProses.putaranAsal']);
             if ($request->input('status') === ReviuStatus::BelumDitanggapi->value) {
                 $query->whereHas('butir', fn (Builder $butir) => $butir->whereNull('closed_review_id')
                     ->whereColumn('tb_butir_snp.tahap_aktif_id', 'tb_review.tahap_id'));
@@ -164,10 +164,7 @@ class ReviuPutaranController extends Controller
         ];
         if ($review instanceof SnpReview) {
             $rules['dokumen_memo'] = $rules['dokumen'];
-            $rules['nomor_surat_direksi'] = [
-                'exclude_unless:status,'.ReviuStatus::TindakLanjutBelumSesuai->value,
-                'required', 'string', 'max:255',
-            ];
+            $rules['nomor_surat_direksi'] = ['required', 'string', 'max:255'];
             $rules['tanggal_reviu'] = [
                 'exclude_unless:status,'.implode(',', SnpReview::CLOSING_STATUSES),
                 'required',

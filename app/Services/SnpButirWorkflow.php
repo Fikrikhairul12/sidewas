@@ -144,6 +144,18 @@ class SnpButirWorkflow
         return $round;
     }
 
+    public function reviewLetterNumber(SnpReview $review): ?string
+    {
+        $number = $review->nomor_surat_direksi;
+        if (filled($number) || $review->status !== ReviuStatus::TindakLanjutBelumSesuai->value) {
+            return $number;
+        }
+
+        $followUp = $review->butir?->record?->tahapanProses->firstWhere('kunci_asal', 'reviu:'.$review->id);
+
+        return $followUp !== null && $this->ownsFollowUp($review, $followUp) ? $followUp->putaranAsal->nomor_surat_direksi : null;
+    }
+
     public function cancellableFollowUp(SnpReview $review): ?SuratTahap
     {
         $butir = $review->butir;

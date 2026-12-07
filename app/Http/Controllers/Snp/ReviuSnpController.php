@@ -199,7 +199,7 @@ class ReviuSnpController extends Controller
             'lepas_dokumen' => ['sometimes', 'boolean'],
             'lepas_dokumen_memo' => ['sometimes', 'boolean'],
             'status' => ['sometimes', 'required', Rule::enum(ReviuStatus::class)],
-            'nomor_surat_direksi' => ['nullable', 'string', 'max:255'],
+            'nomor_surat_direksi' => ['required', 'string', 'max:255'],
             'tanggal_reviu' => ['nullable', 'date_format:Y-m-d'],
             'jatuh_tempo_tl' => ['nullable', 'date_format:Y-m-d'],
             'alasan_jatuh_tempo' => ['nullable', 'string', 'max:2000'],
@@ -243,6 +243,7 @@ class ReviuSnpController extends Controller
 
         $validated = $request->validate([
             'hasil_review' => ['required', 'string'],
+            'nomor_surat_direksi' => ['required', 'string', 'max:255'],
             'deliverables' => ['nullable', 'string'],
             'dokumen' => ['nullable', 'file', 'mimes:pdf,doc,docx,xls,xlsx,png,jpg,jpeg', 'max:5120'],
             'dokumen_memo' => ['nullable', 'file', 'mimes:pdf,doc,docx,xls,xlsx,png,jpg,jpeg', 'max:5120'],
@@ -251,7 +252,7 @@ class ReviuSnpController extends Controller
                 'in:belum_ditanggapi,dalam_proses_reviu_dewas,dalam_proses_tindak_lanjut_direksi,selesai_tuntas',
             ],
             'status_pengajuan_tgl' => ['nullable', 'in:pending,disetujui,ditolak'],
-        ]);
+        ], [], ['nomor_surat_direksi' => 'Nomor Surat dari Direksi']);
 
         $validated['hasil_review'] = app(SnpButirContent::class)->normalize(
             $validated['hasil_review'], $review->butir->record->id, 'snp', 'hasil_review', 'Hasil reviu'
@@ -285,6 +286,7 @@ class ReviuSnpController extends Controller
 
             $review->update([
                 'hasil_review' => $validated['hasil_review'],
+                'nomor_surat_direksi' => $validated['nomor_surat_direksi'],
                 'deliverables' => $validated['deliverables'] ?? null,
                 'dokumen' => $dokumenPath,
                 'dokumen_memo' => $dokumenMemoPath,

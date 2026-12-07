@@ -59,13 +59,14 @@ test('reviewers can upload and save rich results without perekaman write access 
     $url = $this->postJson($uploadRoute, ['image' => UploadedFile::fake()->image('review.png')])->assertCreated()->json('url');
     $this->postJson(route($module.'.butir-images.store', $butir->record), ['image' => UploadedFile::fake()->image('perekaman.png')])->assertForbidden();
     $value = SnpButirContent::PREFIX.'<p style="text-align:right"><em>REVIU</em><span style="font-size:24px">Besar</span></p><ol><li><p>Poin</p></li></ol><p><img src="'.$url.'" data-width="25"></p><script>bad()</script>';
-    $this->patch(route($module.'.reviu.update', $review), ['hasil_review' => $value, 'status' => 'belum_ditanggapi'])->assertSessionHasNoErrors()->assertRedirect();
+    $data = ['status' => 'belum_ditanggapi'] + ($module === 'snp' ? ['nomor_surat_direksi' => 'DIR/UJI'] : []);
+    $this->patch(route($module.'.reviu.update', $review), $data + ['hasil_review' => $value])->assertSessionHasNoErrors()->assertRedirect();
     expect($review->fresh()->hasil_review)->toContain('<em>REVIU</em>', 'font-size:24px', '<ol>', 'data-width="25"')->not->toContain('script');
     $this->get($url)->assertOk();
     $page = $this->get(route($module.'.reviu.index'))->assertOk()->assertSee('name="hasil_review"', false)->assertSee('<em>REVIU</em>', false)->assertDontSee('&lt;p', false);
     expect(str_contains(str_replace('\\/', '/', $page->getContent()), $module.'/reviu/'.$review->id.'/gambar'))->toBeTrue();
     $legacy = "Teks lama <literal> & asli\nBaris dua";
-    $this->patch(route($module.'.reviu.update', $review), ['hasil_review' => $legacy, 'status' => 'belum_ditanggapi'])->assertSessionHasNoErrors();
+    $this->patch(route($module.'.reviu.update', $review), $data + ['hasil_review' => $legacy])->assertSessionHasNoErrors();
     expect($review->fresh()->hasil_review)->toBe($legacy);
     $this->get(route($module.'.reviu.index'))->assertSee('Teks lama &lt;literal&gt; &amp; asli', false);
 })->with(['snp', 'djsn']);
@@ -101,7 +102,10 @@ test('review rich results reject empty content foreign images unsafe files unaut
         $this->postJson($uploadRoute, ['image' => $file])->assertUnprocessable()->assertJsonValidationErrors('image');
     }
     foreach ([SnpButirContent::PREFIX.'<p><br></p>', SnpButirContent::PREFIX.'<img src="/'.$module.'/perekaman/999/gambar/12345678-1234-1234-1234-123456789abc.png">', str_repeat('x', 500001)] as $invalid) {
-        $this->patch(route($module.'.reviu.update', $review), ['hasil_review' => $invalid, 'status' => 'belum_ditanggapi'])->assertSessionHasErrors('hasil_review');
+        $this->patch(route($module.'.reviu.update', $review), [
+            'hasil_review' => $invalid, 'status' => 'belum_ditanggapi',
+            ...($module === 'snp' ? ['nomor_surat_direksi' => 'DIR/UJI'] : []),
+        ])->assertSessionHasErrors('hasil_review');
     }
     expect($review->fresh()->hasil_review)->toBe('Reviu lama');
     $review->update(['komite_id' => 2]);

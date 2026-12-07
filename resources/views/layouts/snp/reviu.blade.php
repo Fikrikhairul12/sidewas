@@ -2,7 +2,7 @@
     <div x-data="{
         openModal: false,
         openDetailModal: false,
-        selectedReview: null,
+        selectedReview: {},
         detailRecord: null,
         selectedDetailButirId: null,
         detailSearch: '',
@@ -72,6 +72,10 @@
                 {{ session('error') }}
             </div>
         @endif
+
+        @error('nomor_surat_direksi')
+            <p role="alert" class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{{ $message }}</p>
+        @enderror
 
         {{-- FILTER --}}
         @include('layouts.snp.partials.filter-lanjutan', [
@@ -186,6 +190,7 @@
                                                         str_replace('_', ' ', $reviewAktif?->status ?? 'belum_ditanggapi'),
                                                     ),
                                                     'hasil_review' => $reviewAktif?->hasil_review,
+                                                    'nomor_surat_direksi' => $reviewAktif?->nomor_surat_direksi,
                                                     'review_deliverables' => $reviewAktif?->deliverables,
                                                     'komite' => $reviewAktif?->komite?->kode_komite ?? '-',
                                                     'selesai' => $reviewAktif?->status === 'selesai_tuntas',
@@ -303,6 +308,9 @@
                                         style="background-color: #2377b9;">
                                         {{ ucwords(str_replace('_', ' ', $review->status)) }}
                                     </span>
+                                    @if (filled($review->nomor_surat_direksi))
+                                        <p class="mt-2 text-xs text-slate-600">Nomor Surat dari Direksi {{ $review->nomor_surat_direksi }}</p>
+                                    @endif
 
                                     <p class="mt-4 text-xs font-bold uppercase tracking-wide text-slate-500">
                                         Hasil Reviu
@@ -342,6 +350,7 @@
                                                     butir_snp: @js($review->butir?->butir_snp),
                                                     tahap_review: @js($review->tahap_review),
                                                     status: @js($review->status),
+                                                    nomor_surat_direksi: @js($review->nomor_surat_direksi ?? ''),
                                                     status_pengajuan_tgl: @js($kompilasi?->status_pengajuan_tgl ?? 'pending'),
                                                     hasil_review: @js($review->hasil_review ?? ''),
                                                     record_id: {{ $review->butir?->record?->id ?? 'null' }},
@@ -493,6 +502,13 @@
                                     <p class="font-bold text-slate-600">Komite</p>
                                     <p class="text-slate-700" x-text="selectedDetailButir.komite"></p>
 
+                                    <template x-if="selectedDetailButir.nomor_surat_direksi">
+                                        <div class="contents">
+                                            <p class="font-bold text-slate-600">Nomor Surat dari Direksi</p>
+                                            <p class="text-slate-700" x-text="selectedDetailButir.nomor_surat_direksi"></p>
+                                        </div>
+                                    </template>
+
                                     <p class="font-bold text-slate-600">Hasil Reviu</p>
                                     <x-rich-content content-expression="selectedDetailButir.hasil_review" class="leading-relaxed text-slate-700" />
 
@@ -555,6 +571,11 @@
                     @method('PATCH')
 
                     <div class="grid gap-5">
+                        <div>
+                            <label for="nomor-surat-direksi" class="mb-2 block text-sm font-semibold text-slate-700">Nomor Surat dari Direksi</label>
+                            <input id="nomor-surat-direksi" type="text" name="nomor_surat_direksi" maxlength="255" required
+                                x-model="selectedReview.nomor_surat_direksi" class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
+                        </div>
                         <div>
                             <label class="mb-2 block text-sm font-semibold text-slate-700">
                                 Hasil Reviu

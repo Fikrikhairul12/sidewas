@@ -153,6 +153,9 @@ class ReviuTahapService
                     'hasil_review' => app(SnpButirContent::class)->normalize($data['hasil_review'], $butir->record->id, $this->inputs->module($review), 'hasil_review', 'Hasil reviu'),
                     'deliverables' => $data['deliverables'] ?? null, 'status' => $status->value, 'updated_by' => $user->id,
                 ]);
+                if ($review instanceof SnpReview && isset($data['nomor_surat_direksi'])) {
+                    $review->nomor_surat_direksi = $data['nomor_surat_direksi'];
+                }
                 if ($review instanceof SnpReview && isset($data['tanggal_reviu'])) {
                     $review->tanggal_reviu = $data['tanggal_reviu'];
                 }

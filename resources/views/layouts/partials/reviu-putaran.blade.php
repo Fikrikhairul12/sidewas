@@ -34,6 +34,9 @@
                             @php
                                 $materials = $previewBahan[$review->id];
                                 $perButir = $module === 'snp' && \App\Services\SnpButirWorkflow::enabled();
+                                $nomorSuratDireksi = $perButir
+                                    ? app(\App\Services\SnpButirWorkflow::class)->reviewLetterNumber($review)
+                                    : ($module === 'snp' ? $review->nomor_surat_direksi : null);
                                 $correction = $perButir ? app(\App\Services\SnpReviewCorrection::class) : null;
                                 $canCorrect = $correction?->canCorrect(auth()->user(), $review) ?? false;
                                 $revised = \App\Services\IsianUnitTahapService::enabled($module);
@@ -50,6 +53,7 @@
                                     'butir_id' => $review->{'id_butir_'.$module}, 'butir' => $butirContent,
                                     'round_label' => $roundLabel, 'record_id' => $review->butir?->record?->id,
                                     'status' => $review->status, 'hasil_review' => $review->hasil_review ?? '', 'deliverables' => $review->deliverables ?? '',
+                                    'nomor_surat_direksi' => $nomorSuratDireksi ?? '',
                                     'tanggal_reviu' => $module === 'snp' ? $review->tanggal_reviu?->toDateString() : null,
                                     'compilation' => $materials['compilation']['content'] ?? '', 'compilation_deliverables' => $materials['compilation']['deliverables'] ?? '',
                                     'ubah_tgl' => $compilation?->ubah_tgl?->format('d/m/Y'),
@@ -136,6 +140,9 @@
                                 </td>
                                 <td class="px-6 py-5 align-top text-sm">
                                     <p class="font-semibold text-blue-700">{{ \App\Enums\ReviuStatus::labelFor($review->status) }}</p>
+                                    @if (filled($nomorSuratDireksi))
+                                        <p class="mt-2 text-xs text-slate-600">Nomor Surat dari Direksi {{ $nomorSuratDireksi }}</p>
+                                    @endif
                                     @if ($revised && (!$perButir || $review->status === \App\Enums\ReviuStatus::TindakLanjutBelumSesuai->value))
                                         @php($penetapan = $review->riwayatTanggal->where('jenis', 'penetapan_tindak_lanjut'))
                                         @foreach ($perButir ? $penetapan->take(-1) : $penetapan as $tanggal)
@@ -195,6 +202,11 @@
                         </template>
                     @endif
                     <x-butir-preview class="mb-5" content-expression="selected.butir" id-expression="selected.butir_id" />
+                    @if ($module === 'snp')
+                        <label for="nomor-surat-direksi" class="mb-2 block text-sm font-semibold">Nomor Surat dari Direksi</label>
+                        <input id="nomor-surat-direksi" type="text" name="nomor_surat_direksi" maxlength="255" required
+                            x-model="selected.nomor_surat_direksi" class="mb-5 w-full rounded-xl border-slate-300">
+                    @endif
                     <label class="mb-2 block text-sm font-semibold">Hasil Reviu</label>
                     <x-snp-butir-editor name="hasil_review" label="Hasil Reviu" :module="$module"
                         content-expression="selected.hasil_review" record-expression="selected.record_id"
@@ -253,12 +265,6 @@
                                     :required="!selected.is_correction || selected.status !== selected.status_awal || selected.has_review_date"
                                     class="w-full rounded-xl border-slate-300">
                             </div>
-                        </template>
-                        <template x-if="selected.status === 'tindak_lanjut_belum_sesuai' && (!selected.is_correction || selected.status !== selected.status_awal)">
-                            <label class="mt-5 block text-sm font-semibold">Nomor Surat dari Direksi
-                                <input type="text" name="nomor_surat_direksi" maxlength="255" required
-                                    x-model="selected.nomor_surat_direksi" class="mt-2 w-full rounded-xl border-slate-300">
-                            </label>
                         </template>
                     @endif
                     @if (\App\Services\IsianUnitTahapService::enabled($module))

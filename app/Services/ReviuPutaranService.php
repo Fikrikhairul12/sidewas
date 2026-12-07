@@ -186,6 +186,9 @@ class ReviuPutaranService
                     'deliverables' => $data['deliverables'] ?? null,
                     'status' => ReviuStatus::from($data['status'])->value, 'updated_by' => $user->id,
                 ]);
+                if ($review instanceof SnpReview && isset($data['nomor_surat_direksi'])) {
+                    $review->nomor_surat_direksi = $data['nomor_surat_direksi'];
+                }
                 if ($review instanceof SnpReview && isset($data['tanggal_reviu'])) {
                     $review->tanggal_reviu = $data['tanggal_reviu'];
                 }

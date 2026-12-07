@@ -150,7 +150,10 @@ test('two complete rejections keep every round separate and retain the rejected 
         $review = loopingCompile($module, $first, $compiler, $roundId, 'Kompilasi putaran '.$number);
         if ($number) {
             expect($first->record->fresh()->status)->toBe('proses_tindak_lanjut_belum_sesuai');
-            $this->actingAs($reviewer)->patch(route($module.'.reviu.update', $review), ['hasil_review' => 'Menunggu keputusan', 'status' => 'belum_ditanggapi'])->assertRedirect()->assertSessionHasNoErrors();
+            $this->actingAs($reviewer)->patch(route($module.'.reviu.update', $review), [
+                'hasil_review' => 'Menunggu keputusan', 'status' => 'belum_ditanggapi',
+                ...($module === 'snp' ? ['nomor_surat_direksi' => 'DIR/UJI'] : []),
+            ])->assertRedirect()->assertSessionHasNoErrors();
             expect($first->record->fresh()->status)->toBe('proses_tindak_lanjut_belum_sesuai');
         }
         $round = loopingReject($module, $review, $reviewer, 'Hasil reviu putaran '.$number);

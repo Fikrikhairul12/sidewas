@@ -57,12 +57,18 @@ try {
             assert.deepEqual(await page.$$eval('#status-reviu option', nodes => nodes.map(node => node.value)), fixture.statuses);
             assert.equal(await page.$eval('#status-reviu', node => node.disabled), false);
             assert.equal(await page.$eval(form + ' input[name="dokumen"]', node => node.disabled), false);
-            await page.select('#status-reviu', 'tindak_lanjut_belum_sesuai');
-            const number = await page.$(form + ' input[name="nomor_surat_direksi"]');
-            if (number) {
-                assert.equal(await number.evaluate(input => input.required), true);
-                await number.type('DIR/UJI');
+            const numberSelector = form + ' input[name="nomor_surat_direksi"]';
+            if (data.action.startsWith('/snp/')) {
+                for (const status of fixture.statuses) {
+                    await page.select('#status-reviu', status);
+                    const number = await page.waitForSelector(numberSelector, { visible: true });
+                    assert.equal(await number.evaluate(input => input.required && input.validity.valueMissing), true, status);
+                }
+                await page.type(numberSelector, 'DIR/UJI');
+            } else {
+                assert.equal(await page.$(numberSelector), null);
             }
+            await page.select('#status-reviu', 'tindak_lanjut_belum_sesuai');
             assert.ok(await page.$eval('[data-compilation-preview]', node => node.innerText.includes('Kompilasi sumber')));
         }
         const posted = await page.$eval(form, node => {
@@ -78,7 +84,10 @@ try {
             if (data.stageId !== undefined) assert.equal(posted.tahap_id, String(data.stageId ?? ''));
             if (data.roundId !== undefined) assert.equal(posted.putaran_id, String(data.roundId ?? ''));
         }
-        else assert.equal(posted.status, 'tindak_lanjut_belum_sesuai');
+        else {
+            assert.equal(posted.status, 'tindak_lanjut_belum_sesuai');
+            assert.equal(posted.nomor_surat_direksi, data.action.startsWith('/snp/') ? 'DIR/UJI' : undefined);
+        }
         assert.deepEqual(errors, [], 'The modal and toolbar must run without Alpine errors');
         if (fixture.screenshot && data.kind === 'reviu') await page.screenshot({ path: fixture.screenshot });
         if (data.screenshot) await page.screenshot({ path: data.screenshot });
