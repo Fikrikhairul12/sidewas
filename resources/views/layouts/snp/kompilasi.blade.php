@@ -42,6 +42,10 @@
 
             <div x-show="openFilter" x-transition class="border-t border-blue-50 px-6 py-5" style="display: none;">
                 <form method="GET" action="{{ route('snp.kompilasi.index') }}">
+                    <input type="hidden" name="per_page" value="{{ $kompilasiItems->perPage() }}">
+                    @if (request()->filled('keyword'))
+                        <input type="hidden" name="keyword" value="{{ request('keyword') }}">
+                    @endif
                     <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                         <div>
                             <label class="mb-2 block text-sm font-medium text-slate-700">Tahap Kompilasi</label>
@@ -118,16 +122,10 @@
                             </select>
                         </div>
 
-                        <div class="md:col-span-2 xl:col-span-3">
-                            <label class="mb-2 block text-sm font-medium text-slate-700">Kata Kunci</label>
-                            <input type="text" name="keyword" value="{{ request('keyword') }}"
-                                placeholder="Cari ID SNP, ID butir, nomor surat, perihal, tanggapan, tindak lanjut..."
-                                class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
-                        </div>
                     </div>
 
                     <div class="mt-5 flex justify-end gap-3">
-                        <a href="{{ route('snp.kompilasi.index') }}"
+                        <a href="{{ route('snp.kompilasi.index', ['per_page' => $kompilasiItems->perPage()]) }}"
                             class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
                             Reset
                         </a>
@@ -142,22 +140,15 @@
             </div>
         </div>
 
-        <div class="overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-sm">
-            <div class="border-b border-blue-50 px-6 py-5">
-                <h2 class="text-lg font-bold text-slate-800">
-                    Daftar Kompilasi SNP
-                </h2>
-                <p class="mt-1 text-sm text-slate-500">
-                    Data muncul setelah seluruh PIC Unit mengisi tanggapan atau minimal satu tindak lanjut.
-                </p>
-            </div>
-
+        <x-snp-surat-list :paginator="$kompilasiItems" :action="route('snp.kompilasi.index')">
+            @foreach ($kompilasiItems as $group)
+            <x-snp-surat-card :group="$group" :open="$kompilasiItems->count() === 1">
             <div class="overflow-x-auto">
                 <table class="min-w-full divide-y divide-slate-200">
                     <thead class="bg-slate-50">
                         <tr>
                             <th class="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-slate-600">
-                                Informasi SNP
+                                Butir SNP
                             </th>
                             <th class="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-slate-600">
                                 Data PIC Unit
@@ -172,7 +163,7 @@
                     </thead>
 
                     <tbody class="divide-y divide-slate-200 bg-white">
-                        @forelse ($kompilasiItems as $item)
+                        @foreach ($group['items'] as $item)
                             @php
                                 $butir = $item->butir;
                                 $record = $butir?->record;
@@ -186,36 +177,14 @@
                                     $item->tahap === 'tanggapan' ? 'tanggapan lainnya' : 'tindak lanjut lainnya';
                             @endphp
 
-                            <tr class="hover:bg-blue-50/40">
+                            <tr class="hover:bg-blue-50/40"
+                                data-snp-butir-search="{{ $butir->id_butir_snp.' '.app(\App\Services\SnpButirContent::class)->plain($butir->butir_snp) }}"
+                                x-show="matchesButir($el)">
                                 <td class="px-6 py-6 align-top">
                                     <p class="text-xs font-bold" style="color: #2377b9;">
-                                        {{ $record?->id_snp ?? '-' }}
+                                        {{ $butir->id_butir_snp }}
                                     </p>
-
-                                    <p class="mt-2 text-xs text-slate-700">
-                                        Nomor: {{ $record?->nomor_surat ?? '-' }}
-                                    </p>
-
-                                    <p class="mt-1 text-xs text-slate-700">
-                                        Tanggal Surat:
-                                        {{ $record?->tanggal_surat ? \Carbon\Carbon::parse($record->tanggal_surat)->format('d/m/Y') : '-' }}
-                                    </p>
-
-                                    <p class="mt-1 text-xs text-slate-700">
-                                        Perihal: {{ $record?->perihal_surat ?? '-' }}
-                                    </p>
-
-                                    <div class="mt-4 rounded-xl border border-slate-100 bg-white p-4">
-                                        <p class="text-xs font-bold uppercase tracking-wide text-slate-500">
-                                            Butir SNP
-                                        </p>
-
-                                        <p class="mt-2 text-xs font-bold" style="color: #2377b9;">
-                                            {{ $butir?->id_butir_snp ?? '-' }}
-                                        </p>
-
-                                        <x-snp-butir-preview class="mt-3" :content="$butir?->butir_snp ?? ''" :butir-id="$butir?->id_butir_snp ?? ''" context="Kompilasi SNP" />
-                                    </div>
+                                    <x-snp-butir-preview class="mt-3" :content="$butir->butir_snp" :butir-id="$butir->id_butir_snp" context="Kompilasi SNP" />
 
                                     <div class="mt-4">
                                         <p class="text-xs font-bold uppercase tracking-wide text-slate-500">
@@ -405,37 +374,14 @@
                                     </div>
                                 </td>
                             </tr>
-                        @empty
-                            <tr>
-                                <td colspan="4" class="px-6 py-12 text-center">
-                                    <p class="text-sm font-semibold text-slate-600">
-                                        Belum ada data yang siap dikompilasi.
-                                    </p>
-                                    <p class="mt-1 text-xs text-slate-400">
-                                        Kompilasi tanggapan muncul setelah butir dibuat. Kompilasi tindak lanjut muncul setelah reviu tanggapan membuka tahap tindak lanjut.
-                                    </p>
-                                </td>
-                            </tr>
-                        @endforelse
+                        @endforeach
                     </tbody>
                 </table>
             </div>
 
-            <div
-                class="flex flex-col gap-3 border-t border-slate-100 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
-                <p class="text-sm text-slate-500">
-                    Menampilkan
-                    <span class="font-semibold text-slate-700">{{ $kompilasiItems->firstItem() ?? 0 }}</span>
-                    -
-                    <span class="font-semibold text-slate-700">{{ $kompilasiItems->lastItem() ?? 0 }}</span>
-                    dari
-                    <span class="font-semibold text-slate-700">{{ $kompilasiItems->total() }}</span>
-                    entri
-                </p>
-
-                @include('layouts.partials.compact-pagination', ['paginator' => $kompilasiItems])
-            </div>
-        </div>
+            </x-snp-surat-card>
+            @endforeach
+        </x-snp-surat-list>
 
         @if ($canCreateKompilasi)
             <div x-show="openModal" x-transition.opacity

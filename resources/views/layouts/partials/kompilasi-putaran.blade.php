@@ -18,20 +18,24 @@
         @endif
         @include('layouts.'.$module.'.partials.filter-lanjutan', [
             'action' => route($module.'.kompilasi.index'), 'statusOptions' => $statusOptions,
+            'pageSize' => $grouped ? $butirs->perPage() : null, 'externalSearch' => $grouped,
             'keywordPlaceholder' => 'Cari nomor surat, ID butir, perihal, atau tanggapan...',
         ])
-        <div class="overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-sm">
+        <x-snp-surat-list :paginator="$butirs" :action="route($module.'.kompilasi.index')" :grouped="$grouped">
+        <div @class(['space-y-3' => $grouped, 'overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-sm' => !$grouped])>
+            @foreach ($grouped ? $butirs : [['record' => null, 'items' => $butirs]] as $group)
+            <x-snp-surat-card :group="$group" :open="$butirs->count() === 1">
             <div class="overflow-x-auto">
                 <table class="min-w-full divide-y divide-slate-200">
                     <thead class="bg-slate-50">
                         <tr>
-                            @foreach (['Informasi Surat', 'Tanggapan Unit', 'Hasil Kompilasi', 'Aksi'] as $heading)
+                            @foreach ([$grouped ? 'Butir SNP' : 'Informasi Surat', 'Tanggapan Unit', 'Hasil Kompilasi', 'Aksi'] as $heading)
                                 <th class="px-6 py-4 text-left text-xs font-bold uppercase text-slate-600">{{ $heading }}</th>
                             @endforeach
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
-                        @forelse ($butirs as $butir)
+                        @forelse ($group['items'] as $butir)
                             @php
                                 $butirWorkflow = app(\App\Services\IsianUnitTahapService::class);
                                 $perButir = $butirWorkflow->usesButirWorkflow($butir);
@@ -56,16 +60,23 @@
                                         + ($revision ? ['tahap_id' => $stage?->id, 'tahap_kompilasi' => $stageType] : []), false),
                                 ];
                             @endphp
-                            <tr>
+                            <tr @if ($grouped)
+                                data-snp-butir-search="{{ $butir->id_butir_snp.' '.app(\App\Services\SnpButirContent::class)->plain($butir->butir_snp) }}"
+                                x-show="matchesButir($el)"
+                            @endif>
                                 <td class="px-6 py-5 align-top">
-                                    <p class="font-bold text-blue-700">{{ $butir->record->nomor_surat }}</p>
+                                    @if ($grouped)
+                                        <p class="font-bold text-blue-700">{{ $butir->id_butir_snp }}</p>
+                                    @else
+                                        <p class="font-bold text-blue-700">{{ $butir->record->nomor_surat }}</p>
+                                    @endif
                                     @if ($perButir && $butir->closed_review_id)
                                         <p class="mt-2 text-xs font-semibold text-blue-700">Butir ditutup · {{ app(\App\Services\SnpButirWorkflow::class)->closedLabel($butir) }}</p>
                                     @elseif (!$perButir && $butir->record->closed_at)
                                         <p class="mt-2 text-xs font-semibold text-blue-700">Close: {{ \App\Enums\SuratStatus::labelFor($butir->record->status) }} · {{ $butir->record->closed_at->format('d/m/Y H:i') }}.</p>
                                         <p class="mt-1 text-xs text-slate-500">Bahan kompilasi terkunci. Tanggapan setelah penutupan tersedia melalui Detail di halaman Tanggapan.</p>
                                     @endif
-                                    <p class="mt-2 text-xs text-slate-600">{{ $butir->{'id_butir_'.$module} }} · {{ $stageLabel }}</p>
+                                    <p class="mt-2 text-xs text-slate-600">@unless ($grouped){{ $butir->{'id_butir_'.$module} }} · @endunless{{ $stageLabel }}</p>
                                     @if ($revision)<x-surat-tenggat :record="$butir->record" :stage="$stage" :butir="$butir" />@endif
                                     <x-butir-preview class="mt-3" :content="$butir->{'butir_'.$module}" :butir-id="$butir->{'id_butir_'.$module}" />
                                 </td>
@@ -110,8 +121,13 @@
                     </tbody>
                 </table>
             </div>
-            <div class="border-t p-4">@include('layouts.partials.compact-pagination', ['paginator' => $butirs])</div>
+            </x-snp-surat-card>
+            @endforeach
+            @unless ($grouped)
+                <div class="border-t p-4">@include('layouts.partials.compact-pagination', ['paginator' => $butirs])</div>
+            @endunless
         </div>
+        </x-snp-surat-list>
         <div x-show="openModal" x-transition.opacity style="display: none;" class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/60 px-4 py-8">
             <div class="w-full max-w-3xl rounded-2xl bg-white p-6 shadow-2xl" role="dialog" aria-modal="true" aria-label="Kompilasi tanggapan">
                 <div class="mb-5 flex justify-between gap-4">

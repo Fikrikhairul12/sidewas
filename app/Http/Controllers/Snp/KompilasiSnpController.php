@@ -15,8 +15,8 @@ use App\Models\UnitKerja;
 use App\Models\User;
 use App\Services\ReviuPutaranService;
 use App\Services\SnpButirContent;
+use App\Services\SnpSuratIndex;
 use Illuminate\Http\Request;
-use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -195,19 +195,7 @@ class KompilasiSnpController extends Controller
             })
             ->values();
 
-        $page = LengthAwarePaginator::resolveCurrentPage();
-        $perPage = 2;
-
-        $kompilasiItems = new LengthAwarePaginator(
-            $items->forPage($page, $perPage)->values(),
-            $items->count(),
-            $perPage,
-            $page,
-            [
-                'path' => $request->url(),
-                'query' => $request->query(),
-            ]
-        );
+        $kompilasiItems = app(SnpSuratIndex::class)->paginateItems($items, $request);
 
         $clusters = SnpCluster::with('subClusters')->orderBy('nama_cluster')->get();
         $direktorats = Direktorat::orderBy('nama_direktorat')->get();

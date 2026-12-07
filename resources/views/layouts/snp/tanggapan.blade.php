@@ -46,6 +46,7 @@
         @include('layouts.snp.partials.filter-lanjutan', [
             'action' => route('snp.tanggapan.index'),
             'pageSize' => $butirs->perPage(),
+            'externalSearch' => true,
             'statusOptions' => [
                 'belum' => 'Belum Ditanggapi',
                 'sudah' => 'Sudah Ditanggapi',
@@ -53,29 +54,13 @@
             'keywordPlaceholder' => 'Cari ID SNP, ID butir, nomor surat, perihal, isi butir, atau tanggapan...',
         ])
 
-        {{-- TABLE --}}
-        <div class="overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-sm">
-            <div
-                class="flex flex-col gap-3 border-b border-blue-50 px-6 py-5 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                    <h2 class="text-lg font-bold text-slate-800">
-                        Daftar Butir SNP
-                    </h2>
-                    <p class="mt-1 text-sm text-slate-500">
-                        Satu tanggapan per unit, per butir, per putaran. Edit tanggapan melalui Detail.
-                    </p>
-                </div>
-
-                <x-pagination-size :paginator="$butirs" :options="$pageSizeOptions" :action="route('snp.tanggapan.index')" />
-            </div>
-
+        <x-snp-surat-list :paginator="$butirs" :action="route('snp.tanggapan.index')">
+            @foreach ($butirs as $group)
+            <x-snp-surat-card :group="$group" :open="$butirs->count() === 1" :show-document="true">
             <div class="overflow-x-auto">
                 <table class="min-w-full divide-y divide-slate-200">
                     <thead class="bg-slate-50">
                         <tr>
-                            <th class="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-slate-600">
-                                Informasi SNP
-                            </th>
                             <th class="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-slate-600">
                                 Butir SNP
                             </th>
@@ -92,7 +77,7 @@
                     </thead>
 
                     <tbody class="divide-y divide-slate-200 bg-white">
-                        @forelse ($butirs as $butir)
+                        @foreach ($group['items'] as $butir)
                             @php
                                 $responseState = $responseStates[$butir->id];
                                 $picUtama = $butir->butirPics->where('jenis_pic', 'utama')->first();
@@ -103,45 +88,9 @@
                                 $detailTanggapanPayload = $responseState['detail'];
                             @endphp
 
-                            <tr class="hover:bg-blue-50/40">
-                                <td class="px-6 py-6 align-top">
-                                    <p class="text-xs font-bold" style="color: #2377b9;">
-                                        {{ $butir->record?->id_snp ?? '-' }}
-                                    </p>
-
-                                    <p class="mt-2 text-xs text-slate-700">
-                                        Nomor: {{ $butir->record?->nomor_surat ?? '-' }}
-                                    </p>
-
-                                    <p class="mt-1 text-xs text-slate-700">
-                                        Tanggal:
-                                        {{ $butir->record?->tanggal_surat ? \Carbon\Carbon::parse($butir->record->tanggal_surat)->format('d/m/Y') : '-' }}
-                                    </p>
-
-                                    <p
-                                        class="mt-3 max-w-sm text-xs font-medium uppercase leading-relaxed text-slate-800">
-                                        {{ $butir->record?->perihal_surat ?? '-' }}
-                                    </p>
-
-                                    <div class="mt-4">
-                                        <p class="text-xs font-bold uppercase tracking-wide text-slate-500">
-                                            Dokumen Surat
-                                        </p>
-
-                                        @if ($butir->record?->dokumen)
-                                            <a href="{{ route('snp.perekaman.dokumen', $butir->record->id) }}"
-                                                class="mt-2 inline-flex rounded-lg px-3 py-2 text-xs font-bold text-white hover:opacity-90"
-                                                style="background-color: #2377b9;">
-                                                Download Dokumen
-                                            </a>
-                                        @else
-                                            <p class="mt-1 text-xs text-slate-400">
-                                                -
-                                            </p>
-                                        @endif
-                                    </div>
-                                </td>
-
+                            <tr class="hover:bg-blue-50/40"
+                                data-snp-butir-search="{{ $butir->id_butir_snp.' '.app(\App\Services\SnpButirContent::class)->plain($butir->butir_snp) }}"
+                                x-show="matchesButir($el)">
                                 <td class="px-6 py-6 align-top">
                                     <p class="text-xs font-bold" style="color: #2377b9;">
                                         {{ $butir->id_butir_snp }}
@@ -281,34 +230,14 @@
                                     </div>
                                 </td>
                             </tr>
-                        @empty
-                            <tr>
-                                <td colspan="5" class="px-6 py-12 text-center">
-                                    <p class="text-sm font-semibold text-slate-600">
-                                        Belum ada butir SNP yang dapat ditanggapi.
-                                    </p>
-                                </td>
-                            </tr>
-                        @endforelse
+                        @endforeach
                     </tbody>
                 </table>
             </div>
 
-            <div
-                class="flex flex-col gap-3 border-t border-slate-100 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
-                <p class="text-sm text-slate-500">
-                    Menampilkan
-                    <span class="font-semibold text-slate-700">{{ $butirs->firstItem() ?? 0 }}</span>
-                    -
-                    <span class="font-semibold text-slate-700">{{ $butirs->lastItem() ?? 0 }}</span>
-                    dari
-                    <span class="font-semibold text-slate-700">{{ $butirs->total() }}</span>
-                    entri
-                </p>
-
-                @include('layouts.partials.compact-pagination', ['paginator' => $butirs])
-            </div>
-        </div>
+            </x-snp-surat-card>
+            @endforeach
+        </x-snp-surat-list>
 
         @include('layouts.partials.tanggapan-unit-detail', ['module' => 'snp', 'moduleLabel' => 'SNP'])
 

@@ -1,0 +1,38 @@
+.snp-surat-card > summary::-webkit-details-marker { display: none; }
+
+.snp-surat-card td {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 639px) {
+    .snp-workspace main:has([data-snp-surat-list]) {
+        padding-inline: 1rem;
+    }
+
+    .snp-surat-card table,
+    .snp-surat-card table > tbody,
+    .snp-surat-card table > tbody > tr,
+    .snp-surat-card table > tbody > tr > td {
+        display: block;
+    }
+
+    .snp-surat-card table > thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+
+    .snp-surat-card table > tbody > tr {
+        padding: 0.75rem 1rem;
+    }
+
+    .snp-surat-card table > tbody > tr > td {
+        max-width: none;
+        padding: 0.375rem 0;
+    }
+
+    .snp-surat-pagination nav :is(a, span) { padding-inline: 0.625rem; }
+}

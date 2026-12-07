@@ -1,6 +1,6 @@
 <?php
 
-test('snp kompilasi paginates two rows and sorts newest items first', function () {
+test('snp kompilasi groups sorted items by surat before pagination', function () {
     $rootPath = dirname(__DIR__, 2);
 
     $controller = file_get_contents($rootPath.'/app/Http/Controllers/Snp/KompilasiSnpController.php');
@@ -8,7 +8,7 @@ test('snp kompilasi paginates two rows and sorts newest items first', function (
     $pagination = file_get_contents($rootPath.'/resources/views/layouts/partials/compact-pagination.blade.php');
 
     expect($controller)
-        ->toContain('$perPage = 2;')
+        ->toContain('->paginateItems(')
         ->toContain('->sortByDesc(function ($item) {')
         ->toContain('$item->kompilasi?->updated_at?->timestamp')
         ->toContain('$latestUnitInput')
@@ -16,9 +16,7 @@ test('snp kompilasi paginates two rows and sorts newest items first', function (
 
     expect($view)
         ->not->toContain('{{ $kompilasiItems->links() }}')
-        ->toContain('{{ $kompilasiItems->firstItem() ?? 0 }}')
-        ->toContain('{{ $kompilasiItems->lastItem() ?? 0 }}')
-        ->toContain("@include('layouts.partials.compact-pagination', ['paginator' => \$kompilasiItems])")
+        ->toContain('<x-snp-surat-list :paginator="$kompilasiItems"')
         ->toContain('$visibleDataUnit = $item->data_unit->take(2);')
         ->toContain('$remainingDataUnitCount')
         ->toContain('tanggapan lainnya')
@@ -38,25 +36,17 @@ test('snp pages use compact pagination window', function () {
             file_get_contents($rootPath.'/resources/views/layouts/snp/perekaman.blade.php'),
             'records',
         ],
-        'tanggapan' => [
-            file_get_contents($rootPath.'/resources/views/layouts/snp/tanggapan.blade.php'),
-            'butirs',
-        ],
         'tindak lanjut' => [
             file_get_contents($rootPath.'/resources/views/layouts/snp/tindak-lanjut.blade.php'),
             'tindakLanjutRows',
-        ],
-        'reviu' => [
-            file_get_contents($rootPath.'/resources/views/layouts/snp/reviu.blade.php'),
-            'reviews',
         ],
         'report' => [
             file_get_contents($rootPath.'/resources/views/layouts/snp/report/index.blade.php'),
             'records',
         ],
-        'kompilasi' => [
-            file_get_contents($rootPath.'/resources/views/layouts/snp/kompilasi.blade.php'),
-            'kompilasiItems',
+        'surat list' => [
+            file_get_contents($rootPath.'/resources/views/components/snp-surat-list.blade.php'),
+            'paginator',
         ],
     ];
 

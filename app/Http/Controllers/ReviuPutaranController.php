@@ -17,6 +17,7 @@ use App\Services\KompilasiTahapService;
 use App\Services\ReviuBahanPreviewService;
 use App\Services\ReviuPutaranService;
 use App\Services\SnpButirWorkflow;
+use App\Services\SnpSuratIndex;
 use App\Services\SuratAwalStatusService;
 use App\Services\SuratTanggalService;
 use Illuminate\Database\Eloquent\Builder;
@@ -65,11 +66,13 @@ class ReviuPutaranController extends Controller
                 default => $query->whereRaw('0 = 1'),
             };
         }
-        $butirs = $query->latest('id')->paginate(2)->withQueryString();
+        $grouped = $module === 'snp';
+        $butirs = $grouped ? app(SnpSuratIndex::class)->paginate($query, $request) : $query->latest('id')->paginate(2)->withQueryString();
+        $visibleButirs = $grouped ? SnpSuratIndex::items($butirs) : $butirs->getCollection();
 
         return view('layouts.partials.kompilasi-putaran', $this->viewData($module) + [
-            'butirs' => $butirs, 'workflow' => $this->workflow, 'snapshotWorkflow' => app(KompilasiTahapService::class),
-            'previewBahan' => $butirs->getCollection()->mapWithKeys(fn ($butir): array => [$butir->id => $this->preview->forCompilation($butir, $request->user())])->all(),
+            'butirs' => $butirs, 'grouped' => $grouped, 'workflow' => $this->workflow, 'snapshotWorkflow' => app(KompilasiTahapService::class),
+            'previewBahan' => $visibleButirs->mapWithKeys(fn ($butir): array => [$butir->id => $this->preview->forCompilation($butir, $request->user())])->all(),
             'statusOptions' => ['belum_dikompilasi' => 'Belum Dikompilasi', 'dalam_proses_reviu_dewas' => 'Dalam Proses Reviu Dewas'],
         ]);
     }
@@ -132,11 +135,13 @@ class ReviuPutaranController extends Controller
             }
         }
 
-        $reviews = $query->latest('id')->paginate(2)->withQueryString();
+        $grouped = $module === 'snp';
+        $reviews = $grouped ? app(SnpSuratIndex::class)->paginate($query, $request) : $query->latest('id')->paginate(2)->withQueryString();
+        $visibleReviews = $grouped ? SnpSuratIndex::items($reviews) : $reviews->getCollection();
 
         return view('layouts.partials.reviu-putaran', $this->viewData($module) + [
-            'reviews' => $reviews,
-            'previewBahan' => $reviews->getCollection()->mapWithKeys(fn ($review): array => [$review->id => $this->preview->forReview($review, $request->user())])->all(),
+            'reviews' => $reviews, 'grouped' => $grouped,
+            'previewBahan' => $visibleReviews->mapWithKeys(fn ($review): array => [$review->id => $this->preview->forReview($review, $request->user())])->all(),
             'workflow' => $this->workflow, 'statusOptions' => ReviuStatus::options(),
         ]);
     }

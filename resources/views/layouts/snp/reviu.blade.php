@@ -76,6 +76,8 @@
         {{-- FILTER --}}
         @include('layouts.snp.partials.filter-lanjutan', [
             'action' => route('snp.reviu.index'),
+            'pageSize' => $reviews->perPage(),
+            'externalSearch' => true,
             'statusOptions' => [
                 'belum_ditanggapi' => 'Belum Ditanggapi',
                 'dalam_proses_reviu_dewas' => 'Dalam Proses Reviu Dewas',
@@ -86,23 +88,15 @@
                 'Cari ID SNP, ID butir, nomor surat, perihal, tanggapan, tindak lanjut, atau hasil reviu...',
         ])
 
-        {{-- DAFTAR REVIU Tanggapan & Tindak Lanjut SNP --}}
-        <div class="overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-sm">
-            <div class="border-b border-blue-50 px-6 py-5">
-                <h2 class="text-lg font-bold text-slate-800">
-                    Daftar Reviu Tanggapan & Tindak Lanjut SNP
-                </h2>
-                <p class="mt-1 text-sm text-slate-500">
-                    Data yang ditampilkan adalah reviu tanggapan dan reviu tindak lanjut sesuai komite user.
-                </p>
-            </div>
-
+        <x-snp-surat-list :paginator="$reviews" :action="route('snp.reviu.index')">
+            @foreach ($reviews as $group)
+            <x-snp-surat-card :group="$group" :open="$reviews->count() === 1">
             <div class="overflow-x-auto">
                 <table class="min-w-full divide-y divide-slate-200">
                     <thead class="bg-slate-50">
                         <tr>
                             <th class="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-slate-600">
-                                Informasi Tanggapan & Tindak Lanjut SNP
+                                Butir SNP
                             </th>
                             <th class="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-slate-600">
                                 Tahap Reviu
@@ -117,7 +111,7 @@
                     </thead>
 
                     <tbody class="divide-y divide-slate-200 bg-white">
-                        @forelse ($reviews as $review)
+                        @foreach ($group['items'] as $review)
                             @php
                                 $record = $review->butir?->record;
 
@@ -202,18 +196,12 @@
                                 ];
                             @endphp
 
-                            <tr class="hover:bg-blue-50/40">
+                            <tr class="hover:bg-blue-50/40"
+                                data-snp-butir-search="{{ $review->id_butir_snp.' '.app(\App\Services\SnpButirContent::class)->plain($review->butir->butir_snp) }}"
+                                x-show="matchesButir($el)">
                                 <td class="px-6 py-6 align-top">
                                     <p class="text-xs font-bold" style="color: #2377b9;">
-                                        {{ $record?->id_snp ?? '-' }}
-                                    </p>
-
-                                    <p class="mt-2 text-xs text-slate-700">
-                                        Nomor: {{ $record?->nomor_surat ?? '-' }}
-                                    </p>
-
-                                    <p class="mt-1 text-xs text-slate-700">
-                                        Butir: {{ $review->id_butir_snp }}
+                                        {{ $review->id_butir_snp }}
                                     </p>
 
                                     <x-snp-butir-preview class="mt-3" :content="$review->butir?->butir_snp ?? ''" :butir-id="$review->id_butir_snp" context="Reviu SNP" />
@@ -368,34 +356,14 @@
                                     </div>
                                 </td>
                             </tr>
-                        @empty
-                            <tr>
-                                <td colspan="4" class="px-6 py-12 text-center">
-                                    <p class="text-sm font-semibold text-slate-600">
-                                        Belum ada data reviu tanggapan.
-                                    </p>
-                                </td>
-                            </tr>
-                        @endforelse
+                        @endforeach
                     </tbody>
                 </table>
             </div>
 
-            <div
-                class="flex flex-col gap-3 border-t border-slate-100 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
-                <p class="text-sm text-slate-500">
-                    Menampilkan
-                    <span class="font-semibold text-slate-700">{{ $reviews->firstItem() ?? 0 }}</span>
-                    -
-                    <span class="font-semibold text-slate-700">{{ $reviews->lastItem() ?? 0 }}</span>
-                    dari
-                    <span class="font-semibold text-slate-700">{{ $reviews->total() }}</span>
-                    entri
-                </p>
-
-                @include('layouts.partials.compact-pagination', ['paginator' => $reviews])
-            </div>
-        </div>
+            </x-snp-surat-card>
+            @endforeach
+        </x-snp-surat-list>
 
         {{-- Modal Detail Surat Reviu --}}
         <div x-show="openDetailModal" x-transition.opacity

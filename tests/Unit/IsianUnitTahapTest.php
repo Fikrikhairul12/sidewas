@@ -77,7 +77,8 @@ test('R2 satu tanggapan awal per unit termasuk akun dan penugasan PIC yang berbe
         $this->actingAs($f['colleague'])->post($route, stageUnitPayload($f, $pic))->assertSessionHasErrors('butir_pic_id');
     }
     $page = $this->get(route($module.'.tanggapan.index'))->assertOk()->assertDontSee('data-beri-isian="'.$f['butir']->id.'"', false);
-    $state = $page->viewData('entries')->first()['state'];
+    $entry = $page->viewData('entries')->first();
+    $state = ($module === 'snp' ? $entry['items']->first() : $entry)['state'];
     expect($state['history'][0]['items'][0]['can_edit'])->toBeTrue();
     $this->patch(route($module.'.tanggapan.update', $response), ['isi' => 'Perubahan rekan satu unit', 'deliverables' => 'Hasil edit'])->assertRedirect()->assertSessionHasNoErrors();
     expect($response->fresh()->created_by)->toBe($f['a']->id)
@@ -262,15 +263,16 @@ test('R2 filter isian mengikuti unit dan pencarian tidak mencampur tahap awal de
     $this->actingAs($f['b'])->get(route($module.'.tindak-lanjut.index', ['status' => 'belum']))->assertViewHas('entries', fn ($rows): bool => $rows->total() === 1);
 })->with(['snp', 'djsn']);
 
-test('Tanggapan SNP memilih jumlah butir per halaman dan mempertahankan filter', function (bool $useStages) {
+test('Tanggapan SNP memilih jumlah surat per halaman dan mempertahankan filter', function (bool $useStages) {
     config(['sidewas.alur_revisi_enabled' => $useStages]);
     $this->actingAs(workflowUser('admin_snp'));
 
     $keyword = 'Butir untuk pagination';
     $butir = workflowButir('snp');
     $butir->update(['butir_snp' => $keyword]);
+    $sibling = $butir->record->butirSnp()->create(['butir_snp' => $keyword]);
     for ($index = 0; $index < 50; $index++) {
-        $butir->newQuery()->create(['id_snp' => $butir->id_snp, 'butir_snp' => $keyword]);
+        workflowButir('snp')->update(['butir_snp' => $keyword]);
     }
     workflowButir('snp');
 
@@ -279,7 +281,7 @@ test('Tanggapan SNP memilih jumlah butir per halaman dan mempertahankan filter',
     $filters = ['keyword' => $keyword, 'status' => 'belum'];
 
     $this->get(route($route))->assertOk()
-        ->assertSee('Butir per halaman')
+        ->assertSee('Surat per halaman')
         ->assertSee('value="10" selected', false)
         ->assertViewHas($viewKey, fn ($items): bool => $items->perPage() === 10 && $items->count() === 10 && $items->total() === 52);
 
@@ -290,7 +292,7 @@ test('Tanggapan SNP memilih jumlah butir per halaman dan mempertahankan filter',
     $firstPage = $this->get(route($route, $filters + ['per_page' => 50]))->assertOk()
         ->assertViewHas($viewKey, fn ($items): bool => $items->perPage() === 50 && $items->count() === 50);
 
-    $this->get($firstPage->viewData($viewKey)->nextPageUrl())->assertOk()
+    $secondPage = $this->get($firstPage->viewData($viewKey)->nextPageUrl())->assertOk()
         ->assertSee('value="50" selected', false)
         ->assertSee('type="hidden" name="per_page" value="50"', false)
         ->assertSee('type="hidden" name="keyword" value="'.$keyword.'"', false)
@@ -298,6 +300,10 @@ test('Tanggapan SNP memilih jumlah butir per halaman dan mempertahankan filter',
         ->assertDontSee('name="page"', false)
         ->assertSee('href="'.route($route, ['per_page' => 50]).'"', false)
         ->assertViewHas($viewKey, fn ($items): bool => $items->currentPage() === 2 && $items->perPage() === 50 && $items->count() === 1);
+    $group = $secondPage->viewData($viewKey)->first();
+    expect($group['record']->id_snp)->toBe($butir->id_snp)
+        ->and($group['butirCount'])->toBe(2)
+        ->and($group['items']->pluck($useStages ? 'butir.id' : 'id')->all())->toBe([$sibling->id, $butir->id]);
 
     foreach ([100, ['25']] as $invalidSize) {
         $this->get(route($route, ['per_page' => $invalidSize]))->assertOk()
@@ -313,7 +319,9 @@ test('R2 sumber dengan unit tak terbukti tetap terbaca dan menunggu rekonsiliasi
     $db->table('tb_tanggapan')->update(['unit_kerja_id' => null, 'butir_pic_id' => null]);
     $page = $this->actingAs($f['b'])->get(route($module.'.tanggapan.index'))->assertOk()->assertSee('Riwayat perlu rekonsiliasi')
         ->assertDontSee('data-beri-isian=', false);
-    expect($page->viewData('entries')->first()['state']['history'][0]['items'][0]['isi'])->toBe('Jawaban unit A');
+    $entry = $page->viewData('entries')->first();
+    $state = ($module === 'snp' ? $entry['items']->first() : $entry)['state'];
+    expect($state['history'][0]['items'][0]['isi'])->toBe('Jawaban unit A');
     $this->post(route($module.'.tanggapan.store', $f['butir']), stageUnitPayload($f, $f['picB']))->assertSessionHasErrors('tahap_id');
     expect($db->table('tb_tanggapan')->count())->toBe(1);
 })->with(['snp', 'djsn']);

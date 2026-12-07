@@ -15,18 +15,22 @@
         @endif
         @include('layouts.'.$module.'.partials.filter-lanjutan', [
             'action' => route($module.'.reviu.index'), 'statusOptions' => $statusOptions,
+            'pageSize' => $grouped ? $reviews->perPage() : null, 'externalSearch' => $grouped,
             'keywordPlaceholder' => 'Cari nomor surat, ID butir, kompilasi, atau hasil reviu...',
         ])
-        <div class="overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-sm">
+        <x-snp-surat-list :paginator="$reviews" :action="route($module.'.reviu.index')" :grouped="$grouped">
+        <div @class(['space-y-3' => $grouped, 'overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-sm' => !$grouped])>
+            @foreach ($grouped ? $reviews : [['record' => null, 'items' => $reviews]] as $group)
+            <x-snp-surat-card :group="$group" :open="$reviews->count() === 1">
             <div class="overflow-x-auto">
                 <table class="min-w-full divide-y divide-slate-200">
                     <thead class="bg-slate-50"><tr>
-                        @foreach (['Informasi Surat', 'Bahan Reviu', 'Hasil Reviu', 'Aksi'] as $heading)
+                        @foreach ([$grouped ? 'Butir SNP' : 'Informasi Surat', 'Bahan Reviu', 'Hasil Reviu', 'Aksi'] as $heading)
                             <th class="px-6 py-4 text-left text-xs font-bold uppercase text-slate-600">{{ $heading }}</th>
                         @endforeach
                     </tr></thead>
                     <tbody class="divide-y divide-slate-100">
-                        @forelse ($reviews as $review)
+                        @forelse ($group['items'] as $review)
                             @php
                                 $materials = $previewBahan[$review->id];
                                 $perButir = $module === 'snp' && \App\Services\SnpButirWorkflow::enabled();
@@ -76,14 +80,24 @@
                                     ]);
                                 }
                             @endphp
-                            <tr>
+                            <tr @if ($grouped)
+                                data-snp-butir-search="{{ $review->id_butir_snp.' '.app(\App\Services\SnpButirContent::class)->plain($butirContent) }}"
+                                x-show="matchesButir($el)"
+                            @endif>
                                 <td class="px-6 py-5 align-top">
-                                    <p class="font-bold text-blue-700">{{ $materials['letter_number'] ?? $review->butir?->record?->nomor_surat }}</p>
-                                    <p class="mt-2 text-xs text-slate-600">{{ $review->{'id_butir_'.$module} }} · {{ $roundLabel }}</p>
+                                    @if ($grouped)
+                                        <p class="font-bold text-blue-700">{{ $review->id_butir_snp }}</p>
+                                        <p class="mt-2 text-xs text-slate-600">{{ $roundLabel }}</p>
+                                    @else
+                                        <p class="font-bold text-blue-700">{{ $materials['letter_number'] ?? $review->butir?->record?->nomor_surat }}</p>
+                                        <p class="mt-2 text-xs text-slate-600">{{ $review->{'id_butir_'.$module} }} · {{ $roundLabel }}</p>
+                                    @endif
                                     @if ($perButir ? (int) $review->tahap_id !== (int) $review->butir?->tahap_aktif_id : $review->putaran?->archived_at)
                                         <p class="mt-2 text-xs font-semibold text-slate-500">{{ $canCorrect ? 'Putaran sebelumnya' : 'Putaran lama (terkunci)' }}</p>
                                     @endif
-                                    <p class="mt-2 text-xs text-slate-600">Status Surat: {{ $perButir ? \App\Services\SnpButirWorkflow::statusLabel($review->butir?->record?->status) : \App\Enums\SuratStatus::labelFor($review->butir?->record?->status) }}</p>
+                                    @unless ($grouped)
+                                        <p class="mt-2 text-xs text-slate-600">Status Surat: {{ \App\Enums\SuratStatus::labelFor($review->butir?->record?->status) }}</p>
+                                    @endunless
                                     @if ($perButir && $review->butir?->closed_review_id)
                                         <p class="mt-2 text-xs font-semibold text-blue-700">Butir ditutup · {{ app(\App\Services\SnpButirWorkflow::class)->closedLabel($review->butir) }}</p>
                                     @elseif (!$perButir && $review->butir?->record?->closed_at)
@@ -154,8 +168,13 @@
                     </tbody>
                 </table>
             </div>
-            <div class="border-t p-4">@include('layouts.partials.compact-pagination', ['paginator' => $reviews])</div>
+            </x-snp-surat-card>
+            @endforeach
+            @unless ($grouped)
+                <div class="border-t p-4">@include('layouts.partials.compact-pagination', ['paginator' => $reviews])</div>
+            @endunless
         </div>
+        </x-snp-surat-list>
         <div x-show="openModal" x-transition.opacity style="display: none;" class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/60 px-4 py-8">
             <div class="w-full max-w-3xl rounded-2xl bg-white p-6 shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="judul-dialog-reviu">
                 <div class="mb-5 flex justify-between gap-4">

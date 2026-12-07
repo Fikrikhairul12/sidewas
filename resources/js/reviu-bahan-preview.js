@@ -1,8 +1,12 @@
 export function reviuBahanPage(initialSelected = {}) {
+    let page;
     return {
         openModal: false,
         selected: initialSelected,
         previewIndex: 0,
+        init() {
+            page = this.$el;
+        },
         get previewResponses() {
             return this.selected.preview?.responses ?? [];
         },
@@ -17,7 +21,7 @@ export function reviuBahanPage(initialSelected = {}) {
             this.previewIndex = 0;
             this.openModal = true;
             this.$nextTick(() => {
-                this.$root.querySelectorAll('input[type="file"]').forEach(input => { input.value = ''; });
+                page.querySelectorAll('input[type="file"]').forEach(input => { input.value = ''; });
                 this.resetPreviewScroll();
             });
         },
@@ -31,7 +35,7 @@ export function reviuBahanPage(initialSelected = {}) {
         },
         resetPreviewScroll() {
             this.$nextTick(() => {
-                this.$root.querySelector('[data-response-preview-body]')?.scrollTo({ top: 0 });
+                page.querySelector('[data-response-preview-body]')?.scrollTo({ top: 0 });
             });
         },
     };

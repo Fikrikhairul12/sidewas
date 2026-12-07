@@ -11,6 +11,7 @@ use App\Models\UnitKerja;
 use App\Models\User;
 use App\Services\IsianUnitTahapService;
 use App\Services\SnpButirWorkflow;
+use App\Services\SnpSuratIndex;
 use App\Services\SuratAwalStatusService;
 use App\Services\SuratTanggalService;
 use Illuminate\Database\Eloquent\Builder;
@@ -21,12 +22,12 @@ use Illuminate\View\View;
 
 class IsianUnitTahapController extends Controller
 {
-    /** @param  list<int>  $pageSizeOptions */
-    public function index(Request $request, string $module, TahapProses $type, int $perPage = 2, array $pageSizeOptions = []): View
+    public function index(Request $request, string $module, TahapProses $type): View
     {
         $user = $request->user();
         $this->authorizePage($user, $module, $type);
         app(SuratAwalStatusService::class)->synchronizeModule($module);
+        $grouped = $module === 'snp' && $type === TahapProses::TanggapanAwal;
         $class = $module === 'snp' ? SnpButir::class : DjsnButir::class;
         $query = $class::with([
             'record.tahapanProses', 'record.tahapAktif', 'record.putaran',
@@ -80,7 +81,8 @@ class IsianUnitTahapController extends Controller
         if ($request->filled('keyword')) {
             $word = '%'.$request->input('keyword').'%';
             $query->where(fn ($search) => $search->where('id_butir_'.$module, 'like', $word)->orWhere('butir_'.$module, 'like', $word)
-                ->orWhereHas('record', fn ($record) => $record->where('nomor_surat', 'like', $word)->orWhere('perihal_surat', 'like', $word))
+                ->orWhereHas('record', fn ($record) => $record->where('nomor_surat', 'like', $word)->orWhere('perihal_surat', 'like', $word)
+                    ->when($grouped, fn ($letter) => $letter->orWhere('id_snp', 'like', $word)))
                 ->orWhereHas('tanggapanUnit', fn ($inputs) => $inputs->whereHas('tahapProses', fn ($stage) => $stage->where('tahap_proses', $type->value))
                     ->where(fn ($content) => $content->where('tanggapan', 'like', $word)->orWhere('deliverables', 'like', $word)))
                 ->orWhereHas('tindakLanjuts', fn ($inputs) => $inputs->whereHas('tahapProses', fn ($stage) => $stage->where('tahap_proses', $type->value))
@@ -97,16 +99,15 @@ class IsianUnitTahapController extends Controller
             }
         }
         $this->filterStatus($query, $user, $type, (string) $request->input('status'), $perButir);
-        $entries = $query->latest('id')->paginate($perPage)->withQueryString()
-            ->through(fn ($butir): array => ['butir' => $butir, 'state' => $service->presentation($butir, $user, $type)]);
-        if ($pageSizeOptions !== []) {
-            $entries->appends('per_page', $perPage);
-        }
+        $present = fn ($butir): array => ['butir' => $butir, 'state' => $service->presentation($butir, $user, $type)];
+        $entries = $grouped
+            ? app(SnpSuratIndex::class)->paginate($query, $request, present: $present)
+            : $query->latest('id')->paginate(2)->withQueryString()->through($present);
         $clusterClass = '\\App\\Models\\'.ucfirst($module).'Cluster';
 
         return view('layouts.partials.isian-unit-tahap', [
             'entries' => $entries, 'module' => $module, 'type' => $type, 'typeLabel' => $type->label(),
-            'pageSizeOptions' => $pageSizeOptions,
+            'grouped' => $grouped,
             'actionLabel' => $type === TahapProses::TanggapanAwal ? 'Beri Tanggapan' : 'Beri Tindak Lanjut',
             'indexRoute' => $module.($type === TahapProses::TanggapanAwal ? '.tanggapan.index' : '.tindak-lanjut.index'),
             'clusters' => $clusterClass::with('subClusters')->orderBy('nama_cluster')->get(),

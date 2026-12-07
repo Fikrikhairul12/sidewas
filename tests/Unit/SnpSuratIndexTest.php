@@ -1,0 +1,120 @@
+<?php
+
+use App\Models\SnpReview;
+use Illuminate\Support\Facades\DB;
+use Symfony\Component\Process\Process;
+use Tests\TestCase;
+
+uses(TestCase::class);
+
+require_once __DIR__.'/WorkflowTestSetup.php';
+
+beforeEach(function () {
+    $this->withoutVite();
+    setUpWorkflowTestDatabase();
+});
+
+test('Kompilasi dan Reviu menampilkan semua butir satu surat dalam satu halaman', function (bool $withRounds) {
+    config(['sidewas.alur_revisi_enabled' => $withRounds, 'sidewas.reviu_putaran_enabled' => $withRounds]);
+    $this->actingAs(workflowUser('super_admin'));
+
+    $first = workflowButir('snp');
+    $first->record->update(['perihal_surat' => 'Pembahasan pengawasan']);
+    $sibling = $first->record->butirSnp()->create(['butir_snp' => 'Butir tambahan satu surat']);
+    $records = collect([$first, $sibling]);
+    for ($index = 0; $index < 10; $index++) {
+        $records->push(workflowButir('snp'));
+    }
+    foreach ($records as $butir) {
+        SnpReview::query()->insert([
+            'id_butir_snp' => $butir->id_butir_snp,
+            'komite_id' => 1,
+            'tahap_review' => 'tanggapan',
+            'status' => 'belum_ditanggapi',
+            'created_at' => now(),
+        ]);
+    }
+
+    foreach (['kompilasi' => $withRounds ? 'butirs' : 'kompilasiItems', 'reviu' => 'reviews'] as $page => $viewKey) {
+        $route = 'snp.'.$page.'.index';
+        $result = $this->get(route($route))->assertOk()->assertSee('Surat per halaman');
+        $letters = $result->viewData($viewKey);
+        expect($letters->count())->toBe(10)->and($letters->total())->toBe(11);
+
+        $result = $this->get($letters->nextPageUrl())->assertOk();
+        $group = $result->viewData($viewKey)->first();
+        expect($group['record']->id_snp)->toBe($first->id_snp)
+            ->and($group['butirCount'])->toBe(2);
+        $result->assertSee($first->id_butir_snp)->assertSee($sibling->id_butir_snp);
+
+        $result = $this->get(route($route, ['keyword' => 'Pembahasan pengawasan', 'per_page' => 25]))->assertOk();
+        $letters = $result->viewData($viewKey);
+        expect($letters->perPage())->toBe(25)
+            ->and($letters->total())->toBe(1)
+            ->and($letters->first()['butirCount'])->toBe(2)
+            ->and($letters->first()['items'])->toHaveCount(2);
+    }
+})->with(['alur putaran' => true, 'alur lama' => false]);
+
+test('Reviu per surat hanya memuat butir dari komite pengguna', function (bool $withRounds) {
+    config(['sidewas.reviu_putaran_enabled' => $withRounds]);
+    DB::table('tb_komite')->insert(['id' => 2, 'nama_komite' => 'Komite lain']);
+    $first = workflowButir('snp');
+    $sibling = $first->record->butirSnp()->create(['butir_snp' => 'Butir untuk komite lain']);
+
+    foreach ([1 => $first, 2 => $sibling] as $committee => $butir) {
+        SnpReview::create([
+            'id_butir_snp' => $butir->id_butir_snp,
+            'komite_id' => $committee,
+            'tahap_review' => 'tanggapan',
+            'status' => 'belum_ditanggapi',
+        ]);
+    }
+
+    $result = $this->actingAs(workflowUser('pic_snp'))->get(route('snp.reviu.index'))->assertOk();
+    $group = $result->viewData('reviews')->first();
+    expect($group['butirCount'])->toBe(1)->and($group['items']->pluck('id_butir_snp')->all())->toBe([$first->id_butir_snp]);
+})->with(['alur putaran' => true, 'alur lama' => false]);
+
+test('daftar surat SNP dapat dibuka dan butir dapat dicari di ketiga halaman pada layar kecil', function () {
+    config(['sidewas.alur_revisi_enabled' => true, 'sidewas.reviu_putaran_enabled' => true]);
+    $this->actingAs(workflowUser('super_admin'));
+
+    $first = workflowButir('snp');
+    $first->record->update(['perihal_surat' => 'Pembahasan pengawasan pelaksanaan program']);
+    $other = workflowButir('snp');
+    $sibling = $first->record->butirSnp()->create(['butir_snp' => 'Butir tambahan satu surat']);
+    foreach ([$first, $sibling, $other] as $butir) {
+        SnpReview::query()->insert([
+            'id_butir_snp' => $butir->id_butir_snp,
+            'komite_id' => 1,
+            'tahap_review' => 'tanggapan',
+            'status' => 'belum_ditanggapi',
+        ]);
+    }
+
+    $pages = [];
+    $screenshots = getenv('SIDEWAS_SURAT_SCREENSHOT_DIR');
+    foreach (['tanggapan', 'kompilasi', 'reviu'] as $page) {
+        $pages[] = [
+            'mode' => 'surat',
+            'page' => $page,
+            'suratId' => $first->id_snp,
+            'otherId' => $other->id_snp,
+            'html' => $this->get(route('snp.'.$page.'.index'))->assertOk()->getContent(),
+            'screenshot' => $screenshots ? $screenshots.'/'.$page.'.png' : null,
+        ];
+    }
+
+    $manifest = json_decode(file_get_contents(public_path('build/manifest.json')), true);
+    $process = new Process(['node', base_path('tests/Unit/IsianUnitTahap.browser.mjs')], base_path());
+    $process->setInput(json_encode([
+        'pages' => $pages,
+        'css' => $manifest['resources/css/app.css']['file'],
+        'snpCss' => $manifest['resources/css/snp.css']['file'],
+        'js' => $manifest['resources/js/app.js']['file'],
+    ]));
+    $process->setTimeout(60)->run();
+
+    expect($process->isSuccessful())->toBeTrue($process->getOutput().$process->getErrorOutput());
+});

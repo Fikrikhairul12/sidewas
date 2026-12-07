@@ -35,7 +35,12 @@ try {
     for (const [index, data] of fixture.pages.entries()) {
         await page.goto(`http://127.0.0.1:${server.address().port}/${index}`, { waitUntil: 'networkidle0' });
         await page.waitForFunction(() => document.querySelector('[data-workflow-page]')?._x_dataStack && typeof window.snpButirEditor === 'function');
-        await page.click(`[data-${data.kind}-putaran]`);
+        const action = `[data-${data.kind}-putaran]`;
+        const summary = await page.evaluateHandle(selector => document.querySelector(selector)
+            ?.closest('details[data-snp-surat]:not([open])')?.querySelector('summary'), action);
+        await summary.asElement()?.click();
+        await summary.dispose();
+        await page.click(action);
         await page.waitForSelector('[role="dialog"]', { visible: true });
         await page.waitForFunction(() => getComputedStyle(document.querySelector('[x-show="openModal"]')).opacity === '1');
         await page.waitForFunction(() => document.querySelector('.tiptap') && !document.querySelector('[data-snp-editor]')._x_dataStack[0].busy);

@@ -1,4 +1,4 @@
-@props(['paginator', 'options', 'action'])
+@props(['paginator', 'options', 'action', 'label' => 'Butir per halaman'])
 
 <form method="GET" action="{{ $action }}" class="flex flex-wrap items-center gap-2">
     @foreach (\Illuminate\Support\Arr::except(request()->query(), [$paginator->getPageName(), 'per_page']) as $name => $value)
@@ -8,7 +8,7 @@
     @endforeach
 
     <label class="flex items-center gap-2 text-sm font-medium text-slate-700">
-        Butir per halaman
+        {{ $label }}
         <select name="per_page" onchange="this.form.requestSubmit()"
             class="rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
             @foreach ($options as $option)

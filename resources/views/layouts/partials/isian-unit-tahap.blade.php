@@ -26,30 +26,28 @@
 
         @include('layouts.'.$module.'.partials.filter-lanjutan', [
             'action' => route($indexRoute),
-            'pageSize' => $pageSizeOptions !== [] ? $entries->perPage() : null,
+            'pageSize' => $grouped ? $entries->perPage() : null,
+            'externalSearch' => $grouped,
             'statusOptions' => ['belum' => 'Belum Mengisi', 'sudah' => 'Sudah Mengisi'],
             'keywordPlaceholder' => 'Cari nomor surat, ID butir, perihal, atau isi butir...',
         ])
 
-        <div class="overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-sm">
-            @if ($pageSizeOptions !== [])
-                <div class="flex justify-end border-b border-slate-100 px-6 py-3">
-                    <x-pagination-size :paginator="$entries" :options="$pageSizeOptions" :action="route($indexRoute)" />
-                </div>
-            @endif
-
+        <x-snp-surat-list :paginator="$entries" :action="route($indexRoute)" :grouped="$grouped">
+        <div @class(['space-y-3' => $grouped, 'overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-sm' => !$grouped])>
+            @foreach ($grouped ? $entries : [['record' => null, 'items' => $entries]] as $group)
+            <x-snp-surat-card :group="$group" :open="$entries->count() === 1">
             <div class="overflow-x-auto">
                 <table class="min-w-full divide-y divide-slate-200">
                     <thead class="bg-slate-50 text-left text-xs font-bold uppercase text-slate-600">
                         <tr>
-                            <th class="px-6 py-4">Informasi Surat</th>
-                            <th class="px-6 py-4">Butir</th>
+                            <th class="px-6 py-4">{{ $grouped ? 'Butir SNP' : 'Informasi Surat' }}</th>
+                            @unless ($grouped)<th class="px-6 py-4">Butir</th>@endunless
                             <th class="px-6 py-4">Isian Unit</th>
                             <th class="px-6 py-4">Aksi</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-200">
-                        @forelse ($entries as $entry)
+                        @forelse ($group['items'] as $entry)
                             @php
                                 $butir = $entry['butir'];
                                 $state = $entry['state'];
@@ -60,18 +58,29 @@
                                     'pics' => $state['available_pics']->map(fn ($pic) => ['id' => $pic->id, 'name' => $pic->unitKerja?->nama_unit ?? 'Unit #'.$pic->unit_kerja_id])->all(),
                                 ];
                             @endphp
-                            <tr data-isian-butir="{{ $butir->id }}">
+                            <tr data-isian-butir="{{ $butir->id }}"
+                                @if ($grouped)
+                                    data-snp-butir-search="{{ $butir->id_butir_snp.' '.app(\App\Services\SnpButirContent::class)->plain($butir->butir_snp) }}"
+                                    x-show="matchesButir($el)"
+                                @endif>
                                 <td class="px-6 py-5 align-top text-sm">
-                                    <p class="font-bold text-blue-700">{{ $butir->record->nomor_surat }}</p>
-                                    <p class="mt-2 text-slate-500">{{ $butir->record->perihal_surat }}</p>
-                                    <p class="mt-2 font-semibold">{{ $module === 'snp' ? \App\Services\SnpButirWorkflow::statusLabel($butir->record->status) : \App\Enums\SuratStatus::labelFor($butir->record->status) }}</p>
+                                    @if ($grouped)
+                                        <p class="mb-2 font-semibold text-blue-700">{{ $butir->id_butir_snp }}</p>
+                                        <x-butir-preview :content="$butir->butir_snp" :butir-id="$butir->id_butir_snp" :show-read-button="false" />
+                                    @else
+                                        <p class="font-bold text-blue-700">{{ $butir->record->nomor_surat }}</p>
+                                        <p class="mt-2 text-slate-500">{{ $butir->record->perihal_surat }}</p>
+                                        <p class="mt-2 font-semibold">{{ $module === 'snp' ? \App\Services\SnpButirWorkflow::statusLabel($butir->record->status) : \App\Enums\SuratStatus::labelFor($butir->record->status) }}</p>
+                                    @endif
                                     <p class="mt-2 text-xs text-slate-500">{{ $selectedStage['label'] ?? $typeLabel }}</p>
                                     <x-surat-tenggat :record="$butir->record" :butir="$butir" :stage="$butir->record->tahapanProses->firstWhere('id', $state['stage_id'])" />
                                 </td>
+                                @unless ($grouped)
                                 <td class="max-w-md px-6 py-5 align-top text-sm">
                                     <p class="mb-2 font-semibold">{{ $butir->{'id_butir_'.$module} }}</p>
                                     <x-butir-preview :content="$butir->{'butir_'.$module}" :butir-id="$butir->{'id_butir_'.$module}" :show-read-button="false" />
                                 </td>
+                                @endunless
                                 <td class="px-6 py-5 align-top text-sm">
                                     @forelse (collect($selectedStage['items'] ?? [])->take(2) as $item)
                                         <div class="mb-3">
@@ -104,15 +113,20 @@
                                 </td>
                             </tr>
                         @empty
-                            <tr><td colspan="4" class="px-6 py-10 text-center text-sm text-slate-500">
+                            <tr><td colspan="{{ $grouped ? 3 : 4 }}" class="px-6 py-10 text-center text-sm text-slate-500">
                                 {{ $type === \App\Enums\TahapProses::TindakLanjut ? 'Belum ada putaran Tindak Lanjut yang tersedia.' : 'Belum ada butir yang tersedia.' }}
                             </td></tr>
                         @endforelse
                     </tbody>
                 </table>
             </div>
-            <div class="border-t border-slate-100 px-6 py-4">{{ $entries->links() }}</div>
+            </x-snp-surat-card>
+            @endforeach
+            @unless ($grouped)
+                <div class="border-t border-slate-100 px-6 py-4">{{ $entries->links() }}</div>
+            @endunless
         </div>
+        </x-snp-surat-list>
 
         <div data-isian-create-modal x-show="createOpen" x-transition.opacity style="display: none;" class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/60 px-4 py-8">
             <div @click.outside="createOpen = false" class="w-full max-w-2xl rounded-2xl bg-white p-6 shadow-2xl">

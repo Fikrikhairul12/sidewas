@@ -126,7 +126,10 @@ test('materials follow the selected review round through two loops and keep late
         $response = materialPreviewRespond($module, $butir, $writers[1], $roundId, 'Jawaban lama '.$number);
         $review = materialPreviewCompile($module, $butir, $compiler, $response->putaran_id, 'Kompilasi lama '.$number);
         $old[] = [$review, $response];
-        $this->patch(route($module.'.reviu.update', $review), ['hasil_review' => 'Perbaiki', 'status' => 'tindak_lanjut_belum_sesuai'])->assertSessionHasNoErrors();
+        $this->patch(route($module.'.reviu.update', $review), [
+            'hasil_review' => 'Perbaiki', 'status' => 'tindak_lanjut_belum_sesuai',
+            ...($module === 'snp' ? ['nomor_surat_direksi' => 'DIR/UJI/'.$review->id] : []),
+        ])->assertSessionHasNoErrors();
         $roundId = $butir->record->fresh()->putaran_aktif_id;
         $preview = $service->forCompilation($butir->fresh(), $compiler);
         expect($preview['responses'])->toBe([])->and($preview['round_label'])->toBe('Putaran '.($number + 1));
@@ -199,7 +202,10 @@ test('preview does not use a compilation linked to another butir or round and pr
     expect($result['compilation'])->toBeNull()->and($result['responses'])->toHaveCount(1);
     $this->get(route($module.'.reviu.index', ['keyword' => $butir->{'id_butir_'.$module}]))->assertOk()->assertDontSee('KOMPILASI SURAT LAIN');
     $db->table('tb_review')->where('id', $review->id)->update(['kompilasi_id' => $review->kompilasi_id]);
-    $this->patch(route($module.'.reviu.update', $review), ['hasil_review' => 'Perbaiki', 'status' => 'tindak_lanjut_belum_sesuai'])->assertSessionHasNoErrors();
+    $this->patch(route($module.'.reviu.update', $review), [
+        'hasil_review' => 'Perbaiki', 'status' => 'tindak_lanjut_belum_sesuai',
+        ...($module === 'snp' ? ['nomor_surat_direksi' => 'DIR/UJI/'.$review->id] : []),
+    ])->assertSessionHasNoErrors();
     $roundId = $butir->record->fresh()->putaran_aktif_id;
     $current = materialPreviewRespond($module, $butir, $writers[3], $roundId, 'Jawaban putaran baru');
     $currentReview = materialPreviewCompile($module, $butir, $compiler, $roundId, 'Kompilasi baru');

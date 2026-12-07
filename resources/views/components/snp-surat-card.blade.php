@@ -1,0 +1,53 @@
+@props(['group', 'open' => false, 'showDocument' => false])
+
+@if ($record = $group['record'])
+    <details class="snp-surat-card group min-w-0 overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-sm"
+        data-snp-surat="{{ $record->id_snp }}" x-data="snpSuratCard()" @if ($open) open @endif>
+        <summary class="flex cursor-pointer list-none items-start gap-3 px-4 py-4 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600 group-open:bg-blue-50/50 sm:items-center sm:px-5">
+            <span class="hidden h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-700 sm:grid" aria-hidden="true">
+                @include('layouts.sidebar-icon', ['icon' => 'document', 'iconClass' => 'h-5 w-5'])
+            </span>
+            <span class="min-w-0 flex-1 break-words">
+                <span class="block font-bold text-blue-800">{{ $record->nomor_surat ?: $record->id_snp }}</span>
+                @if (filled($record->perihal_surat))
+                    <span class="mt-0.5 block text-sm text-slate-700">{{ $record->perihal_surat }}</span>
+                @endif
+                <span class="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-500">
+                    @if ($record->tanggal_surat)<span>{{ $record->tanggal_surat->format('d/m/Y') }}</span>@endif
+                    @if ($record->status)<span>{{ $record->statusLabel() }}</span>@endif
+                </span>
+            </span>
+            <span class="flex shrink-0 items-center gap-2">
+                <span class="whitespace-nowrap rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-800">{{ $group['butirCount'] }} butir</span>
+                <svg class="h-4 w-4 text-slate-500 transition-transform group-open:rotate-180" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                    <path d="m5 8 5 5 5-5" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+            </span>
+        </summary>
+
+        <div class="min-w-0 border-t border-blue-100">
+            @if ($showDocument && $record->dokumen)
+                <div class="border-b border-slate-100 px-4 py-3 sm:px-5">
+                    <a href="{{ route('snp.perekaman.dokumen', $record) }}" class="text-sm font-semibold text-blue-700 hover:underline">Download Dokumen Surat</a>
+                </div>
+            @endif
+            @if ($group['butirCount'] > 1)
+                <div class="border-b border-slate-100 px-4 py-3 sm:px-5">
+                    <label class="flex max-w-sm flex-col gap-1.5 text-sm font-semibold text-slate-700">
+                        Cari butir di surat ini
+                        <input type="search" x-model="butirKeyword" data-snp-butir-filter placeholder="ID atau isi butir"
+                            class="min-w-0 rounded-xl border-slate-300 text-sm font-normal focus:border-blue-500 focus:ring-blue-500">
+                    </label>
+                </div>
+            @endif
+
+            {{ $slot }}
+
+            <p class="px-4 py-5 text-sm text-slate-500 sm:px-5" role="status" x-show="noMatchingButir" style="display: none;">
+                Butir tidak ditemukan di surat ini.
+            </p>
+        </div>
+    </details>
+@else
+    {{ $slot }}
+@endif

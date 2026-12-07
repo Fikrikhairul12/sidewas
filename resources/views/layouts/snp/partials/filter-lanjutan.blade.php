@@ -155,12 +155,18 @@
                 </div>
 
                 {{-- Keyword --}}
-                <div class="md:col-span-2 xl:col-span-3">
-                    <label class="mb-2 block text-sm font-medium text-slate-700">Kata Kunci</label>
-                    <input type="text" name="keyword" value="{{ request('keyword') }}"
-                        placeholder="{{ $keywordPlaceholder ?? 'Cari data...' }}"
-                        class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
-                </div>
+                @if ($externalSearch ?? false)
+                    @if (request()->filled('keyword'))
+                        <input type="hidden" name="keyword" value="{{ request('keyword') }}">
+                    @endif
+                @else
+                    <div class="md:col-span-2 xl:col-span-3">
+                        <label class="mb-2 block text-sm font-medium text-slate-700">Kata Kunci</label>
+                        <input type="text" name="keyword" value="{{ request('keyword') }}"
+                            placeholder="{{ $keywordPlaceholder ?? 'Cari data...' }}"
+                            class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
+                    </div>
+                @endif
             </div>
 
             <div class="mt-5 flex justify-end gap-3">

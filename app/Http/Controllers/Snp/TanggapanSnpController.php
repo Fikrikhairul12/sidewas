@@ -14,6 +14,7 @@ use App\Models\UnitKerja;
 use App\Models\User;
 use App\Services\IsianUnitTahapService;
 use App\Services\ReviuPutaranService;
+use App\Services\SnpSuratIndex;
 use App\Services\TanggapanUnitService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -21,17 +22,10 @@ use Illuminate\View\View;
 
 class TanggapanSnpController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request, SnpSuratIndex $letters): View
     {
-        $pageSizeOptions = [10, 25, 50];
-        $perPage = filter_var($request->query('per_page'), FILTER_VALIDATE_INT);
-
-        if (! in_array($perPage, $pageSizeOptions, true)) {
-            $perPage = $pageSizeOptions[0];
-        }
-
         if (IsianUnitTahapService::enabled('snp')) {
-            return app(IsianUnitTahapController::class)->index($request, 'snp', TahapProses::TanggapanAwal, $perPage, $pageSizeOptions);
+            return app(IsianUnitTahapController::class)->index($request, 'snp', TahapProses::TanggapanAwal);
         }
         $user = User::find(Auth::id());
 
@@ -143,13 +137,8 @@ class TanggapanSnpController extends Controller
             });
         }
 
-        $butirs = $query
-            ->latest('id')
-            ->paginate($perPage)
-            ->withQueryString()
-            ->appends('per_page', $perPage);
-
-        $responseStates = $butirs->getCollection()->mapWithKeys(fn ($butir): array => [$butir->id => $responses->presentation($butir, $user)]);
+        $butirs = $letters->paginate($query, $request);
+        $responseStates = SnpSuratIndex::items($butirs)->mapWithKeys(fn ($butir): array => [$butir->id => $responses->presentation($butir, $user)]);
 
         $clusters = SnpCluster::with('subClusters')
             ->orderBy('nama_cluster')
@@ -173,8 +162,7 @@ class TanggapanSnpController extends Controller
             'direktorats',
             'unitKerjas',
             'komites',
-            'statusOptions',
-            'pageSizeOptions'
+            'statusOptions'
         ));
 
     }

@@ -18,6 +18,7 @@ use App\Services\ReviuPutaranService;
 use App\Services\ReviuTahapService;
 use App\Services\SnpButirContent;
 use App\Services\SnpReviewCorrection;
+use App\Services\SnpSuratIndex;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -55,7 +56,7 @@ class ReviuSnpController extends Controller
             'kompilasiTanggapan',
             'kompilasiTindakLanjut',
             'komite',
-        ]);
+        ])->whereHas('butir.record');
 
         if (! $user->isSuperAdmin()) {
             $query->whereIn('komite_id', $komiteIds);
@@ -154,10 +155,7 @@ class ReviuSnpController extends Controller
             });
         }
 
-        $reviews = $query
-            ->latest()
-            ->paginate(2)
-            ->withQueryString();
+        $reviews = app(SnpSuratIndex::class)->paginate($query, $request, 'created_at');
 
         $clusters = SnpCluster::with('subClusters')
             ->orderBy('nama_cluster')
