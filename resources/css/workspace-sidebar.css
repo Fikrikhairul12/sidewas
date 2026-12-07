@@ -48,10 +48,9 @@ html:has(.sidewas-sidebar[open]) { overflow: hidden; }
 
 .sidewas-sidebar-logo {
     display: block;
-    width: 160px;
-    height: 49px;
+    width: min(192px, calc(100% - 52px));
+    height: auto;
     margin-inline-start: -16px;
-    object-fit: cover;
 }
 
 .sidewas-sidebar-close {

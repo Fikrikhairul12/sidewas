@@ -47,11 +47,16 @@
         </tr></thead>
         <tbody>
             @foreach ($workflowReport['butirs'] as $item)
+                @if ($item['archive'] ?? false)
+                    @include('layouts.snp.report.archive-pdf-row', ['archiveRow' => $item])
+                    @continue
+                @endif
                 @php
                     $record = $item['record'];
                     $butir = $item['butir'];
                     $rounds = $workflowReport['round_field'] && $item['rounds']->isNotEmpty() ? $item['rounds'] : collect([null]);
                     $butirKey = $item['id'];
+                    $letterValues = $module === 'snp' ? \App\Services\SnpReportColumns::values($record, $letterOptions ?? []) : [];
                 @endphp
                 @foreach ($rounds as $round)
                     @php
@@ -69,11 +74,15 @@
                                     <div>Dibuka: {{ $round['opened_at']?->format('d/m/Y H:i') ?? 'Tanggal tidak tercatat' }}</div>
                                     @if ($round['archived_at'])<div>Diarsipkan: {{ $round['archived_at']->format('d/m/Y H:i') }}</div>@endif
                                 @endif
-                                @if ($field === 'surat' && $firstRound)
+                                @if ($field === 'jumlah_butir' && isset($letterValues[$field]))
+                                    @if ($firstRound && $butir === $record->butirSnp->first()){{ $letterValues[$field] }}@endif
+                                @elseif ($firstRound && isset($letterValues[$field]) && ($field !== 'surat' || isset($letterOptions['groupedFields'])))
+                                    <div class="pre-line">{{ $letterValues[$field] }}</div>
+                                @elseif ($field === 'surat' && $firstRound)
                                     <div>{{ $record->nomor_surat }}</div>
                                     <div>{{ $record->tanggal_surat ? \Carbon\Carbon::parse($record->tanggal_surat)->format('d/m/Y') : '-' }}</div>
                                     <div>{{ $record->perihal_surat }}</div>
-                                    @if (!$butir)<div>Belum ada butir.</div>@endif
+                                    @if (!$butir && !($letterOnly ?? false))<div>Belum ada butir.</div>@endif
                                 @elseif ($field === 'id_butir')
                                     <div class="report-butir-label" data-snp-butir-label="{{ $roundLabelKey }}" data-snp-show-first="1">{{ $item['id'] }}@if($round)<div>{{ $round['label'] }}</div>@endif<div class="report-continuation" data-snp-continuation>Lanjutan</div></div>
                                 @elseif ($field === 'isi_butir')

@@ -2,9 +2,11 @@
 
 namespace App\Exports;
 
+use App\Models\SnpButir;
 use App\Services\SnpButirReportContent;
 use App\Services\WorkflowReportExcelContent;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Concerns\FromView;
 use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
@@ -36,7 +38,10 @@ class SnpReportExport extends StringValueBinder implements FromView, WithCustomV
         array $selectedFields,
         array $fieldLabels,
         array $tanggapanUnitKerjaIds = [],
-        array $tindakLanjutUnitKerjaIds = []
+        array $tindakLanjutUnitKerjaIds = [],
+        protected ?Collection $archiveRows = null,
+        protected array $letterOptions = [],
+        protected bool $includeEmptyRecords = false,
     ) {
         $this->records = $records;
         $this->selectedFields = $selectedFields;
@@ -53,6 +58,9 @@ class SnpReportExport extends StringValueBinder implements FromView, WithCustomV
             'fieldLabels' => $this->fieldLabels,
             'tanggapanUnitKerjaIds' => $this->tanggapanUnitKerjaIds,
             'tindakLanjutUnitKerjaIds' => $this->tindakLanjutUnitKerjaIds,
+            'archiveRows' => $this->archiveRows,
+            'letterOptions' => $this->letterOptions,
+            'includeEmptyRecords' => $this->includeEmptyRecords,
         ]);
     }
 
@@ -65,9 +73,13 @@ class SnpReportExport extends StringValueBinder implements FromView, WithCustomV
             foreach (array_keys($this->selectedFields) as $index) {
                 $sheet->getColumnDimension(Coordinate::stringFromColumnIndex($index + 1))->setWidth(28);
             }
+            $excelHistory = app(WorkflowReportExcelContent::class);
+            $archiveProcessFields = $this->archiveRows?->isNotEmpty()
+                ? ['tanggapan', 'tanggapan_unit', 'tindak_lanjut', 'tindak_lanjut_unit']
+                : [];
             $index = array_search('isi_butir', $this->selectedFields, true);
             if ($index === false) {
-                app(WorkflowReportExcelContent::class)->apply($sheet, $this->selectedFields);
+                $excelHistory->apply($sheet, $this->selectedFields, $archiveProcessFields);
 
                 return;
             }
@@ -76,13 +88,28 @@ class SnpReportExport extends StringValueBinder implements FromView, WithCustomV
             $sheet->getColumnDimension($column)->setWidth(90);
             $columnWidth = DrawingDimensions::cellDimensionToPixels(90, $sheet->getParent()->getDefaultStyle()->getFont());
             $content = app(SnpButirReportContent::class);
-            $butirs = collect($this->records)->flatMap(fn ($record) => $record->butirSnp)->values();
+            $butirs = collect($this->records)->flatMap(function ($record): Collection {
+                if ($this->includeEmptyRecords && $record->butirSnp->isEmpty()) {
+                    return collect([null]);
+                }
+
+                return $record->butirSnp->map(fn (SnpButir $butir): array => ['id' => $butir->id_butir_snp, 'content' => $butir->butir_snp]);
+            })->concat(($this->archiveRows ?? collect())->map(fn (array $row): ?array => $row['butir'] === null ? null : [
+                'id' => $row['id'],
+                'content' => $row['butir']['butir_snp'] ?? null,
+            ]))->values();
             $rowCounts = [];
 
             for ($index = $butirs->count() - 1; $index >= 0; $index--) {
                 $butir = $butirs[$index];
                 $row = $index + 2;
-                $chunks = $content->excelChunks($butir->butir_snp, 600);
+                if ($butir === null) {
+                    $rowCounts[$index] = 1;
+
+                    continue;
+                }
+
+                $chunks = $content->excelChunks($butir['content'], 600);
                 $chunkRows = array_map(fn (array $chunk): int => $chunk['type'] === 'image' ? max(1, (int) ceil(($chunk['height'] + 20) / 500)) : 1, $chunks);
                 $extraRows = array_sum($chunkRows) - 1;
                 $rowCounts[$index] = $extraRows + 1;
@@ -119,7 +146,7 @@ class SnpReportExport extends StringValueBinder implements FromView, WithCustomV
                             $sheet->mergeCells($column.$contentRow.':'.$column.($contentRow + $chunkRows[$offset] - 1));
                         }
                         $drawing = new Drawing;
-                        $drawing->setName('Gambar '.$butir->id_butir_snp.' '.($offset + 1));
+                        $drawing->setName('Gambar '.$butir['id'].' '.($offset + 1));
                         $drawing->setPath(Storage::disk('local')->path($chunk['image']['path']));
                         $drawing->setWidth($chunk['width']);
                         $drawing->setCoordinates($column.$contentRow);
@@ -153,7 +180,7 @@ class SnpReportExport extends StringValueBinder implements FromView, WithCustomV
                 }
                 $firstRow = $lastRow + 1;
             }
-            app(WorkflowReportExcelContent::class)->apply($sheet, $this->selectedFields);
+            $excelHistory->apply($sheet, $this->selectedFields, $archiveProcessFields);
         }];
     }
 }

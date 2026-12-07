@@ -29,10 +29,6 @@ class SimpanArsipSnpRequest extends FormRequest
     public function rules(): array
     {
         $arsip = $this->route('arsip');
-        $uniqueNomor = Rule::unique(SnpArsip::class, 'nomor_surat');
-        if ($arsip instanceof SnpArsip) {
-            $uniqueNomor->ignore($arsip);
-        }
         $date = ['nullable', 'date_format:Y-m-d'];
         $unit = ['nullable', 'integer', 'exists:mysql.tb_unit_kerja,id'];
         $text = ['nullable', 'string'];
@@ -43,7 +39,7 @@ class SimpanArsipSnpRequest extends FormRequest
             'versi' => [$arsip ? 'required' : 'nullable', 'integer', 'min:1'],
             'lanjut' => ['nullable', Rule::in(['butir_baru', 'daftar_butir'])],
             'surat' => ['present', 'array:'.implode(',', SnpArsip::SURAT_FIELDS)],
-            'surat.nomor_surat' => ['nullable', 'string', 'max:255', $uniqueNomor],
+            'surat.nomor_surat' => ['nullable', 'string', 'max:255'],
             'surat.tanggal_surat' => $date,
             'surat.periode_dewas' => ['nullable', Rule::in(array_keys(SnpRecord::PERIODE_DEWAS))],
             'surat.perihal_surat' => $text,

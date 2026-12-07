@@ -232,6 +232,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/snp/perekaman', [PerekamanSnpController::class, 'storeRecord'])
         ->name('snp.perekaman.store');
 
+    Route::post('/snp/perekaman/cek-nomor-surat', [PerekamanSnpController::class, 'checkLetterNumber'])
+        ->name('snp.perekaman.cek-nomor-surat');
+
     Route::post('/snp/perekaman/{record}/butir', [PerekamanSnpController::class, 'storeButir'])
         ->name('snp.perekaman.butir.store');
 

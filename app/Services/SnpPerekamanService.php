@@ -8,7 +8,6 @@ use App\Models\SnpRecord;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use RuntimeException;
@@ -16,6 +15,8 @@ use Throwable;
 
 class SnpPerekamanService
 {
+    public function __construct(private SnpLetterNumber $letterNumber) {}
+
     public function create(Request $request, User $user): SnpRecord
     {
         $validated = $request->validate([
@@ -29,10 +30,11 @@ class SnpPerekamanService
             'dokumen_memo' => ['nullable', 'file', 'mimes:pdf,doc,docx,xls,xlsx,png,jpg,jpeg', 'max:5120'],
         ]);
 
+        $validated['nomor_surat'] = trim($validated['nomor_surat']);
         $files = [];
 
         try {
-            return DB::connection('mysql_snp')->transaction(function () use ($request, $user, $validated, &$files): SnpRecord {
+            return $this->letterNumber->save($validated['nomor_surat'], function () use ($request, $user, $validated, &$files): SnpRecord {
                 foreach (['dokumen' => 'dokumen/record-snp', 'dokumen_memo' => 'dokumen/memo-snp'] as $field => $directory) {
                     if ($request->hasFile($field)) {
                         $path = $request->file($field)->store($directory, 'public');
@@ -72,7 +74,7 @@ class SnpPerekamanService
                 ]);
 
                 return $record;
-            });
+            }, conflictStatus: 409);
         } catch (Throwable $error) {
             if ($files !== []) {
                 Storage::disk('public')->delete(array_values($files));

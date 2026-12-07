@@ -27,19 +27,19 @@ class SnpPerekamanList
         return $arsip->getConnection()->getSchemaBuilder()->hasTable($arsip->getTable());
     }
 
-    public function paginate(Builder $records, Request $request, bool $arsipTersedia): LengthAwarePaginator
+    public function paginate(Builder $records, Request $request, bool $arsipTersedia, int $perPage = 2): LengthAwarePaginator
     {
-        $hasArchiveStatus = $arsipTersedia && $records->getModel()->getConnection()->getSchemaBuilder()->hasColumn('tb_arsip_snp', 'status');
-        if (! $arsipTersedia || $request->filled('status') && ! $hasArchiveStatus || $request->filled('keterlambatan')) {
-            return $records->latest()->orderByDesc('id')->paginate(2)->withQueryString();
+        $archiveQuery = $this->filteredArchives($request, $arsipTersedia);
+        if ($archiveQuery === null) {
+            return $records->latest()->orderByDesc('id')->paginate($perPage)->withQueryString();
         }
 
         $activeRows = (clone $records)->toBase()->select('tb_record.id', 'tb_record.created_at')->selectRaw('0 as arsip');
-        $archiveRows = $this->filterArsip($request)->toBase()->select('id', 'created_at')->selectRaw('1 as arsip');
+        $archiveRows = $archiveQuery->toBase()->select('id', 'created_at')->selectRaw('1 as arsip');
         $page = $records->getModel()->getConnection()->query()
             ->fromSub($activeRows->unionAll($archiveRows), 'perekaman')
             ->orderByDesc('created_at')->orderByDesc('id')->orderBy('arsip')
-            ->paginate(2)->withQueryString();
+            ->paginate($perPage)->withQueryString();
 
         $ids = $page->getCollection()->groupBy('arsip');
         $active = $records->whereKey($ids->get(0, collect())->pluck('id')->all())->get()->keyBy('id');
@@ -116,10 +116,18 @@ class SnpPerekamanList
         })->all();
     }
 
-    private function filterArsip(Request $request): Builder
+    public function filteredArchives(Request $request, bool $arsipTersedia): ?Builder
     {
+        if (! $arsipTersedia || $request->filled('keterlambatan')) {
+            return null;
+        }
+
         $query = SnpArsip::query();
         if ($request->filled('status')) {
+            if (! $query->getConnection()->getSchemaBuilder()->hasColumn($query->getModel()->getTable(), 'status')) {
+                return null;
+            }
+
             app(SuratAwalStatusService::class)->applyFilter($query, $request->string('status')->toString());
         }
         if ($request->filled('tanggal_mulai')) {

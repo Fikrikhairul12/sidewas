@@ -29,12 +29,16 @@ class WorkflowReportExcelContent
         return SnpButirContent::PREFIX.$html;
     }
 
-    /** @param list<string> $selectedFields */
-    public function apply(Worksheet $sheet, array $selectedFields): void
+    /**
+     * @param  list<string>  $selectedFields
+     * @param  list<string>  $extraRichFields
+     */
+    public function apply(Worksheet $sheet, array $selectedFields, array $extraRichFields = []): void
     {
         $tasks = [];
+        $richFields = ['kompilasi_tanggapan', 'kompilasi_tindak_lanjut', 'hasil_reviu', ...$extraRichFields];
         foreach ($selectedFields as $index => $field) {
-            if (! in_array($field, ['kompilasi_tanggapan', 'kompilasi_tindak_lanjut', 'hasil_reviu'], true)) {
+            if (! in_array($field, $richFields, true)) {
                 continue;
             }
             $column = Coordinate::stringFromColumnIndex($index + 1);

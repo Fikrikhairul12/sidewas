@@ -41,6 +41,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!reportPage) return;
     const reportForm = reportPage.querySelector('#reportForm');
     const customForm = reportPage.querySelector('#customReportForm');
+    const allRecords = customForm?.elements.namedItem('all_records');
+    const dateFormat = customForm?.elements.namedItem('letter_date_format');
+    const groupLetters = customForm?.elements.namedItem('group_letter_fields');
     let customSelection = null;
     const closeReportModals = () => {
         reportPage.querySelectorAll('#reportFormatModal, #customReportModal').forEach(modal => {
@@ -68,6 +71,14 @@ document.addEventListener('DOMContentLoaded', () => {
             restoreCheckboxes(customForm, 'butir_ids[]', customSelection['butir_ids[]']);
             customForm.querySelector('input[name="butir_ids[]"]')?.dispatchEvent(new Event('change'));
             customFields.slice(1).forEach(name => restoreCheckboxes(customForm, name, customSelection[name]));
+            if (allRecords) {
+                allRecords.checked = Boolean(customSelection.allRecords) && !allRecords.disabled;
+                if ([...dateFormat.options].some(option => option.value === customSelection.dateFormat)) {
+                    dateFormat.value = customSelection.dateFormat;
+                }
+                groupLetters.checked = Boolean(customSelection.groupLetters);
+                customForm.dispatchEvent(new Event('change'));
+            }
             customSelection = null;
         });
     });
@@ -82,6 +93,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 ? Object.fromEntries(customFields.map(name => [name, selectedValues(customForm, name)]))
                 : null,
         };
+        if (saved.custom && allRecords) {
+            Object.assign(saved.custom, { allRecords: allRecords.checked, dateFormat: dateFormat.value, groupLetters: groupLetters.checked });
+        }
         try {
             sessionStorage.setItem(storageKey, JSON.stringify(saved));
         } catch {

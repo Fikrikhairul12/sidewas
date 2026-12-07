@@ -94,16 +94,25 @@ try {
             const masthead = bounds('.workspace-masthead');
             const sectionLinks = bounds('.snp-section-links');
             const brand = bounds('.workspace-brand');
+            const logo = bounds('.workspace-emblem');
+            const actions = bounds('.workspace-header-actions');
             return {
                 aligned: [masthead, sectionLinks].every(box => Math.abs(box.left - dashboard.left) < 1 && Math.abs(box.right - dashboard.right) < 1),
                 links: [...navbar.querySelectorAll('a')].map(link => link.textContent.trim()),
                 separateRow: navbar.getBoundingClientRect().top >= brand.bottom,
                 navOverflow: navbar.scrollWidth - navbar.clientWidth,
                 pageOverflow: Math.max(0, document.documentElement.scrollWidth - document.documentElement.clientWidth),
+                logoWidth: logo.width,
+                logoFits: logo.right <= actions.left && brand.right <= actions.left,
+                logoRight: logo.right,
+                brandRight: brand.right,
+                actionsLeft: actions.left,
             };
         });
 
         assert.ok(layout.aligned && layout.pageOverflow === 0, 'Header and dashboard must fit and align at ' + width + ': ' + JSON.stringify(layout));
+        const minLogoWidth = width >= 1366 ? 110 : width > 500 ? 78 : 56;
+        assert.ok(layout.logoFits && layout.logoWidth >= minLogoWidth, 'The larger logo must fit beside the header actions at ' + width + ': ' + JSON.stringify(layout));
         assert.equal(layout.links.length, 9);
         assert.ok(layout.links.includes('Arsip SNP'));
         if (width >= 1440) assert.equal(layout.separateRow, false);
@@ -117,6 +126,14 @@ try {
         const navbar = link.closest('.workspace-navbar');
         return navbar && navbar.scrollLeft > 0 && link.getBoundingClientRect().right <= navbar.getBoundingClientRect().right + 1;
     });
+
+    await page.click('.workspace-header [data-workspace-toggle]');
+    await page.waitForSelector('#workspace-dialog[open]');
+    assert.ok(await page.$eval('.sidewas-sidebar-logo', element => {
+        const logo = element.getBoundingClientRect();
+        const close = document.querySelector('.sidewas-sidebar-close').getBoundingClientRect();
+        return logo.width > 160 && logo.right <= close.left;
+    }));
 } finally {
     await browser.close();
 }

@@ -36,9 +36,17 @@
                     <input type="hidden" name="_download" value="1">
 
                     @foreach ($downloadParameters as $parameterName => $parameterValues)
-                        @foreach ((array) $parameterValues as $parameterValue)
-                            <input type="hidden" name="{{ $parameterName }}[]" value="{{ $parameterValue }}">
-                        @endforeach
+                        @if (!is_array($parameterValues))
+                            <input type="hidden" name="{{ $parameterName }}" value="{{ is_bool($parameterValues) ? (int) $parameterValues : $parameterValues }}">
+                        @elseif (array_is_list($parameterValues))
+                            @foreach ($parameterValues as $parameterValue)
+                                <input type="hidden" name="{{ $parameterName }}[]" value="{{ $parameterValue }}">
+                            @endforeach
+                        @else
+                            @foreach ($parameterValues as $key => $parameterValue)
+                                <input type="hidden" name="{{ $parameterName }}[{{ $key }}]" value="{{ $parameterValue }}">
+                            @endforeach
+                        @endif
                     @endforeach
 
                     <button type="submit"

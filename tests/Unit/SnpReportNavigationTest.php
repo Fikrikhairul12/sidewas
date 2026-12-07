@@ -14,9 +14,12 @@ use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
+require_once __DIR__.'/WorkflowTestSetup.php';
+
 uses(TestCase::class);
 
 test('SNP regular and custom previews reuse the current tab and restore report selections while downloads retain their parameters', function () {
+    setUpWorkflowTestDatabase(withProcessStages: false);
     URL::forceRootUrl('http://localhost');
     $this->app->instance('request', Request::create('http://localhost/snp/report?keyword=SURAT&status=proses&page=2'));
     $records = collect([1, 2])->map(function (int $id): SnpRecord {
@@ -45,6 +48,7 @@ test('SNP regular and custom previews reuse the current tab and restore report s
     $index = $renderPage('layouts/snp/report/index.blade.php', [
         'records' => new LengthAwarePaginator($records, 20, 10, 2, ['path' => route('snp.report.index')]),
         'direktorats' => collect(), 'unitKerjas' => collect(), 'komites' => collect(), 'errors' => new ViewErrorBag,
+        'filters' => ['keyword' => 'SURAT', 'status' => 'proses'],
     ]);
     $controller = app(ReportSnpController::class);
     $fields = ['id_butir', 'isi_butir'];

@@ -17,7 +17,7 @@ use Illuminate\Validation\ValidationException;
 
 class SnpArsipService
 {
-    public function __construct(private SnpButirContent $content) {}
+    public function __construct(private SnpButirContent $content, private SnpLetterNumber $letterNumber) {}
 
     public function bukaDraf(Request $request): string
     {
@@ -56,7 +56,7 @@ class SnpArsipService
         }
 
         try {
-            return $connection->transaction(function () use ($arsip, $uuid, $data, $user, $values, $connection): SnpArsip {
+            return $this->letterNumber->save($values['nomor_surat'], function () use ($arsip, $uuid, $data, $user, $values, $connection): SnpArsip {
                 if ($arsip) {
                     $record = SnpArsip::query()->lockForUpdate()->findOrFail($arsip->id);
                     if ($record->versi !== (int) $data['versi'] || $record->versi !== $arsip->versi) {
@@ -80,7 +80,7 @@ class SnpArsipService
                 ]);
 
                 return $record;
-            }, 3);
+            }, archive: $arsip, field: 'surat.nomor_surat', attempts: 3);
         } catch (UniqueConstraintViolationException) {
             throw ValidationException::withMessages(['surat.nomor_surat' => 'Arsip dengan identitas ini sudah tersimpan. Periksa daftar Arsip SNP.']);
         }

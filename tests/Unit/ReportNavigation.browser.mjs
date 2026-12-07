@@ -154,6 +154,36 @@ try {
     assert.equal(requests.length, requestCount, 'Invalid custom reports are not submitted');
     assert.equal(page.url(), reportUrl);
 
+    if (module === 'snp') {
+        await page.click('#cancelCustomReportModalBtn');
+        await page.click('#reportForm input[value="1"]');
+        await page.click('#openCustomReportModalBtn');
+        const allRecords = '#customReportForm input[name="all_records"]';
+        await page.click(allRecords);
+        assert.ok(await page.$eval('#snpCustomManualSelection', fieldset => fieldset.hidden && fieldset.disabled));
+        const letterFields = ['nomor_surat', 'tanggal_surat', 'jumlah_butir'];
+        await page.$$eval('#customReportForm input[name="fields[]"]', (inputs, fields) => {
+            inputs.forEach(input => { input.checked = fields.includes(input.value); });
+            inputs[0].dispatchEvent(new Event('change', { bubbles: true }));
+        }, letterFields);
+        await page.select('#customReportForm select[name="letter_date_format"]', 'tahun');
+        await page.click('#customReportForm input[name="group_letter_fields"]');
+        await navigate('#customReportForm [data-report-pdf-preview]');
+        const allSelection = requests.at(-1).parameters;
+        assert.equal(allSelection.get('all_records'), '1');
+        assert.equal(allSelection.get('filters[keyword]'), 'SURAT');
+        assert.equal(allSelection.get('letter_date_format'), 'tahun');
+        assert.equal(allSelection.get('group_letter_fields'), '1');
+        assert.deepEqual(allSelection.getAll('record_ids[]'), []);
+        assert.deepEqual(allSelection.getAll('butir_ids[]'), []);
+        assert.deepEqual(allSelection.getAll('fields[]'), letterFields);
+        await navigate('[data-report-return]');
+        await page.click('#openCustomReportModalBtn');
+        assert.ok(await page.$eval(allRecords, input => input.checked));
+        assert.equal(await page.$eval('#customReportForm select[name="letter_date_format"]', input => input.value), 'tahun');
+        assert.ok(await page.$eval('#customReportForm input[name="group_letter_fields"]', input => input.checked));
+    }
+
     const otherUrl = `${origin}/${fixture.otherModule}/report?keyword=OTHER&page=3`;
     await page.evaluate(({ otherModule, url }) => sessionStorage.setItem(`sidewas:${otherModule}-report-navigation`, JSON.stringify({ url, recordIds: ['2'] })), { otherModule: fixture.otherModule, url: new URL(otherUrl).pathname + new URL(otherUrl).search });
     await page.goto(`${origin}/${fixture.otherModule}/report/cetak`, { waitUntil: 'networkidle0' });

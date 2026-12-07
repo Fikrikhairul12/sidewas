@@ -28,11 +28,11 @@
     font: 14px/1.55 var(--workspace-font);
 }
 
-.snp-workspace .workspace-masthead { column-gap: 10px; }
+.snp-workspace .workspace-masthead { column-gap: 7px; }
 
 .snp-workspace .workspace-emblem {
-    /* Trim the transparent sides of the shared logo at its existing scale. */
-    width: clamp(64px, 6.6vw, 92px);
+    /* Trim the transparent sides of the shared logo. */
+    width: clamp(78px, 8.2vw, 112px);
     aspect-ratio: 458 / 242;
     object-fit: cover;
 }
@@ -58,7 +58,7 @@
 }
 
 @media (max-width: 500px) {
-    .snp-workspace .workspace-emblem { width: clamp(46px, 14.2vw, 55px); }
+    .snp-workspace .workspace-emblem { width: clamp(56px, 17vw, 68px); }
 }
 
 .snp-workspace :is(.workspace-header, .snp-section-nav, .snp-dashboard) :focus-visible {

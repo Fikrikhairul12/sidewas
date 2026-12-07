@@ -2,6 +2,7 @@
 
 use App\Models\DeleteRequest;
 use App\Models\LogActivity;
+use App\Models\SnpArsip;
 use App\Models\SnpRecord;
 use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
@@ -181,6 +182,34 @@ test('API membaca dan menambah surat lewat MySQL SNP dengan validasi serta audit
     $this->getJson($uri.'?per_page=51', $this->headers)->assertUnprocessable();
     $this->getJson('/api/v1/snp/ringkasan', $this->headers)->assertOk()
         ->assertJsonPath('data.total_surat', 2);
+});
+
+test('API SNP di MySQL menolak duplikat arsip dan menunggu giliran penyimpanan bersama', function () {
+    (require database_path('migrations/2026_12_03_094640_create_snp_archive_tables.php'))->up();
+    $payload = snpApiTestPayload();
+    $uri = '/api/v1/snp/surat';
+    $lock = hash('sha256', 'sidewas:snp:nomor-surat:'.$this->databases['mysql_snp']);
+    $acquire = $this->mysql->prepare('SELECT GET_LOCK(?, 0)');
+    $acquire->execute([$lock]);
+    expect((int) $acquire->fetchColumn())->toBe(1);
+
+    try {
+        $this->postJson($uri, $payload, $this->headers)->assertUnprocessable()
+            ->assertJsonValidationErrors('nomor_surat');
+        SnpArsip::factory()->create([
+            'nomor_surat' => strtolower($payload['nomor_surat']),
+            'created_by' => $this->actor->id,
+        ]);
+    } finally {
+        $release = $this->mysql->prepare('SELECT RELEASE_LOCK(?)');
+        $release->execute([$lock]);
+    }
+
+    $this->postJson($uri, $payload, $this->headers)->assertConflict()
+        ->assertJsonPath('message', 'Nomor surat sudah digunakan di Arsip SNP.');
+    expect(SnpRecord::count())->toBe(0);
+    $payload['nomor_surat'] .= '-BARU';
+    $this->postJson($uri, $payload, $this->headers)->assertCreated();
 });
 
 test('edit dan hapus di MySQL mengikuti verifikasi dan persetujuan aplikasi', function () {

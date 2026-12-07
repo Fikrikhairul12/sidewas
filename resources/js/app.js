@@ -8,12 +8,14 @@ import Alpine from 'alpinejs';
 import { produkHukumReport } from './produk-hukum-report';
 import { reviuBahanPage } from './reviu-bahan-preview';
 import { snpArchiveForm } from './snp-arsip';
+import { snpLetterNumber } from './snp-letter-number';
 import { initializeWorkspaceSidebar } from './workspace-sidebar.js';
 
 window.Alpine = Alpine;
 Alpine.data('produkHukumReport', produkHukumReport);
 Alpine.data('reviuBahanPage', reviuBahanPage);
 Alpine.data('snpArchiveForm', snpArchiveForm);
+Alpine.data('snpLetterNumber', snpLetterNumber);
 
 if (!document.getElementById('kunjungan-app')) initializeWorkspaceSidebar();
 

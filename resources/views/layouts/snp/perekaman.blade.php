@@ -1163,6 +1163,9 @@
 
         {{-- Modal Tambah Perekaman --}}
         <div x-show="openCreateModal" x-transition.opacity
+            @if ($errors->has('nomor_surat'))
+                x-init="openCreateModal = true; selectedClusterId = @js((string) old('cluster_id')); selectedSubClusterId = @js((string) old('sub_cluster_id'))"
+            @endif
             class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/60 px-4 py-8"
             style="display: none;">
             <div @click.outside="openCreateModal = false" x-transition
@@ -1196,11 +1199,14 @@
                     class="px-6 py-6">
                     @csrf
 
-                    @if ($errors->any())
-                        <div class="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                    @php
+                        $recordErrors = collect($errors->messages())->except('nomor_surat')->flatten();
+                    @endphp
+                    @if ($recordErrors->isNotEmpty())
+                        <div class="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">
                             <p class="font-semibold">Data belum bisa disimpan.</p>
                             <ul class="mt-2 list-disc pl-5">
-                                @foreach ($errors->all() as $error)
+                                @foreach ($recordErrors as $error)
                                     <li>{{ $error }}</li>
                                 @endforeach
                             </ul>
@@ -1208,13 +1214,17 @@
                     @endif
 
                     <div class="grid gap-5 lg:grid-cols-2">
-                        <div>
-                            <label class="mb-2 block text-sm font-semibold text-slate-700">
+                        <div x-data="snpLetterNumber(@js(route('snp.perekaman.cek-nomor-surat')), null, @js($errors->first('nomor_surat')))">
+                            <label for="snp-create-letter-number" class="mb-2 block text-sm font-semibold text-slate-700">
                                 Nomor Surat
                             </label>
-                            <input type="text" name="nomor_surat" value="{{ old('nomor_surat') }}" required
+                            <input id="snp-create-letter-number" type="text" name="nomor_surat" value="{{ old('nomor_surat') }}" required maxlength="255"
+                                x-ref="letterNumber" @input="editNumber($el)" @change="checkNumber($el)"
+                                aria-describedby="snp-create-letter-error" :aria-invalid="String(!!numberError)"
                                 placeholder="Contoh: B/XXXX/MMYYYY"
                                 class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
+                            <p id="snp-create-letter-error" role="status" x-show="numberError" x-text="numberError"
+                                class="mt-1 text-sm text-red-700" style="display: none;">{{ $errors->first('nomor_surat') }}</p>
                         </div>
 
                         <div>
@@ -1277,7 +1287,7 @@
                             <label class="mb-2 block text-sm font-semibold text-slate-700">
                                 Cluster
                             </label>
-                            <select name="cluster_id" x-model="selectedClusterId" required
+                            <select name="cluster_id" x-model="selectedClusterId" @change="selectedSubClusterId = ''" required
                                 class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
                                 <option value="">Pilih Cluster</option>
                                 @foreach ($clusters->where('status', 'active') as $cluster)
@@ -1292,7 +1302,7 @@
                             <label class="mb-2 block text-sm font-semibold text-slate-700">
                                 Sub-Cluster
                             </label>
-                            <select name="sub_cluster_id" required
+                            <select name="sub_cluster_id" x-model="selectedSubClusterId" required
                                 class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
                                 <option value="">Pilih Sub-Cluster</option>
                                 <template x-for="subCluster in filteredSubClusters" :key="subCluster.id">

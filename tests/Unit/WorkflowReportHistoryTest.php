@@ -58,7 +58,9 @@ function reportHistoryFixture(string $module, string $decision): SnpButir|DjsnBu
         test()->patch(route($module.'.reviu.update', $review), [
             'hasil_review' => SnpButirContent::PREFIX.'<p><em>REVIU-PUTARAN-'.$number.'</em></p>',
             'status' => $number < 2 ? 'tindak_lanjut_belum_sesuai' : $decision,
-        ] + ($module === 'snp' && $number >= 2 ? ['tanggal_reviu' => '2026-10-25'] : []))->assertRedirect()->assertSessionHasNoErrors();
+        ] + ($module === 'snp'
+            ? ($number < 2 ? ['nomor_surat_direksi' => 'DIR/UJI/'.$number] : ['tanggal_reviu' => '2026-10-25'])
+            : []))->assertRedirect()->assertSessionHasNoErrors();
         test()->travel(1)->days();
     }
     $pic = $butir->butirPics()->where('unit_kerja_id', 2)->firstOrFail();
@@ -334,7 +336,9 @@ test('changed PIC assignments never rewrite missing units in an earlier round or
         $review = $butir->reviews()->latest('id')->firstOrFail();
         $this->patch(route($module.'.reviu.update', $review), [
             'hasil_review' => 'Hasil '.$number, 'status' => $number === 0 ? 'tindak_lanjut_belum_sesuai' : 'tindak_lanjut_sesuai',
-        ] + ($module === 'snp' && $number !== 0 ? ['tanggal_reviu' => '2026-10-25'] : []))->assertRedirect()->assertSessionHasNoErrors();
+        ] + ($module === 'snp'
+            ? ($number === 0 ? ['nomor_surat_direksi' => 'DIR/UJI/0'] : ['tanggal_reviu' => '2026-10-25'])
+            : []))->assertRedirect()->assertSessionHasNoErrors();
     }
     $data = app(WorkflowReportHistory::class)->data(['records' => $butir->record->newCollection([$butir->record->fresh()])], $module);
     $rounds = $data['workflowReport']['butirs'][0]['rounds'];

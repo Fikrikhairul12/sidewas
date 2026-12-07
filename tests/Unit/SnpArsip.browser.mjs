@@ -5,7 +5,7 @@ import puppeteer from 'puppeteer';
 
 let input = '';
 for await (const chunk of process.stdin) input += chunk;
-const { url: source, html, editUrl, editHtml } = JSON.parse(input);
+const { url: source, html, editUrl, editHtml, perekamanUrl, perekamanHtml } = JSON.parse(input);
 const updatePath = new URL(source).pathname.replace(/\/butir\/tambah$/, '');
 const mime = { '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.woff2': 'font/woff2' };
 const executablePath = [
@@ -40,6 +40,17 @@ try {
         }
         if (request.url() === editUrl) {
             return request.respond({ contentType: 'text/html; charset=utf-8', body: editHtml });
+        }
+        if (request.url() === perekamanUrl) {
+            return request.respond({ contentType: 'text/html; charset=utf-8', body: perekamanHtml });
+        }
+        if (url.pathname === '/snp/perekaman/cek-nomor-surat' && request.method() === 'POST') {
+            const { nomor_surat: number, arsip } = JSON.parse(request.postData());
+            const sourceLabel = arsip ? 'Perekaman SNP' : 'Arsip SNP';
+            return request.respond({
+                contentType: 'application/json',
+                body: JSON.stringify({ message: number === 'B/TERPAKAI' ? 'Nomor surat sudah digunakan di ' + sourceLabel + '.' : null }),
+            });
         }
         if (url.pathname === updatePath && request.method() === 'PATCH') {
             submitted = JSON.parse(request.postData());
@@ -81,6 +92,19 @@ try {
         field.value = value;
         field.dispatchEvent(new Event('input', { bubbles: true }));
     }, date);
+    const enterNumber = async (selector, number) => {
+        await fillDate(selector, number);
+        await page.$eval(selector, field => field.dispatchEvent(new Event('change', { bubbles: true })));
+    };
+    const checkDuplicate = async (selector, message) => {
+        await enterNumber(selector, 'B/TERPAKAI');
+        await page.waitForFunction((input, text) => {
+            const field = document.querySelector(input);
+            const notice = document.getElementById(field?.getAttribute('aria-describedby'));
+            return field?.validity.customError && field.validationMessage === text && notice?.innerText === text;
+        }, {}, selector, message);
+        assert.equal(await page.$eval(selector, field => field.checkValidity()), false);
+    };
 
     const roundPicker = 'select[x-model="selectedRoundKey"]';
     const letterNumber = 'input[x-model="response.nomor_surat_direksi"]';
@@ -176,7 +200,10 @@ try {
     assert.match(first.riwayat[butir.key].isian[0].isi, /Perbaikan historis/);
 
     await page.goto(editUrl, { waitUntil: 'load' });
-    await page.type('input[x-model="form.surat.nomor_surat"]', 'Arsip sedang diedit');
+    const archiveNumber = 'input[x-model="form.surat.nomor_surat"]';
+    await checkDuplicate(archiveNumber, 'Nomor surat sudah digunakan di Perekaman SNP.');
+    await enterNumber(archiveNumber, 'Arsip sedang diedit');
+    await page.waitForFunction(selector => document.querySelector(selector).validity.valid, {}, archiveNumber);
     const trigger = 'button[aria-controls="arsip-hapus-dialog"]';
     const dialog = '#arsip-hapus-dialog';
     const checkbox = dialog + ' input[name="konfirmasi_hapus"]';
@@ -211,6 +238,13 @@ try {
     assert.equal(deleteRequest?.get('versi'), '1');
     assert.ok(deleteRequest?.get('_token'));
     assert.deepEqual(nativeDialogs, []);
+
+    await page.goto(perekamanUrl, { waitUntil: 'load' });
+    await click('button', 'Tambah Perekaman');
+    await page.waitForSelector('#snp-create-letter-number', { visible: true });
+    await checkDuplicate('#snp-create-letter-number', 'Nomor surat sudah digunakan di Arsip SNP.');
+    await enterNumber('#snp-create-letter-number', 'B/BARU');
+    await page.waitForFunction(() => document.querySelector('#snp-create-letter-number').validity.valid);
     assert.deepEqual(errors, []);
     process.stdout.write(JSON.stringify(submitted));
 } catch (error) {

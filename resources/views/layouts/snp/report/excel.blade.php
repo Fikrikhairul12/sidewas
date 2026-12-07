@@ -9,6 +9,20 @@
 
     <tbody>
         @foreach ($records as $record)
+            @php
+                $letterValues = \App\Services\SnpReportColumns::values($record, $letterOptions ?? [], fullDateFormat: empty($letterOptions) ? 'd-M-Y' : 'd/m/Y');
+            @endphp
+            @if ($record->butirSnp->isEmpty() && ($includeEmptyRecords ?? false))
+                <tr>
+                    @foreach ($selectedFields as $field)
+                        @if ($field === 'jumlah_butir')
+                            <td data-type="n">{{ $letterValues[$field] }}</td>
+                        @else
+                            <td>{!! nl2br(e($letterValues[$field] ?? '-'), false) !!}</td>
+                        @endif
+                    @endforeach
+                </tr>
+            @endif
             @foreach ($record->butirSnp as $butir)
                 @php
                     $picUtama = $butir->butirPics->where('jenis_pic', 'utama')->first();
@@ -68,7 +82,15 @@
 
                 <tr>
                     @foreach ($selectedFields as $field)
-                        @if ($field === 'surat')
+                        @if ($field === 'jumlah_butir')
+                            @if ($loop->parent->first)
+                                <td data-type="n">{{ $letterValues[$field] }}</td>
+                            @else
+                                <td></td>
+                            @endif
+                        @elseif (isset($letterValues[$field]) && ($field !== 'surat' || isset($letterOptions['dateFormat'])))
+                            <td>{!! nl2br(e($letterValues[$field]), false) !!}</td>
+                        @elseif ($field === 'surat')
                             <td>
                                 {{ $record->nomor_surat }}
                                 {{ $record->tanggal_surat ? \Carbon\Carbon::parse($record->tanggal_surat)->format('d-M-Y') : '-' }}
@@ -204,6 +226,37 @@
                     @endforeach
                 </tr>
             @endforeach
+        @endforeach
+        @foreach ($archiveRows ?? [] as $archiveRow)
+            @php
+                $letterValues = \App\Services\SnpReportColumns::values($archiveRow['record'], $letterOptions ?? [], fullDateFormat: empty($letterOptions) ? 'd-M-Y' : 'd/m/Y');
+            @endphp
+            <tr>
+                @foreach ($selectedFields as $field)
+                    @if ($field === 'jumlah_butir')
+                        @if ($archiveRow['first'])<td data-type="n">{{ $letterValues[$field] }}</td>@else<td></td>@endif
+                    @elseif (isset($letterValues[$field]))
+                        <td>{!! nl2br(e($letterValues[$field]), false) !!}</td>
+                    @elseif ($field === 'id_butir')
+                        <td>{{ $archiveRow['id'] }}</td>
+                    @elseif ($field === 'isi_butir')
+                        <td>{{ $archiveRow['butir'] ? 'Isi Butir SNP' : '-' }}</td>
+                    @else
+                        @php
+                            $archiveField = match ($field) {
+                                'tanggapan' => 'tanggapan_unit',
+                                'tindak_lanjut' => 'tindak_lanjut_unit',
+                                default => $field,
+                            };
+                            $sections = array_map(fn ($section) => [
+                                'label' => $section['label'] ?? '',
+                                'content' => isset($section['url']) ? $section['content']."\n".$section['url'] : $section['content'],
+                            ], $archiveRow['sections'][$archiveField] ?? []);
+                        @endphp
+                        <td>{{ app(\App\Services\WorkflowReportExcelContent::class)->combine($sections) }}</td>
+                    @endif
+                @endforeach
+            </tr>
         @endforeach
     </tbody>
 </table>

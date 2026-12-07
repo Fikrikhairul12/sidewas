@@ -1,3 +1,8 @@
+@use('App\Models\SnpArsip')
+@use('App\Services\SnpArchiveReport')
+@use('App\Services\SnpButirWorkflow')
+@use('App\Services\SnpReportColumns')
+
 <x-app-layout>
     <div class="space-y-6" data-report-index data-report-module="snp">
         <div class="rounded-2xl border border-blue-100 bg-white p-6 shadow-sm">
@@ -195,10 +200,17 @@
 
                         <tbody class="divide-y divide-slate-100 bg-white">
                             @forelse ($records as $record)
+                                @php
+                                    $isArchive = $record instanceof SnpArsip;
+                                    $reportId = $isArchive ? SnpArchiveReport::recordId($record) : $record->id;
+                                    $displayId = $isArchive ? SnpArchiveReport::displayId($record) : $record->id_snp;
+                                    $status = $isArchive ? $record->statusSuratArsip() : $record->status;
+                                    $butirCount = $isArchive ? count($record->butir ?? []) : $record->butir_snp_count;
+                                @endphp
                                 <tr class="hover:bg-blue-50/40">
                                     <td class="px-6 py-5 text-center align-top">
                                         @php
-                                            $butirsForReport = $record->butirSnp
+                                            $butirsForReport = $isArchive ? ($archiveChoices[$record->id] ?? []) : $record->butirSnp
                                                 ->map(function ($butir) use ($record) {
                                                     $butir->setRelation('record', $record);
                                                     $unitOptions = app(\App\Services\WorkflowReportHistory::class)->unitOptions($butir);
@@ -214,16 +226,22 @@
                                                 ->values();
                                         @endphp
 
-                                        <input type="checkbox" name="record_ids[]" value="{{ $record->id }}"
-                                            data-record-label="{{ $record->nomor_surat }}"
+                                        <input type="checkbox" name="record_ids[]" value="{{ $reportId }}"
+                                            data-record-label="{{ $record->nomor_surat ?? $displayId }}"
+                                            aria-label="Pilih surat {{ $displayId }}"
                                             data-butirs='@json($butirsForReport)'
                                             class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
                                     </td>
 
                                     <td class="px-6 py-5 align-top">
                                         <p class="text-sm font-bold" style="color: #2377b9;">
-                                            {{ $record->id_snp }}
+                                            {{ $displayId }}
                                         </p>
+                                        @if ($isArchive)
+                                            <span class="mt-2 inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
+                                                {{ SnpArsip::TAG }}
+                                            </span>
+                                        @endif
                                     </td>
 
                                     <td class="px-6 py-5 align-top">
@@ -239,14 +257,14 @@
                                     </td>
 
                                     <td class="px-6 py-5 align-top text-sm text-slate-700">
-                                        {{ $record->butir_snp_count }} butir
+                                        {{ $butirCount }} butir
                                     </td>
 
                                     <td class="px-6 py-5 align-top">
                                         <span
                                             class="inline-flex text-center rounded-full px-3 py-1 text-xs font-bold"
-                                            style="background-color: {{ \App\Enums\SuratStatus::colorFor($record->status) }}; color: {{ \App\Enums\SuratStatus::textColorFor($record->status) }};">
-                                            {{ $record->statusLabel() }}
+                                            style="background-color: {{ \App\Enums\SuratStatus::colorFor($status) }}; color: {{ \App\Enums\SuratStatus::textColorFor($status) }};">
+                                            {{ $isArchive ? SnpButirWorkflow::statusLabel($status) : $record->statusLabel() }}
                                         </span>
                                     </td>
                                 </tr>
@@ -290,9 +308,24 @@
                 <form method="POST" id="customReportForm" target="_self">
                     @csrf
 
-                    <div id="customReportRecordIds"></div>
+                    @foreach ($filters ?? [] as $filter => $value)
+                        @if (filled($value))
+                            <input type="hidden" name="filters[{{ $filter }}]" value="{{ $value }}">
+                        @endif
+                    @endforeach
 
                     <div class="space-y-6 px-6 py-5">
+                        <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-blue-100 bg-blue-50/50 p-4">
+                            <input type="checkbox" name="all_records" value="1" @disabled($records->total() === 0)
+                                class="mt-1 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                            <span>
+                                <span class="block text-sm font-semibold text-slate-800">Pilih semua surat SNP ({{ $records->total() }})</span>
+                                <span class="mt-1 block text-xs text-slate-600">Mencakup semua halaman sesuai filter, termasuk semua butir dari surat tersebut.</span>
+                            </span>
+                        </label>
+
+                        <fieldset id="snpCustomManualSelection" class="min-w-0 space-y-6">
+                        <div id="customReportRecordIds"></div>
                         <div>
                             <div class="flex items-center justify-between gap-3">
                                 <div>
@@ -368,6 +401,7 @@
                                 </p>
                             </div>
                         </div>
+                        </fieldset>
 
                         <div>
                             <div class="flex items-center justify-between gap-3">
@@ -386,28 +420,8 @@
                                 </button>
                             </div>
 
-                            @php
-                                $reportFields = [
-                                    'surat' => 'Nomor, Tanggal & Perihal Surat',
-                                    'id_butir' => 'ID Butir SNP',
-                                    'isi_butir' => 'Isi Butir SNP',
-                                    'pic_utama' => 'PIC Unit Kerja Utama',
-                                    'pic_pendukung' => 'PIC Unit Kerja Pendukung',
-                                    'tanggapan_unit' => 'Tanggapan Unit Kerja',
-                                    'tindak_lanjut_unit' => 'Tindak Lanjut Unit Kerja',
-                                    'kompilasi_tanggapan' => 'Kompilasi Tanggapan',
-                                    'kompilasi_tindak_lanjut' => 'Kompilasi Tindak Lanjut',
-                                    'deliverable' => 'Deliverable',
-                                    'dokumen' => 'Dokumen Pendukung',
-                                    'jatuh_tempo' => 'Tanggal Jatuh Tempo',
-                                    'komite' => 'PIC Komite Dewan Pengawas',
-                                    'hasil_reviu' => 'Hasil Reviu Dewan Pengawas',
-                                    'status' => 'Status Tindak Lanjut',
-                                ];
-                            @endphp
-
                             <div class="mt-4 grid gap-3 md:grid-cols-2">
-                                @foreach ($reportFields as $fieldKey => $fieldLabel)
+                                @foreach (SnpReportColumns::CUSTOM_FIELDS as $fieldKey => $fieldLabel)
                                     <label
                                         class="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 hover:bg-blue-50">
                                         <input type="checkbox" name="fields[]" value="{{ $fieldKey }}" checked
@@ -415,6 +429,22 @@
                                         <span>{{ $fieldLabel }}</span>
                                     </label>
                                 @endforeach
+                            </div>
+
+                            <div class="mt-4 flex flex-wrap items-end gap-x-6 gap-y-3">
+                                <label id="snpReportDateOptions" class="text-sm font-medium text-slate-700">
+                                    <span class="mb-1 block">Format tanggal surat</span>
+                                    <select name="letter_date_format" class="rounded-lg border-slate-300 text-sm focus:border-blue-500 focus:ring-blue-500">
+                                        @foreach (SnpReportColumns::DATE_FORMATS as $format => $label)
+                                            <option value="{{ $format }}">{{ $label }}</option>
+                                        @endforeach
+                                    </select>
+                                </label>
+                                <label id="snpReportGroupOptions" class="cursor-pointer pb-2 text-sm text-slate-700">
+                                    <input type="checkbox" name="group_letter_fields" value="1"
+                                        class="mr-2 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                                    Gabungkan kolom surat yang dipilih
+                                </label>
                             </div>
                         </div>
                     </div>

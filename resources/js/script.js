@@ -611,6 +611,26 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
     }
 
+    const allSnpRecords = customReportForm.elements.namedItem('all_records');
+    const manualSnpSelection = document.getElementById('snpCustomManualSelection');
+    const groupOptions = document.getElementById('snpReportGroupOptions');
+    const dateOptions = document.getElementById('snpReportDateOptions');
+    const letterFields = ['nomor_surat', 'tanggal_surat', 'perihal_surat'];
+
+    const updateSnpOptions = () => {
+        if (!allSnpRecords) return;
+
+        manualSnpSelection.hidden = manualSnpSelection.disabled = allSnpRecords.checked;
+        const fieldOptions = [...customReportForm.querySelectorAll('.custom-field-checkbox')];
+        const checkedFields = fieldOptions.filter(input => input.checked).map(input => input.value);
+        selectAllCustomFieldsBtn.textContent = checkedFields.length === fieldOptions.length ? 'Hapus Pilihan Kolom' : 'Pilih Semua Kolom';
+        const selectedLetterFields = letterFields.filter(field => checkedFields.includes(field));
+        dateOptions.hidden = dateOptions.querySelector('select').disabled = !selectedLetterFields.includes('tanggal_surat');
+        groupOptions.hidden = groupOptions.querySelector('input').disabled = selectedLetterFields.length < 2;
+    };
+
+    customReportForm.addEventListener('change', updateSnpOptions);
+
     const closeCustomReportModal = () => {
         customReportModal.classList.add('hidden');
         customReportModal.classList.remove('flex');
@@ -712,10 +732,10 @@ document.addEventListener('DOMContentLoaded', () => {
             customReportButirList.appendChild(group);
         });
 
-        if (!hasButir) {
+        if (!hasButir && (!allSnpRecords || checkedRecords.length === 0)) {
             customReportButirList.innerHTML = `
-                <p class="text-sm text-red-500">
-                    Surat yang dipilih belum memiliki butir.
+                <p class="text-sm text-slate-500">
+                    ${checkedRecords.length === 0 ? 'Centang surat di daftar atau pilih semua surat.' : 'Surat yang dipilih belum memiliki butir.'}
                 </p>
             `;
         }
@@ -806,7 +826,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         customReportRecordIds.innerHTML = '';
 
-        if (checkedRecords.length === 0) {
+        if (checkedRecords.length === 0 && !allSnpRecords) {
             alert('Pilih minimal satu surat terlebih dahulu.');
             return;
         }
@@ -821,6 +841,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         renderButirOptions(checkedRecords);
+        updateSnpOptions();
 
         customReportModal.classList.remove('hidden');
         customReportModal.classList.add('flex');
@@ -857,6 +878,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         selectAllCustomFieldsBtn.textContent = allChecked ? 'Pilih Semua Kolom' : 'Hapus Pilihan Kolom';
+        updateSnpOptions();
     });
 
     selectAllTanggapanUnitBtn?.addEventListener('click', () => {
@@ -885,7 +907,15 @@ document.addEventListener('DOMContentLoaded', () => {
         const selectedButirs = customReportForm.querySelectorAll('input[name="butir_ids[]"]:checked');
         const selectedFields = customReportForm.querySelectorAll('input[name="fields[]"]:checked');
 
-        if (selectedButirs.length === 0) {
+        if (allSnpRecords && !allSnpRecords.checked && !customReportRecordIds.childElementCount) {
+            event.preventDefault();
+            alert('Centang surat di daftar atau pilih semua surat.');
+            return;
+        }
+
+        const letterOnly = allSnpRecords && [...selectedFields].every(field => [...letterFields, 'jumlah_butir'].includes(field.value));
+        const hasButirChoices = customReportButirList.querySelector('.custom-butir-checkbox');
+        if (!allSnpRecords?.checked && !letterOnly && selectedButirs.length === 0 && (!allSnpRecords || hasButirChoices)) {
             event.preventDefault();
             alert('Pilih minimal satu butir untuk dicetak.');
             return;

@@ -43,6 +43,10 @@
         </tr></thead>
         <tbody>
         @foreach ($workflowReport['butirs'] as $item)
+            @if ($item['archive'] ?? false)
+                @include('layouts.snp.report.archive-pdf-row', ['archiveRow' => $item])
+                @continue
+            @endif
             @php
                 $record = $item['record'];
                 $butir = $item['butir'];
@@ -54,11 +58,12 @@
                     $snapshot = $round['snapshot'] ?? [];
                     $labelKey = $item['id'].'-comp-'.($round['id'] ?? 'none');
                     $noteField = $workflowReport['round_field'] ?? $fields[0];
+                    $letterValues = $module === 'snp' ? \App\Services\SnpReportColumns::values($record, $letterOptions ?? [], $round ? ($snapshot['surat'] ?? []) : null) : [];
                 @endphp
                 <tr data-report-butir="{{ $item['id'] }}" class="{{ $loop->first ? 'butir-start' : '' }} {{ $loop->last ? 'butir-end' : '' }}">
                 @foreach ($fields as $field)
                     <td>
-                        @if ($field === $noteField)
+                        @if ($field === $noteField && !($letterOnly ?? false))
                             @if ($round)
                                 <div class="round-title">{{ $round['label'] }}</div>
                                 <div>Salinan kompilasi #{{ $round['id'] }}: {{ $round['captured_at']?->format('d/m/Y H:i') ?? '-' }} WIB</div>
@@ -70,11 +75,15 @@
                                 <div class="muted">{{ $item['unverified'] }} kompilasi belum memiliki salinan bahan terverifikasi dan memerlukan rekonsiliasi. Arsip lama tetap tersedia di aplikasi.</div>
                             @endif
                         @endif
-                        @if ($field === 'surat')
+                        @if ($field === 'jumlah_butir' && isset($letterValues[$field]))
+                            @if ($loop->parent->first && $butir === $record->butirSnp->first()){{ $letterValues[$field] }}@endif
+                        @elseif (isset($letterValues[$field]) && ($field !== 'surat' || isset($letterOptions['groupedFields'])))
+                            <div class="pre-line">{{ $letterValues[$field] }}</div>
+                        @elseif ($field === 'surat')
                             <div>{{ $round ? data_get($snapshot, 'surat.nomor_surat') : $record->nomor_surat }}</div>
                             <div>{{ ($date = $round ? data_get($snapshot, 'surat.tanggal_surat') : $record->tanggal_surat) ? \Carbon\Carbon::parse($date)->format('d/m/Y') : '-' }}</div>
                             <div>{{ $round ? data_get($snapshot, 'surat.perihal') : $record->perihal_surat }}</div>
-                            @if (!$butir)<div>Belum ada butir.</div>@endif
+                            @if (!$butir && !($letterOnly ?? false))<div>Belum ada butir.</div>@endif
                         @elseif ($field === 'id_butir' || ($field === 'isi_butir' && !in_array('id_butir', $fields, true)))
                             <div class="report-butir-label" data-snp-butir-label="{{ $labelKey }}" data-snp-show-first="{{ $field === 'id_butir' ? 1 : 0 }}">{{ $item['id'] }}@if($round)<div>{{ $round['label'] }}</div>@endif<div class="report-continuation" data-snp-continuation>Lanjutan</div></div>
                         @endif

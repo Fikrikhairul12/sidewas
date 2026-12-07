@@ -24,10 +24,12 @@ use App\Services\IsianUnitTahapService;
 use App\Services\ReviuPutaranService;
 use App\Services\SnpButirContent;
 use App\Services\SnpButirWorkflow;
+use App\Services\SnpLetterNumber;
 use App\Services\SnpPerekamanList;
 use App\Services\SnpPerekamanService;
 use App\Services\SuratAwalStatusService;
 use App\Services\SuratTanggalService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -231,6 +233,24 @@ class PerekamanSnpController extends Controller
         return redirect()
             ->route('snp.perekaman')
             ->with('success', 'Perekaman surat SNP berhasil disimpan.');
+    }
+
+    public function checkLetterNumber(Request $request, SnpLetterNumber $letterNumber): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user->canCreateSnpPerekaman() || $user->canManageSnpArchive(), 403);
+
+        $validated = $request->validate([
+            'nomor_surat' => ['required', 'string', 'max:255'],
+            'arsip' => ['nullable', 'uuid'],
+        ]);
+        $archive = null;
+        if (! empty($validated['arsip'])) {
+            abort_unless($user->canManageSnpArchive(), 403);
+            $archive = SnpArsip::query()->where('uuid', $validated['arsip'])->firstOrFail();
+        }
+
+        return response()->json(['message' => $letterNumber->conflict($validated['nomor_surat'], $archive)]);
     }
 
     public function storeButir(Request $request, SnpRecord $record)

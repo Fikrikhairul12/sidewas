@@ -35,9 +35,13 @@
                 </header>
                 <div class="archive-body archive-stack">
                     <div class="archive-grid archive-grid-three">
-                        <label class="archive-field">
+                        <label class="archive-field" x-data="snpLetterNumber(@js(route('snp.perekaman.cek-nomor-surat')), @js($arsip?->uuid))">
                             <span class="archive-field-label">Nomor Surat</span>
-                            <input type="text" maxlength="255" class="archive-input" x-model="form.surat.nomor_surat">
+                            <input type="text" maxlength="255" class="archive-input" x-model="form.surat.nomor_surat"
+                                x-ref="letterNumber" @input="editNumber($el)" @change="checkNumber($el)"
+                                aria-describedby="snp-archive-letter-error" :aria-invalid="String(!!numberError)">
+                            <span id="snp-archive-letter-error" role="status" x-show="numberError" x-text="numberError"
+                                class="text-sm text-red-700" style="display: none;"></span>
                         </label>
                         <label class="archive-field">
                             <span class="archive-field-label">Tanggal Surat</span>

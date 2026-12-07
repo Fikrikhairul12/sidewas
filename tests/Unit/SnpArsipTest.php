@@ -42,6 +42,56 @@ function unggahArsipSnp(string $uuid, string $name): string
     ], ['Accept' => 'application/json'])->assertCreated()->json('token');
 }
 
+test('nomor surat tidak bisa digunakan ulang di perekaman atau arsip dan edit mengabaikan arsip sendiri', function (): void {
+    $admin = workflowUser('admin_snp');
+    $this->actingAs($admin);
+    DB::connection('mysql_snp')->table('tb_sub_cluster')->insert([
+        'id' => 2, 'cluster_id' => 2, 'nama_sub_cluster' => 'Sub Cluster aktif', 'status' => 'active',
+    ]);
+    $regular = SnpRecord::create(['nomor_surat' => ' B/SNP/REGULER ']);
+    $archiveDraft = drafArsipSnp();
+    $archiveDraft['surat']['nomor_surat'] = ' B/SNP/ARSIP ';
+    $this->postJson(route('snp.arsip.store'), $archiveDraft)->assertCreated();
+    $archive = SnpArsip::sole();
+
+    $check = route('snp.perekaman.cek-nomor-surat');
+    $index = route('snp.perekaman');
+    $newArchiveDraft = drafArsipSnp();
+    $messages = [
+        'b/snp/reguler' => 'Nomor surat sudah digunakan di Perekaman SNP.',
+        'b/snp/arsip' => 'Nomor surat sudah digunakan di Arsip SNP.',
+    ];
+
+    foreach ($messages as $number => $message) {
+        $this->postJson($check, ['nomor_surat' => ' '.$number.' '])->assertOk()->assertJsonPath('message', $message);
+        $this->from($index)->post(route('snp.perekaman.store'), [
+            'nomor_surat' => $number, 'tanggal_surat' => '2026-12-02', 'perihal_surat' => 'Surat uji perekaman',
+            'cluster_id' => 2, 'sub_cluster_id' => 2,
+        ])->assertRedirect($index)->assertSessionHasErrors(['nomor_surat' => $message]);
+        $this->get($index)->assertOk()->assertSee($message);
+
+        $newArchiveDraft['surat']['nomor_surat'] = $number;
+        $this->postJson(route('snp.arsip.store'), $newArchiveDraft)->assertUnprocessable()
+            ->assertJsonValidationErrors('surat.nomor_surat')->assertJsonPath('message', $message);
+    }
+
+    $update = route('snp.arsip.update', $archive->uuid);
+    $edit = $this->get(route('snp.arsip.edit', $archive->uuid))->viewData('formData');
+    $copy = $edit;
+    $copy['surat']['nomor_surat'] = trim($regular->nomor_surat);
+    $this->patchJson($update, $copy)->assertUnprocessable()
+        ->assertJsonValidationErrors('surat.nomor_surat')->assertJsonPath('message', $messages['b/snp/reguler']);
+    $this->postJson($check, ['nomor_surat' => ' b/snp/arsip ', 'arsip' => $archive->uuid])
+        ->assertOk()->assertJsonPath('message', null);
+    $this->patchJson($update, $edit)->assertOk();
+    expect(SnpRecord::count())->toBe(1)
+        ->and(SnpArsip::count())->toBe(1)
+        ->and($archive->refresh()->nomor_surat)->toBe('B/SNP/ARSIP')
+        ->and($archive->versi)->toBe(2);
+
+    $this->actingAs(workflowUser('viewer_snp'))->postJson($check, ['nomor_surat' => 'B/SNP/ARSIP'])->assertForbidden();
+});
+
 test('admin can save an incomplete archive with manual historic dates then edit its items and rounds without activating SNP', function (): void {
     $admin = workflowUser('admin_snp');
     $this->actingAs($admin);
@@ -315,12 +365,16 @@ test('each archived butir is edited on its own page and saved before adding the 
     $page = $this->get($createButir)->assertOk()->assertSee('Tambah Butir 1');
     $editUrl = route('snp.arsip.edit', $arsip->uuid);
     $editPage = $this->get($editUrl)->assertOk();
+    $perekamanUrl = route('snp.perekaman');
+    $perekaman = $this->get($perekamanUrl)->assertOk();
     $browser = new Process(['node', base_path('tests/Unit/SnpArsip.browser.mjs')], base_path());
     $browser->setInput(json_encode([
         'url' => $createButir,
         'html' => $page->getContent(),
         'editUrl' => $editUrl,
         'editHtml' => $editPage->getContent(),
+        'perekamanUrl' => $perekamanUrl,
+        'perekamanHtml' => $perekaman->getContent(),
     ], JSON_THROW_ON_ERROR));
     $browser->setTimeout(90);
     $browser->run();
