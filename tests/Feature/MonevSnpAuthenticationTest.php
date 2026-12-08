@@ -13,6 +13,8 @@ class MonevSnpAuthenticationTest extends TestCase
     {
         foreach ([
             ['GET', '/api/v1/monev/snp/akun'],
+            ['GET', '/api/v1/monev/snp/monitoring'],
+            ['GET', '/api/v1/monev/snp/detail'],
             ['POST', '/api/v1/monev/snp/butir/73/kompilasi'],
             ['GET', '/api/v1/monev/snp/lampiran/surat/25/dokumen'],
             ['GET', '/api/v1/monev/snp/kompilasi/19/lampiran/surat'],
