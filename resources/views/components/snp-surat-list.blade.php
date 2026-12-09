@@ -1,4 +1,4 @@
-@props(['paginator', 'action', 'grouped' => true])
+@props(['paginator', 'action', 'grouped' => true, 'tanggapan' => false])
 
 @if ($grouped)
     @php
@@ -6,8 +6,24 @@
         $activeFilters = $workflowToolbar && collect(request()->query())
             ->except([$paginator->getPageName(), 'per_page'])
             ->contains(fn ($value) => filled($value));
+        $filterCount = $tanggapan ? collect(request()->only([
+            'status', 'keterlambatan', 'direktorat_id', 'unit_kerja_utama_id', 'unit_kerja_pendukung_id',
+            'komite_id', 'cluster_id', 'sub_cluster_id', 'tanggal_mulai', 'tanggal_selesai',
+        ]))->filter(fn ($value): bool => filled($value))->count() : 0;
     @endphp
-    <div class="min-w-0 space-y-3" data-snp-surat-list>
+    <div class="min-w-0 space-y-3" data-snp-surat-list
+        @if ($tanggapan)
+            x-data="snpTanggapanList(@js(request()->user()->id))"
+            @toggle.capture="if ($event.target.matches('details[data-snp-surat]')) syncCards()"
+            @snp-tanggapan-submitting.window="rememberView()"
+            @submit="loading = true"
+            @click="startLinkNavigation($event)"
+            @pageshow.window="loading = false"
+        @endif>
+        @if ($tanggapan)
+            <p x-show="restoredSuccess" x-cloak role="status" class="snp-tanggapan__notice snp-tanggapan__notice--success"
+                x-text="restoredSuccess"></p>
+        @endif
         @if ($workflowToolbar)
         <div class="snp-workflow-toolbar" x-data="{ filtersOpen: false }" data-snp-workflow-toolbar>
         @endif
@@ -38,7 +54,11 @@
                         <svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
                             <path d="M4 6h16M7 12h10m-7 6h4" stroke-linecap="round" />
                         </svg>
-                        Filter
+                        @if ($tanggapan)
+                            Filter Lanjutan{{ $filterCount ? ' · '.$filterCount.' aktif' : '' }}
+                        @else
+                            Filter
+                        @endif
                     </button>
                 @endif
                 <x-pagination-size :paginator="$paginator" :options="\App\Services\SnpSuratIndex::PAGE_SIZES"
@@ -49,9 +69,23 @@
                     {{ $filters }}
                 </div>
                 <div class="snp-workflow-toolbar__meta">
-                    <p><strong data-snp-surat-total>{{ $paginator->total() }}</strong> surat{{ $activeFilters ? ' sesuai filter' : '' }}</p>
+                    <p @if ($tanggapan) role="status" @endif>
+                        <strong data-snp-surat-total>{{ $paginator->total() }}</strong> surat{{ $activeFilters ? ' sesuai filter' : '' }}
+                        @if ($tanggapan)
+                            <span x-show="loading" x-cloak data-snp-tanggapan-loading> · Memuat daftar…</span>
+                        @endif
+                    </p>
                     @if ($activeFilters)
-                        <a href="{{ url()->query($action, ['per_page' => $paginator->perPage()]) }}">Reset pencarian dan filter</a>
+                        <a href="{{ url()->query($action, ['per_page' => $paginator->perPage()]) }}"
+                            @if ($tanggapan) data-snp-tanggapan-reset @endif>Reset pencarian dan filter</a>
+                    @endif
+                    @if ($tanggapan && $paginator->isNotEmpty())
+                        <div class="snp-tanggapan__accordion-actions" x-cloak role="group" aria-label="Buka atau tutup surat pada halaman ini">
+                            <button type="button" data-snp-open-all class="snp-workflow-button" @click="setAll(true)"
+                                :disabled="openCount === cardCount">Buka Semua</button>
+                            <button type="button" data-snp-close-all class="snp-workflow-button" @click="setAll(false)"
+                                :disabled="openCount === 0">Tutup Semua</button>
+                        </div>
                     @endif
                 </div>
         </div>

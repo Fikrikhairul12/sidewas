@@ -8,6 +8,7 @@ use App\Models\SnpButir;
 use App\Models\SnpTanggapan;
 use App\Models\SnpTindakLanjut;
 use App\Models\SuratTahap;
+use App\Services\SnpButirContent;
 use App\Services\SuratPutaranService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -333,14 +334,17 @@ test('Tanggapan SNP memilih jumlah surat per halaman dan mempertahankan filter',
     $viewKey = $useStages ? 'entries' : 'butirs';
     $filters = ['keyword' => $keyword, 'status' => 'belum'];
 
-    $this->get(route($route))->assertOk()
+    $firstList = $this->get(route($route))->assertOk()
         ->assertSee('Surat per halaman')
         ->assertSee('value="10" selected', false)
-        ->assertSee('aria-label="Pagination"', false)
-        ->assertDontSee('data-snp-workflow-toolbar', false)
-        ->assertDontSee('id="filter-snp-status"', false)
-        ->assertDontSee('snp-surat-card__number', false)
         ->assertViewHas($viewKey, fn ($items): bool => $items->perPage() === 10 && $items->count() === 10 && $items->total() === 52);
+    if ($useStages) {
+        $firstList->assertSee('aria-label="Navigasi halaman"', false)
+            ->assertSee('data-snp-workflow-toolbar', false)->assertSee('id="filter-snp-status"', false);
+    } else {
+        $firstList->assertSee('aria-label="Pagination"', false)
+            ->assertDontSee('data-snp-workflow-toolbar', false)->assertDontSee('id="filter-snp-status"', false);
+    }
 
     $this->get(route($route, $filters + ['per_page' => 25]))->assertOk()
         ->assertSee('value="25" selected', false)
@@ -368,6 +372,71 @@ test('Tanggapan SNP memilih jumlah surat per halaman dan mempertahankan filter',
             ->assertViewHas($viewKey, fn ($items): bool => $items->perPage() === 10 && $items->count() === 10);
     }
 })->with(['alur tahap' => true, 'alur lama' => false]);
+
+test('progres Tanggapan SNP menghitung penyelesaian untuk unit yang relevan', function (): void {
+    $f = stageUnitFixture('snp');
+    $admin = workflowUser('admin_snp');
+    $index = route('snp.tanggapan.index');
+    $create = route('snp.tanggapan.store', $f['butir']);
+
+    $this->actingAs($admin)->get($index)->assertOk()
+        ->assertSee('data-snp-tanggapan-progress="pending"', false)->assertSee('aria-valuenow="0"', false);
+    $this->actingAs($f['a'])->post($create, stageUnitPayload($f, $f['picA']))->assertSessionHasNoErrors();
+    $this->get($index)->assertOk()
+        ->assertSee('data-snp-tanggapan-progress="complete"', false)->assertSee('aria-valuenow="100"', false);
+    $this->actingAs($admin)->get($index)->assertOk()
+        ->assertSee('data-snp-tanggapan-progress="in-progress"', false)->assertSee('aria-valuenow="0"', false);
+    $this->actingAs($f['b'])->get($index)->assertOk()
+        ->assertSee('data-snp-tanggapan-progress="pending"', false)->assertSee('aria-valuenow="0"', false);
+    $this->post($create, stageUnitPayload($f, $f['picB']))->assertSessionHasNoErrors();
+    $this->actingAs($admin)->get($index)->assertOk()
+        ->assertSee('data-snp-tanggapan-progress="complete"', false)->assertSee('aria-valuenow="100"', false);
+});
+
+test('UI Tanggapan Awal SNP responsif dan memulihkan konteks setelah simpan', function (): void {
+    $f = stageUnitFixture('snp');
+    $admin = workflowUser('admin_snp');
+    $record = $f['butir']->record;
+    $record->update(['nomor_surat' => 'B/289/10/2026', 'perihal_surat' => 'Penelaahan atas Kerja dan Masa Penerimaan Karyawan']);
+    $f['butir']->update(['butir_snp' => SnpButirContent::PREFIX.'<ol><li>Verifikasi daftar penerimaan</li><li>Periksa dokumen pendukung</li></ol>'
+        .str_repeat('<p>Selaraskan data penerimaan karyawan dan catatan verifikasi setiap unit kerja.</p>', 8)]);
+    $sibling = $record->butirSnp()->create(['butir_snp' => 'Tuntaskan salinan hasil penelaahan.']);
+    $siblingPic = $sibling->butirPics()->create(['jenis_pic' => 'utama', 'unit_kerja_id' => 1]);
+    $other = workflowButir('snp');
+    $otherPic = $other->butirPics()->where('jenis_pic', 'utama')->firstOrFail();
+
+    $this->actingAs($admin)->post(route('snp.tanggapan.store', $f['butir']), stageUnitPayload($f, $f['picA']))->assertSessionHasNoErrors();
+    $this->post(route('snp.tanggapan.store', $other), stageUnitPayload(['butir' => $other], $otherPic->id))->assertSessionHasNoErrors();
+
+    $index = route('snp.tanggapan.index');
+    $filteredUrl = route('snp.tanggapan.index', ['keyword' => $record->nomor_surat, 'per_page' => 25, 'unit_kerja_utama_id' => 1, 'direktorat_id' => 1]);
+    $this->get($index)->assertOk();
+    $initial = $this->get($index)->assertOk()->getContent();
+    $filtered = $this->get($filteredUrl)->assertOk()->assertSee('Filter Lanjutan · 2 aktif')->getContent();
+
+    $create = route('snp.tanggapan.store', $sibling);
+    $this->post($create, stageUnitPayload(['butir' => $sibling], $siblingPic->id))->assertRedirect($index)->assertSessionHasNoErrors();
+    $success = $this->get($index)->assertOk()->assertSee('data-snp-tanggapan-success', false)->getContent();
+    $restored = $this->get($filteredUrl)->assertOk()->assertSee('aria-valuenow="50"', false)->getContent();
+
+    $manifest = json_decode(file_get_contents(public_path('build/manifest.json')), true);
+    $process = new Process(['node', base_path('tests/Unit/IsianUnitTahap.browser.mjs')], base_path());
+    $process->setInput(json_encode([
+        'pages' => [[
+            'mode' => 'tanggapan-ui', 'html' => $initial, 'filteredHtml' => $filtered, 'successHtml' => $success,
+            'restoredHtml' => $restored, 'suratId' => $record->id_snp, 'otherId' => $other->id_snp,
+            'richButirId' => $f['butir']->id, 'butirId' => $sibling->id, 'query' => '?'.parse_url($filteredUrl, PHP_URL_QUERY),
+            'createPath' => parse_url($create, PHP_URL_PATH),
+        ]],
+        'css' => $manifest['resources/css/app.css']['file'],
+        'snpCss' => $manifest['resources/css/snp.css']['file'],
+        'js' => $manifest['resources/js/app.js']['file'],
+        'logo' => $manifest['resources/js/kunjungan/logo-sidewas.png']['file'],
+        'tanggapanScreenshots' => getenv('SIDEWAS_SNP_TANGGAPAN_SCREENSHOT_DIR') ?: null,
+    ]));
+    $process->setTimeout(65)->run();
+    expect($process->isSuccessful())->toBeTrue($process->getOutput().$process->getErrorOutput());
+});
 
 test('R2 sumber dengan unit tak terbukti tetap terbaca dan menunggu rekonsiliasi', function (string $module) {
     $f = stageUnitFixture($module);
@@ -431,6 +500,7 @@ test('R2 browser menampilkan tombol unit yang benar dan edit hanya melalui Detai
     $process = new Process(['node', base_path('tests/Unit/IsianUnitTahap.browser.mjs')], base_path());
     $screenshotDirectory = getenv('SIDEWAS_R2_SCREENSHOT_DIR');
     $process->setInput(json_encode(['pages' => $pages, 'css' => $manifest['resources/css/app.css']['file'],
+        'snpCss' => $module === 'snp' ? $manifest['resources/css/snp.css']['file'] : null,
         'js' => $manifest['resources/js/app.js']['file'], 'screenshot' => $screenshotDirectory ? $screenshotDirectory.'/r2-'.$module.'.png' : null]));
     $process->setTimeout(60)->run();
     expect($process->isSuccessful())->toBeTrue($process->getOutput().$process->getErrorOutput());

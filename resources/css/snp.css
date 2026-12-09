@@ -2,6 +2,7 @@
 @import './snp-arsip.css';
 @import './snp-surat-list.css';
 @import './snp-workflow.css';
+@import './snp-tanggapan.css';
 
 .snp-workspace {
     --ink: #0f2a45;

@@ -10,6 +10,7 @@ import { reviuBahanPage } from './reviu-bahan-preview';
 import { snpArchiveForm } from './snp-arsip';
 import { snpLetterNumber } from './snp-letter-number';
 import { snpSuratCard } from './snp-surat-card';
+import { snpTanggapanList } from './snp-tanggapan';
 import { registerSnpWorkflow } from './snp-workflow';
 import { initializeWorkspaceSidebar } from './workspace-sidebar.js';
 
@@ -19,6 +20,7 @@ Alpine.data('reviuBahanPage', reviuBahanPage);
 Alpine.data('snpArchiveForm', snpArchiveForm);
 Alpine.data('snpLetterNumber', snpLetterNumber);
 Alpine.data('snpSuratCard', snpSuratCard);
+Alpine.data('snpTanggapanList', snpTanggapanList);
 registerSnpWorkflow(Alpine);
 
 if (!document.getElementById('kunjungan-app')) initializeWorkspaceSidebar();
