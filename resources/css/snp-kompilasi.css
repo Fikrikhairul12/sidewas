@@ -1,0 +1,56 @@
+.snp-kompilasi {
+    --workflow-primary: #116874;
+    --workflow-hover: #104f5c;
+    --workflow-accent: #eaf5f7;
+}
+
+.snp-kompilasi .snp-workflow-table > thead > tr > th:first-child { width: auto; }
+.snp-kompilasi .snp-workflow-table > thead > tr > th:nth-child(2) { width: 25%; }
+.snp-kompilasi .snp-workflow-table > thead > tr > th:nth-child(3) { width: 26%; }
+.snp-kompilasi .snp-workflow-table > thead > tr > th:last-child { width: 15%; }
+.snp-kompilasi .snp-workflow-table .snp-workflow-item-id { font-weight: 600; }
+.snp-kompilasi .snp-workflow-table :is(.snp-rich-content, .snp-butir-preview__text) {
+    color: var(--workflow-text);
+    font-size: 14px;
+    line-height: 1.56;
+}
+.snp-kompilasi .snp-workflow-table .snp-butir-preview__text { -webkit-line-clamp: 4; }
+.snp-kompilasi .snp-workflow-table .snp-rich-content p { margin-bottom: .5em; }
+.snp-kompilasi .snp-workflow-table .snp-rich-content p:last-child { margin-bottom: 0; }
+.snp-kompilasi .snp-workflow-unit {
+    margin-block: 7px 0;
+    padding: 0 10px 8px;
+    background: var(--workflow-row);
+}
+.snp-kompilasi .snp-workflow-unit > :is(summary, div:first-child) { padding-top: 8px; }
+.snp-kompilasi .snp-workflow-unit summary { min-height: 34px; padding-block: 8px; }
+.snp-kompilasi details.snp-workflow-unit:not([open]) { padding-bottom: 0; }
+.snp-kompilasi .snp-workflow-unit .snp-workflow-unit { background: #fff; }
+
+.snp-kompilasi__unit-count { color: var(--workflow-text); font-variant-numeric: tabular-nums; }
+.snp-kompilasi .snp-kompilasi__action {
+    width: 140px;
+    max-width: 100%;
+    min-height: 36px;
+    padding: 6px 8px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.snp-kompilasi .snp-kompilasi__action:active:not(:disabled) { background: #103f4b; }
+.snp-kompilasi__read-only { font-size: 12px; color: var(--workflow-muted); }
+.snp-kompilasi__dialog .snp-workflow-dialog__header h2 { font-size: 20px; font-weight: 700; }
+.snp-kompilasi__dialog .snp-workflow-dialog__footer button[aria-busy="true"] { cursor: wait; }
+.snp-kompilasi__dialog form [type="file"] { color: var(--workflow-muted); }
+
+@container workspace-pane (max-width: 1200px) {
+    .snp-kompilasi .snp-workflow-table > thead > tr > th:last-child { width: 165px; }
+}
+
+@media (max-width: 767px) {
+    .snp-kompilasi .snp-workflow-table > tbody > tr > td:nth-child(3) { border-top: 1px solid var(--workflow-border); }
+    .snp-kompilasi .snp-workflow-table .snp-workflow-mobile-label { margin-bottom: 6px; }
+    .snp-kompilasi .snp-workflow-unit summary { min-height: 44px; padding-block: 12px; }
+    .snp-kompilasi .snp-kompilasi__action { width: 100%; min-height: 44px; }
+    .snp-kompilasi .snp-workflow-actions { display: block; }
+    .snp-kompilasi__dialog .snp-workflow-dialog__footer { flex-wrap: wrap; }
+}

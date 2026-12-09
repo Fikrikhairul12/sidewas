@@ -13,10 +13,10 @@
 
 <x-app-layout :compact-header="true">
     <div x-data="isianUnitTahapPage()" @keydown.escape.window="createOpen = false; detailOpen = false; editOpen = false"
-        @class(['snp-workflow snp-tanggapan' => $isSnpResponse, 'space-y-6' => ! $isSnpResponse])
+        @class(['snp-workflow snp-workflow--letters snp-tanggapan' => $isSnpResponse, 'space-y-6' => ! $isSnpResponse])
         @if ($isSnpResponse) @pageshow.window="createSaving = false; editSaving = false" @endif>
         @if ($isSnpResponse)
-            <header class="snp-workflow-heading snp-tanggapan__heading">
+            <header class="snp-workflow-heading">
                 <h1>{{ $typeLabel }} SNP</h1>
                 <div>Setiap unit mengisi satu tanggapan awal per butir. Gunakan Detail untuk melihat riwayat atau mengedit isian.</div>
             </header>
@@ -37,15 +37,15 @@
 
         @if (session('success'))
             <p role="status" @class([
-                'snp-tanggapan__notice snp-tanggapan__notice--success' => $isSnpResponse,
+                'snp-workflow-notice snp-workflow-notice--success' => $isSnpResponse,
                 'rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-700' => ! $isSnpResponse,
-            ]) @if ($isSnpResponse) data-snp-tanggapan-success @endif>{{ session('success') }}</p>
+            ]) @if ($isSnpResponse) data-snp-workflow-success @endif>{{ session('success') }}</p>
         @endif
         @if ($errors->any())
             <div role="alert" @class([
-                'snp-tanggapan__notice snp-tanggapan__notice--error' => $isSnpResponse,
+                'snp-workflow-notice snp-workflow-notice--error' => $isSnpResponse,
                 'rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700' => ! $isSnpResponse,
-            ]) @if ($isSnpResponse) data-snp-tanggapan-errors @endif>
+            ]) @if ($isSnpResponse) data-snp-workflow-errors @endif>
                 @foreach ($errors->all() as $error)
                     <p>{{ $error }}</p>
                 @endforeach
@@ -56,7 +56,7 @@
             @include('layouts.'.$module.'.partials.filter-lanjutan', $filterOptions)
         @endunless
 
-        <x-snp-surat-list :paginator="$entries" :action="route($indexRoute)" :grouped="$grouped" :tanggapan="$isSnpResponse">
+        <x-snp-surat-list :paginator="$entries" :action="route($indexRoute)" :grouped="$grouped" :enhanced="$isSnpResponse">
         @if ($isSnpResponse)
             <x-slot:filters>
                 @include('layouts.snp.partials.filter-lanjutan', $filterOptions + ['embedded' => true])
@@ -66,9 +66,9 @@
             @foreach ($grouped ? $entries : [['record' => null, 'items' => $entries]] as $group)
             <x-snp-surat-card :group="$group" :open="$isSnpResponse ? request()->filled('keyword') : $entries->count() === 1" :workflow="$isSnpResponse">
             @if ($isSnpResponse)
-                <x-slot:tanggapanProgress>
+                <x-slot:progress>
                     <x-snp-tanggapan-progress :items="$group['items']" :unit-ids="$responseUnitIds" />
-                </x-slot:tanggapanProgress>
+                </x-slot:progress>
             @endif
             <div @class(['min-w-0' => $isSnpResponse, 'overflow-x-auto' => ! $isSnpResponse])>
                 <table @class(['snp-workflow-table snp-tanggapan__table' => $isSnpResponse, 'min-w-full divide-y divide-slate-200' => ! $isSnpResponse])>
@@ -189,7 +189,7 @@
                 <x-butir-preview class="mt-4" content-expression="createButir?.butir_content" id-expression="createButir?.butir_key" :expanded="true" :show-read-button="false" />
                 <form method="POST" enctype="multipart/form-data" :action="createButir?.post_url" class="mt-5 space-y-4" data-isian-create
                     @if ($isSnpResponse)
-                        @submit="createSaving = true; $dispatch('snp-tanggapan-submitting')" :aria-busy="createSaving"
+                        @submit="createSaving = true; $dispatch('snp-surat-submitting')" :aria-busy="createSaving"
                     @endif>
                     @csrf
                     <input type="hidden" name="butir_id" :value="createButir?.butir_id">
@@ -331,7 +331,7 @@
                 <p class="mt-2 text-sm text-slate-500" x-text="editEntry.unit_label"></p>
                 <form data-isian-edit method="POST" enctype="multipart/form-data" :action="editEntry.update_url" class="mt-5 space-y-4"
                     @if ($isSnpResponse)
-                        @submit="editSaving = true; $dispatch('snp-tanggapan-submitting')" :aria-busy="editSaving"
+                        @submit="editSaving = true; $dispatch('snp-surat-submitting')" :aria-busy="editSaving"
                     @endif>
                     @csrf
                     @method('PATCH')

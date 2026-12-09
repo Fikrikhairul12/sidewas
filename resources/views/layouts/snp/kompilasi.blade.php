@@ -1,22 +1,25 @@
 <x-app-layout>
-    <div x-data="{ openModal: false, selectedItem: {} }" class="snp-workflow"
+    <div x-data="{ openModal: false, selectedItem: {} }" class="snp-workflow snp-workflow--letters snp-kompilasi"
         @keydown.escape.window="if (!$event.target.closest?.('dialog[open]')) openModal = false">
         <x-snp-workflow-header title="Kompilasi Tanggapan dan Tindak Lanjut SNP"
-            description="Rangkum isian unit kerja dan kirim kompilasi ke reviu Dewas. Kompilasi dapat dikirim sebelum seluruh unit mengisi." />
+            description="Rangkum isian unit kerja dan kirim kompilasi ke reviu Dewas. Kompilasi dapat dikirim sebelum seluruh unit mengisi."
+            :show-eyebrow="false" />
 
         @if (session('success'))
-            <div class="rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-semibold text-green-700">
+            <div role="status" data-snp-workflow-success class="snp-workflow-notice snp-workflow-notice--success">
                 {{ session('success') }}
             </div>
         @endif
 
-        @if (session('error'))
-            <div class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
-                {{ session('error') }}
+        @if (session('error') || $errors->any())
+            <div role="alert" data-snp-workflow-errors class="snp-workflow-notice snp-workflow-notice--error">
+                @if (session('error'))<p>{{ session('error') }}</p>@endif
+                @foreach ($errors->all() as $error)<p>{{ $error }}</p>@endforeach
             </div>
         @endif
 
-        <x-snp-surat-list :paginator="$kompilasiItems" :action="route('snp.kompilasi.index')">
+        <x-snp-surat-list :paginator="$kompilasiItems" :action="route('snp.kompilasi.index')" :enhanced="true"
+            :filter-fields="['tahap_kompilasi', 'status', 'cluster_id', 'direktorat_id', 'unit_kerja_utama_id', 'komite_id']">
             <x-slot:filters>
                 <form method="GET" action="{{ route('snp.kompilasi.index') }}">
                     <input type="hidden" name="per_page" value="{{ $kompilasiItems->perPage() }}">
@@ -109,19 +112,24 @@
                 </form>
             </x-slot:filters>
             @foreach ($kompilasiItems as $group)
-            <x-snp-surat-card :group="$group" :open="$kompilasiItems->count() === 1" :workflow="true">
+            <x-snp-surat-card :group="$group" :open="request()->filled('keyword')" :workflow="true">
+            <x-slot:progress>
+                <x-snp-surat-progress :total="$group['items']->count()" :complete="$group['items']->where('status', 'dalam_proses_reviu_dewas')->count()"
+                    label="Progres tahap kompilasi yang ditampilkan" completed-label="tahap dikompilasi"
+                    remaining-label="belum dikirim" pending-label="Belum Dikompilasi" complete-label="Terkirim ke Reviu" />
+            </x-slot:progress>
             <div class="overflow-x-auto">
-                <table class="snp-workflow-table divide-y divide-slate-200" role="table" aria-label="Butir kompilasi {{ $group['record']?->nomor_surat }}">
+                <table class="snp-workflow-table" role="table" aria-label="Butir kompilasi {{ $group['record']?->nomor_surat }}">
                     <thead class="bg-slate-50">
                         <tr>
                             <th scope="col">
                                 Butir SNP
                             </th>
                             <th scope="col">
-                                Data PIC Unit
+                                Isian Unit
                             </th>
                             <th scope="col">
-                                Status Kompilasi
+                                Hasil Kompilasi
                             </th>
                             <th scope="col">
                                 Aksi
@@ -129,7 +137,7 @@
                         </tr>
                     </thead>
 
-                    <tbody class="divide-y divide-slate-200 bg-white">
+                    <tbody class="bg-white">
                         @foreach ($group['items'] as $item)
                             @php
                                 $butir = $item->butir;
@@ -162,7 +170,7 @@
                                 </td>
 
                                 <td class="px-6 py-6 align-top">
-                                    <span class="snp-workflow-mobile-label" aria-hidden="true">Data PIC Unit</span>
+                                    <span class="snp-workflow-mobile-label" aria-hidden="true">Isian Unit</span>
                                     @forelse ($visibleDataUnit as $picId => $rows)
                                         @php
                                             $firstRow = $rows->first();
@@ -297,12 +305,11 @@
                                     <div class="snp-workflow-actions">
                                         @if ($locked)
                                             <button type="button" disabled
-                                                class="snp-workflow-button">
+                                                class="snp-workflow-button snp-kompilasi__action">
                                                 Sudah Masuk Reviu
                                             </button>
                                         @elseif (! $canCreateKompilasi)
-                                            <span
-                                                class="rounded-lg bg-slate-100 px-4 py-2 text-center text-xs font-bold text-slate-500">
+                                            <span class="snp-kompilasi__read-only">
                                                 Hanya dapat melihat
                                             </span>
                                         @else
@@ -320,7 +327,7 @@
                                                     deliverables: @js($kompilasi?->deliverables ?? ''),
                                                     ubah_tgl: @js($kompilasi?->ubah_tgl ? \Carbon\Carbon::parse($kompilasi->ubah_tgl)->format('Y-m-d') : ''),
                                                 }; openModal = true"
-                                                class="snp-workflow-button snp-workflow-button--primary">
+                                                class="snp-workflow-button snp-workflow-button--primary snp-kompilasi__action">
                                                 Kompilasi
                                             </button>
                                         @endif
@@ -340,7 +347,9 @@
             <div x-show="openModal" x-transition.opacity.duration.180ms data-snp-workflow-modal x-snp-workflow-modal="openModal"
                 class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/60 px-4 py-8"
                 style="display: none;">
-                <div @click.outside="openModal = false" class="snp-workflow-dialog"
+                <div @click.outside="openModal = false" class="snp-workflow-dialog snp-kompilasi__dialog"
+                    x-data="{ submitting: false }" @pageshow.window="submitting = false"
+                    @submit="if (!$event.defaultPrevented) { submitting = true; $dispatch('snp-surat-submitting') }"
                     role="dialog" aria-modal="true" aria-labelledby="judul-dialog-kompilasi">
 
                 <header class="snp-workflow-dialog__header">
@@ -366,7 +375,7 @@
 
                 <div class="snp-workflow-dialog__body">
                 <form method="POST" :action="`/snp/kompilasi/${selectedItem?.id}`" enctype="multipart/form-data"
-                    id="snp-workflow-kompilasi-form">
+                    id="snp-workflow-kompilasi-form" :aria-busy="submitting">
                     @csrf
                     <x-snp-butir-preview class="mb-5" content-expression="selectedItem?.butir_snp" id-expression="selectedItem?.id_butir_snp" context="Rujukan kompilasi SNP" />
 
@@ -429,7 +438,8 @@
 
                 </form>
                 </div>
-                <x-snp-workflow-form-actions form="snp-workflow-kompilasi-form" submit="Simpan dan Kirim ke Reviu Dewas" />
+                <x-snp-workflow-form-actions form="snp-workflow-kompilasi-form" submit="Simpan dan Kirim ke Reviu Dewas"
+                    submit-expression="submitting ? 'Mengirim…' : 'Simpan dan Kirim ke Reviu Dewas'" busy-expression="submitting" />
                 </div>
             </div>
         @endif

@@ -1,0 +1,155 @@
+.snp-workspace:has(main > .snp-workflow--letters) {
+    background:
+        radial-gradient(ellipse at 12% 15%, rgb(87 174 151 / .08), transparent 55%),
+        radial-gradient(ellipse at 92% 10%, rgb(62 137 200 / .08), transparent 52%),
+        #f3f7fa;
+}
+
+.snp-workflow--letters {
+    --workflow-primary: #185d99;
+    --workflow-hover: #174b77;
+    --workflow-accent: #edf5fc;
+    --workflow-text: #1d3046;
+    --workflow-muted: #4e6278;
+    --workflow-border: #dbe5ee;
+    --workflow-row: #f4f8fb;
+}
+
+.snp-workflow--letters [x-cloak] { display: none !important; }
+.snp-workflow--letters .snp-workflow-heading { margin: 0; }
+.snp-workflow--letters .snp-workflow-heading h1 {
+    margin: 0 0 4px;
+    font-size: clamp(24px, 2.1vw, 28px);
+    font-weight: 700;
+}
+.snp-workflow--letters :is(.snp-surat-card, .snp-workflow-toolbar, .snp-workflow-pagination) {
+    box-shadow: 0 1px 3px rgb(19 54 82 / .055);
+}
+
+.snp-workflow-notice {
+    min-width: 0;
+    padding: 10px 14px;
+    border: 1px solid;
+    border-radius: 8px;
+    overflow-wrap: anywhere;
+}
+.snp-workflow-notice--success { color: #185c3b; background: #eff8f1; border-color: #c4e0cc; }
+.snp-workflow-notice--error { color: #8c2737; background: #fff1f2; border-color: #edc7cc; }
+
+.snp-workflow--letters .snp-workflow-toolbar__search > div { gap: 8px; }
+.snp-workflow--letters .snp-workflow-toolbar__meta { min-height: 52px; }
+.snp-workflow--letters .snp-workflow-toolbar__meta a { margin-inline-end: auto; }
+.snp-surat-list__accordion-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.snp-surat-list__accordion-actions button { white-space: nowrap; }
+.snp-workflow--letters .snp-workflow-empty > svg { display: none; }
+
+.snp-workflow--letters .snp-surat-card[open] { border-color: #a9c5dd; }
+.snp-workflow--letters .snp-surat-card__heading {
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr) clamp(235px, 32%, 336px);
+    align-items: center;
+    gap: 12px;
+    padding-block: 11px;
+}
+.snp-workflow--letters .snp-surat-card__heading:hover { background: #f3f8fc; }
+.snp-workflow--letters .snp-surat-card[open] > .snp-surat-card__heading:hover { background: #eaf3fb; }
+.snp-workflow--letters .snp-surat-card__icon { display: grid; width: 36px; height: 36px; }
+.snp-workflow--letters .snp-surat-card__number { font-size: 15px; font-weight: 600; }
+.snp-surat-card__info { min-width: 0; overflow-wrap: anywhere; }
+.snp-surat-card__end { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; min-width: 0; }
+.snp-surat-card__chevron { transition-duration: 180ms; }
+
+.snp-surat-card__progress {
+    --progress-fill: #7e8e9e;
+    --progress-status: #455a70;
+    --progress-background: #edf1f5;
+    display: grid;
+    min-width: 0;
+    gap: 5px;
+    font-size: 12px;
+    color: var(--workflow-muted);
+}
+.snp-surat-card__progress[data-snp-surat-progress="in-progress"] {
+    --progress-fill: #1b73b7;
+    --progress-status: #194f7d;
+    --progress-background: #e8f2fc;
+}
+.snp-surat-card__progress[data-snp-surat-progress="complete"] {
+    --progress-fill: #2e8357;
+    --progress-status: #175739;
+    --progress-background: #e9f5ec;
+}
+.snp-surat-card__progress-top,
+.snp-surat-card__progress-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2px 8px;
+}
+.snp-surat-card__progress-top { color: var(--workflow-text); }
+.snp-surat-card__progress-top strong { font-variant-numeric: tabular-nums; font-weight: 700; }
+.snp-surat-card__track {
+    display: block;
+    height: 5px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: #e0e8ef;
+}
+.snp-surat-card__track::before {
+    content: '';
+    display: block;
+    width: var(--snp-progress);
+    height: 100%;
+    border-radius: inherit;
+    background: var(--progress-fill);
+}
+.snp-surat-card__progress-status {
+    justify-self: start;
+    padding: 2px 7px;
+    border-radius: 5px;
+    color: var(--progress-status);
+    background: var(--progress-background);
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+.snp-workflow--letters .snp-workflow-table > tbody > tr + tr > td { border-top: 1px solid var(--workflow-border); }
+
+.snp-workflow--letters form[aria-busy="true"] [type="submit"] { opacity: .72; cursor: wait; }
+.snp-workflow--letters [data-snp-surat-reset] { display: inline-flex; align-items: center; }
+
+@container workspace-pane (max-width: 740px) {
+    .snp-workflow--letters .snp-surat-card__heading {
+        grid-template-columns: 36px minmax(0, 1fr) 16px;
+        align-items: start;
+        row-gap: 8px;
+    }
+    .snp-surat-card__end { display: contents; }
+    .snp-surat-card__progress { grid-column: 2 / -1; grid-row: 2; }
+    .snp-surat-card__chevron { grid-column: 3; grid-row: 1; margin-top: 3px; }
+}
+
+@media (max-width: 767px) {
+    .snp-workflow--letters .snp-workflow-toolbar__controls { gap: 8px; padding-inline: 12px; }
+    .snp-workflow--letters .snp-workflow-toolbar__meta { gap: 6px; padding-inline: 12px; }
+    .snp-workflow--letters .snp-workflow-toolbar__controls > form:last-child { justify-self: start; }
+    .snp-workflow--letters .snp-surat-card__heading { padding-inline: 12px; }
+    .snp-workflow--letters .snp-workflow-table > tbody > tr {
+        margin: 10px;
+        padding: 8px 12px;
+        border: 1px solid var(--workflow-border);
+        border-radius: 8px;
+    }
+    .snp-workflow--letters .snp-workflow-table > tbody > tr + tr > td { border-top: 0; }
+    .snp-workflow--letters .snp-workflow-table > tbody > tr > td:nth-child(2) { border-top: 1px solid var(--workflow-border); }
+    .snp-workflow--letters :is(button, input:not([type="hidden"]), select, .snp-surat-pagination a, [data-snp-surat-reset]) { min-height: 44px; }
+    .snp-workflow--letters [data-surat-tenggat] summary { min-height: 44px; padding-block: 11px; }
+}
+
+@media (max-width: 480px) {
+    .snp-workflow--letters .snp-workflow-toolbar__controls { grid-template-columns: minmax(0, 1fr); }
+    .snp-workflow--letters .snp-workflow-toolbar__controls > button { justify-self: start; }
+    .snp-surat-list__accordion-actions { width: 100%; }
+    .snp-surat-list__accordion-actions button { flex: 1; }
+}

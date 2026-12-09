@@ -37,6 +37,8 @@ try {
         await page.goto(`http://127.0.0.1:${server.address().port}/${index}`, { waitUntil: 'networkidle0' });
         await page.waitForFunction(() => document.querySelector('[data-workflow-page]')?._x_dataStack && typeof window.snpButirEditor === 'function');
         const action = `[data-${data.kind}-putaran]`;
+        const hasCompilationLoading = data.kind === 'kompilasi' && data.action.startsWith('/snp/');
+        if (hasCompilationLoading) assert.equal((await page.$$('details[data-snp-surat][open]')).length, 0);
         const summary = await page.evaluateHandle(selector => document.querySelector(selector)
             ?.closest('details[data-snp-surat]:not([open])')?.querySelector('summary'), action);
         await summary.asElement()?.click();
@@ -69,6 +71,20 @@ try {
             }, form));
             await page.setViewport({ width: 1366, height: 1000 });
         }
+        if (hasCompilationLoading) {
+            const emptySubmission = await page.$eval(form, async node => {
+                let blocked;
+                node.addEventListener('submit', event => {
+                    blocked = event.defaultPrevented;
+                    event.preventDefault();
+                }, { once: true });
+                node.requestSubmit();
+                await new Promise(queueMicrotask);
+                const button = document.querySelector('.snp-workflow-dialog__footer button[type="submit"]');
+                return { blocked, disabled: button.disabled, busy: node.getAttribute('aria-busy') === 'true' };
+            });
+            assert.deepEqual(emptySubmission, { blocked: true, disabled: false, busy: false });
+        }
         await page.click(`${form} [aria-label="Tebal"]`);
         await page.type(`${form} .tiptap`, ' Isi Berformat');
         await page.type(`${form} textarea[name="deliverables"]`, 'Teks <literal>', { delay: 10 });
@@ -92,15 +108,24 @@ try {
             await page.select('#status-reviu', 'tindak_lanjut_belum_sesuai');
             assert.ok(await page.$eval('[data-compilation-preview]', node => node.innerText.includes('Kompilasi sumber')));
         }
-        const posted = await page.$eval(form, (node, useVisibleSubmit) => {
+        const { posted, loading } = await page.$eval(form, async (node, useVisibleSubmit, checkLoading) => {
             let result;
-            node.addEventListener('submit', event => { event.preventDefault(); result = Object.fromEntries(new FormData(node).entries()); });
-            if (useVisibleSubmit) document.querySelector('.snp-workflow-dialog__footer button[type="submit"]').click();
+            const listenerTarget = checkLoading ? document : node;
+            listenerTarget.addEventListener('submit', event => {
+                event.preventDefault();
+                result = Object.fromEntries(new FormData(node).entries());
+            }, { once: true });
+            const button = document.querySelector('.snp-workflow-dialog__footer button[type="submit"]');
+            if (useVisibleSubmit) button.click();
             else node.requestSubmit();
-            return result;
-        }, hasWorkflowLayout);
+            await new Promise(queueMicrotask);
+            return { posted: result, loading: checkLoading ? {
+                disabled: button.disabled, label: button.textContent, busy: node.getAttribute('aria-busy'),
+            } : null };
+        }, hasWorkflowLayout, hasCompilationLoading);
         assert.ok(posted[field].includes('<strong>'));
         assert.equal(posted.deliverables, 'Teks <literal>');
+        if (hasCompilationLoading) assert.deepEqual(loading, { disabled: true, label: 'Mengirim…', busy: 'true' });
         if (data.kind === 'kompilasi') {
             assert.equal(posted.tahap_kompilasi, data.stageType ?? 'tanggapan');
             if (data.stageId !== undefined) assert.equal(posted.tahap_id, String(data.stageId ?? ''));

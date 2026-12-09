@@ -60,7 +60,7 @@ async function checkWorkflowLayout(page, data, surat) {
 
     const row = `${surat} [data-snp-butir-search^="${data.butirId} "]`;
     const label = `${data.page}${data.legacy ? ' alur lama' : ''}`;
-    for (const width of [1920, 1440, 1280, 1024, 768, 390, 360]) {
+    for (const width of [1920, 1440, 1366, 1280, 1024, 768, 390, 360]) {
         await page.setViewport({ width, height: 900 });
         const metrics = await page.$eval(row, node => ({
             row: getComputedStyle(node).display,
@@ -117,13 +117,17 @@ async function checkWorkflowLayout(page, data, surat) {
 }
 
 async function clickVisible(page, selector) {
-    await page.$eval(selector, node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
     await page.waitForFunction(target => {
         const node = document.querySelector(target);
+        if (!node?.getClientRects().length || node.matches(':disabled')) return false;
+
         const box = node.getBoundingClientRect();
-        return node.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+        if (node.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))) return true;
+
+        node.scrollIntoView({ block: 'center', behavior: 'instant' });
+        return false;
     }, {}, selector);
-    await page.click(selector);
+    await page.locator(selector).click();
 }
 
 async function checkTanggapanLayout(page, data) {
@@ -208,7 +212,7 @@ async function checkTanggapanLayout(page, data) {
     await page.click('[data-snp-workflow-filter]');
     await page.waitForSelector(filterPanel, { visible: true });
     assert.equal(await page.$eval(`${filterPanel} select[name="unit_kerja_utama_id"]`, node => node.value), '1');
-    assert.equal(await page.$eval('[data-snp-tanggapan-reset]', node => new URL(node.href).search), '?per_page=25');
+    assert.equal(await page.$eval('[data-snp-surat-reset]', node => new URL(node.href).search), '?per_page=25');
     await page.click('[data-snp-workflow-filter]');
     await page.type(butirSearch, 'Tuntaskan salinan');
     await clickVisible(page, `${butir} [data-beri-isian]`);
@@ -239,7 +243,7 @@ async function checkTanggapanLayout(page, data) {
         && document.querySelector(`${selector} [role="progressbar"]`)?.getAttribute('aria-valuenow') === '50', {}, data.query, letter);
     await page.waitForFunction(selector => document.querySelector(selector)?.value === 'Tuntaskan salinan', {}, butirSearch);
     assert.equal(await page.$eval(letter, node => node.open), true);
-    assert.equal(await page.$eval(`${list} .snp-tanggapan__notice--success`, node => node.textContent), 'Tanggapan Awal berhasil disimpan.');
+    assert.equal(await page.$eval(`${list} .snp-workflow-notice--success`, node => node.textContent), 'Tanggapan Awal berhasil disimpan.');
 }
 
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -287,7 +291,7 @@ try {
             const filter = `${surat} [data-snp-butir-filter]`;
             const rows = '[data-snp-butir-search]';
             const visibleRows = `${surat} ${rows}:not([style*="display: none"])`;
-            const showSearchResults = data.page === 'tanggapan';
+            const showSearchResults = data.page === 'tanggapan' || data.page === 'kompilasi';
             await page.waitForFunction(selector => document.querySelector(selector)?._x_dataStack, {}, surat);
             assert.equal(await page.$eval(surat, node => node.open), showSearchResults);
             assert.equal(await page.$eval(other, node => node.open), showSearchResults);
@@ -310,7 +314,17 @@ try {
                 input.dispatchEvent(new Event('input', { bubbles: true }));
             });
             await page.waitForFunction(selector => document.querySelectorAll(selector).length === 2, {}, visibleRows);
-            await page.click(`${other} > summary`);
+            await clickVisible(page, `${other} > summary`);
+            if (data.page === 'kompilasi') {
+                assert.equal(await page.$eval(`${surat} [role="progressbar"]`, node => node.getAttribute('aria-valuenow')), '0');
+                assert.equal(await page.$eval('[data-snp-workflow-filter]', node => node.textContent.trim()), 'Filter Lanjutan');
+                await page.waitForFunction(() => !document.querySelector('[data-snp-open-all]').disabled);
+                await clickVisible(page, '[data-snp-open-all]');
+                await page.waitForFunction(() => document.querySelectorAll('details[data-snp-surat][open]').length === 2);
+                await clickVisible(page, '[data-snp-close-all]');
+                await page.waitForFunction(() => !document.querySelector('details[data-snp-surat][open]'));
+                await clickVisible(page, `${surat} > summary`);
+            }
             if (data.page === 'kompilasi' || data.page === 'reviu') {
                 await checkWorkflowLayout(page, data, surat);
             } else {

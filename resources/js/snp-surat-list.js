@@ -1,5 +1,5 @@
-export function snpTanggapanList(userId) {
-    const stateKey = `sidewas:snp-tanggapan:${userId}:${window.location.pathname}`;
+export function snpSuratList(userId) {
+    const stateKey = `sidewas:snp-surat:${userId}:${window.location.pathname}`;
     const cardSelector = 'details[data-snp-surat]';
     let page;
 
@@ -31,13 +31,13 @@ export function snpTanggapanList(userId) {
         restoredSuccess: '',
 
         init() {
-            page = this.$el.closest('.snp-tanggapan');
+            page = this.$el.closest('.snp-workflow--letters');
             this.$nextTick(() => this.syncCards());
             const view = takeView();
             if (!view) return;
 
-            const success = page.querySelector('[data-snp-tanggapan-success]')?.textContent.trim();
-            const errors = page.querySelector('[data-snp-tanggapan-errors]');
+            const success = page.querySelector('[data-snp-workflow-success]')?.textContent.trim();
+            const errors = page.querySelector('[data-snp-workflow-errors]');
             const sameQuery = view.query === window.location.search;
 
             // Restore the filtered view after the server's post-save redirect.
@@ -95,7 +95,7 @@ export function snpTanggapanList(userId) {
 
         startLinkNavigation(event) {
             if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-            if (event.target.closest('[data-snp-tanggapan-reset], .snp-surat-pagination a')) this.loading = true;
+            if (event.target.closest('[data-snp-surat-reset], .snp-surat-pagination a')) this.loading = true;
         },
     };
 }

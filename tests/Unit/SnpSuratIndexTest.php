@@ -80,6 +80,30 @@ test('Reviu per surat hanya memuat butir dari komite pengguna', function (bool $
         ->assertDontSee('data-snp-legacy-action', false)->assertDontSee('data-reviu-putaran', false);
 })->with(['alur putaran' => true, 'alur lama' => false]);
 
+test('progres Kompilasi SNP mengikuti kiriman ke Reviu pada butir atau tahap yang ditampilkan', function (bool $withRounds): void {
+    config(['sidewas.alur_revisi_enabled' => $withRounds, 'sidewas.reviu_putaran_enabled' => $withRounds]);
+    $this->actingAs(workflowUser('super_admin'));
+
+    $first = workflowButir('snp');
+    $second = $first->record->butirSnp()->create(['butir_snp' => 'Butir kedua pada surat yang sama']);
+    $second->butirPics()->create(['jenis_pic' => 'utama', 'unit_kerja_id' => 1]);
+    $second->butirPics()->create(['jenis_pic' => 'komite', 'komite_id' => 1]);
+    $index = route('snp.kompilasi.index');
+    $body = ['tahap_kompilasi' => 'tanggapan', 'hasil_kompilasi' => 'Hasil kompilasi resmi'];
+
+    $this->get($index)->assertOk()->assertSee('data-snp-surat-progress="pending"', false)
+        ->assertSee('aria-valuenow="0"', false);
+    $this->post(route('snp.kompilasi.store', $first), $body)->assertRedirect($index)->assertSessionHasNoErrors();
+    $this->get($index)->assertOk()->assertSee('data-snp-workflow-success', false)
+        ->assertSee('data-snp-surat-progress="in-progress"', false)->assertSee('aria-valuenow="50"', false);
+    $this->get(route('snp.kompilasi.index', ['status' => 'dalam_proses_reviu_dewas', 'unit_kerja_utama_id' => 1]))
+        ->assertOk()->assertSee('Filter Lanjutan · 2 aktif')->assertSee('aria-valuenow="100"', false)
+        ->assertDontSee($second->id_butir_snp);
+    $this->post(route('snp.kompilasi.store', $second), $body)->assertRedirect($index)->assertSessionHasNoErrors();
+    $this->get($index)->assertOk()->assertSee('data-snp-surat-progress="complete"', false)
+        ->assertSee('aria-valuenow="100"', false)->assertSee('Terkirim ke Reviu');
+})->with(['alur putaran' => true, 'alur lama' => false]);
+
 test('daftar surat dan tampilan Kompilasi serta Reviu SNP dapat digunakan pada desktop dan mobile', function (bool $withRounds) {
     config(['sidewas.alur_revisi_enabled' => $withRounds, 'sidewas.reviu_putaran_enabled' => $withRounds]);
     $this->actingAs(workflowUser('super_admin'));

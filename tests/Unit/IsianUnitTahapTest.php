@@ -380,17 +380,17 @@ test('progres Tanggapan SNP menghitung penyelesaian untuk unit yang relevan', fu
     $create = route('snp.tanggapan.store', $f['butir']);
 
     $this->actingAs($admin)->get($index)->assertOk()
-        ->assertSee('data-snp-tanggapan-progress="pending"', false)->assertSee('aria-valuenow="0"', false);
+        ->assertSee('data-snp-surat-progress="pending"', false)->assertSee('aria-valuenow="0"', false);
     $this->actingAs($f['a'])->post($create, stageUnitPayload($f, $f['picA']))->assertSessionHasNoErrors();
     $this->get($index)->assertOk()
-        ->assertSee('data-snp-tanggapan-progress="complete"', false)->assertSee('aria-valuenow="100"', false);
+        ->assertSee('data-snp-surat-progress="complete"', false)->assertSee('aria-valuenow="100"', false);
     $this->actingAs($admin)->get($index)->assertOk()
-        ->assertSee('data-snp-tanggapan-progress="in-progress"', false)->assertSee('aria-valuenow="0"', false);
+        ->assertSee('data-snp-surat-progress="in-progress"', false)->assertSee('aria-valuenow="0"', false);
     $this->actingAs($f['b'])->get($index)->assertOk()
-        ->assertSee('data-snp-tanggapan-progress="pending"', false)->assertSee('aria-valuenow="0"', false);
+        ->assertSee('data-snp-surat-progress="pending"', false)->assertSee('aria-valuenow="0"', false);
     $this->post($create, stageUnitPayload($f, $f['picB']))->assertSessionHasNoErrors();
     $this->actingAs($admin)->get($index)->assertOk()
-        ->assertSee('data-snp-tanggapan-progress="complete"', false)->assertSee('aria-valuenow="100"', false);
+        ->assertSee('data-snp-surat-progress="complete"', false)->assertSee('aria-valuenow="100"', false);
 });
 
 test('UI Tanggapan Awal SNP responsif dan memulihkan konteks setelah simpan', function (): void {
@@ -416,7 +416,7 @@ test('UI Tanggapan Awal SNP responsif dan memulihkan konteks setelah simpan', fu
 
     $create = route('snp.tanggapan.store', $sibling);
     $this->post($create, stageUnitPayload(['butir' => $sibling], $siblingPic->id))->assertRedirect($index)->assertSessionHasNoErrors();
-    $success = $this->get($index)->assertOk()->assertSee('data-snp-tanggapan-success', false)->getContent();
+    $success = $this->get($index)->assertOk()->assertSee('data-snp-workflow-success', false)->getContent();
     $restored = $this->get($filteredUrl)->assertOk()->assertSee('aria-valuenow="50"', false)->getContent();
 
     $manifest = json_decode(file_get_contents(public_path('build/manifest.json')), true);

@@ -2,36 +2,36 @@
 
 @if ($record = $group['record'])
     @php
-        $hasTanggapanProgress = isset($tanggapanProgress);
+        $hasProgress = isset($progress);
     @endphp
     <details class="snp-surat-card group min-w-0 overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-sm"
         data-snp-surat="{{ $record->id_snp }}" x-data="snpSuratCard()" @if ($open) open @endif>
         <summary @class([
             'flex cursor-pointer list-none items-start gap-3 px-4 py-4 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600 group-open:bg-blue-50/50 sm:items-center sm:px-5',
-            'snp-tanggapan__letter-heading' => $hasTanggapanProgress,
+            'snp-surat-card__heading' => $hasProgress,
         ])>
             <span @class(['hidden h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-700 sm:grid', 'snp-surat-card__icon' => $workflow]) aria-hidden="true">
                 @include('layouts.sidebar-icon', ['icon' => 'document', 'iconClass' => 'h-5 w-5'])
             </span>
-            <span @class(['min-w-0 flex-1 break-words', 'snp-tanggapan__letter-info' => $hasTanggapanProgress])>
+            <span @class(['min-w-0 flex-1 break-words', 'snp-surat-card__info' => $hasProgress])>
                 <span @class(['block font-bold text-blue-800', 'snp-surat-card__number' => $workflow])>{{ $record->nomor_surat ?: $record->id_snp }}</span>
                 @if (filled($record->perihal_surat))
-                    <span @class(['mt-0.5 block text-sm text-slate-700', 'font-medium' => $hasTanggapanProgress])>{{ $record->perihal_surat }}</span>
+                    <span @class(['mt-0.5 block text-sm text-slate-700', 'font-medium' => $hasProgress])>{{ $record->perihal_surat }}</span>
                 @endif
                 <span @class(['mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-500', 'snp-surat-card__meta' => $workflow])>
                     @if ($record->tanggal_surat)<span>{{ $record->tanggal_surat->format('d/m/Y') }}</span>@endif
                     @if ($record->status)
-                        <span @if ($workflow && ! $hasTanggapanProgress) class="snp-workflow-badge" data-status="{{ $record->status }}" @endif>{{ $record->statusLabel() }}</span>
+                        <span @if ($workflow && ! $hasProgress) class="snp-workflow-badge" data-status="{{ $record->status }}" @endif>{{ $record->statusLabel() }}</span>
                     @endif
                 </span>
             </span>
-            <span @class(['flex shrink-0 items-center gap-2', 'snp-tanggapan__letter-end' => $hasTanggapanProgress])>
-                @if ($hasTanggapanProgress)
-                    {{ $tanggapanProgress }}
+            <span @class(['flex shrink-0 items-center gap-2', 'snp-surat-card__end' => $hasProgress])>
+                @if ($hasProgress)
+                    {{ $progress }}
                 @else
                     <span @class(['whitespace-nowrap rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-800', 'snp-surat-card__count' => $workflow])>{{ $group['butirCount'] }} butir</span>
                 @endif
-                <svg @class(['h-4 w-4 shrink-0 text-slate-500 transition-transform group-open:rotate-180', 'snp-tanggapan__chevron' => $hasTanggapanProgress]) viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <svg @class(['h-4 w-4 shrink-0 text-slate-500 transition-transform group-open:rotate-180', 'snp-surat-card__chevron' => $hasProgress]) viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
                     <path d="m5 8 5 5 5-5" stroke-linecap="round" stroke-linejoin="round" />
                 </svg>
             </span>

@@ -1,14 +1,22 @@
 @php
     $revision = \App\Services\IsianUnitTahapService::enabled($module);
+    $compilationFor = fn ($butir) => $revision
+        ? $snapshotWorkflow->compilation($butir)
+        : $workflow->current($butir->kompilasis, $butir)->firstWhere('tahap_kompilasi', 'tanggapan');
+    $filterFields = ['status', 'direktorat_id', 'unit_kerja_utama_id', 'unit_kerja_pendukung_id', 'komite_id', 'cluster_id', 'sub_cluster_id'];
+    if ($revision) {
+        $filterFields[] = 'keterlambatan';
+    }
 @endphp
 <x-app-layout :compact-header="$revision">
     <div data-workflow-page x-data="reviuBahanPage({ deliverables: '', ubah_tgl: '' })"
         @if ($grouped) @keydown.escape.window="if (!$event.target.closest?.('dialog[open]')) openModal = false"
         @else @keydown.escape.window="openModal = false" @endif
-        @class(['snp-workflow' => $grouped, 'space-y-6' => ! $grouped])>
+        @class(['snp-workflow snp-workflow--letters snp-kompilasi' => $grouped, 'space-y-6' => ! $grouped])>
         @if ($grouped)
             <x-snp-workflow-header :title="$revision ? 'Kompilasi Tanggapan dan Tindak Lanjut SNP' : 'Kompilasi Tanggapan SNP'"
-                description="Rangkum isian unit kerja dan kirim kompilasi ke reviu Dewas. Kompilasi dapat dikirim sebelum seluruh unit mengisi." />
+                description="Rangkum isian unit kerja dan kirim kompilasi ke reviu Dewas. Kompilasi dapat dikirim sebelum seluruh unit mengisi."
+                :show-eyebrow="false" />
         @else
         <div class="rounded-2xl border border-blue-100 bg-white p-6 shadow-sm">
             <p class="text-sm font-semibold text-blue-700">{{ $moduleLabel }}</p>
@@ -17,10 +25,12 @@
         </div>
         @endif
         @if (session('success'))
-            <p role="status" class="rounded-xl bg-green-50 p-4 text-green-700">{{ session('success') }}</p>
+            <p role="status" @class(['snp-workflow-notice snp-workflow-notice--success' => $grouped, 'rounded-xl bg-green-50 p-4 text-green-700' => ! $grouped])
+                @if ($grouped) data-snp-workflow-success @endif>{{ session('success') }}</p>
         @endif
         @if ($errors->any())
-            <div role="alert" class="rounded-xl bg-red-50 p-4 text-red-700">
+            <div role="alert" @class(['snp-workflow-notice snp-workflow-notice--error' => $grouped, 'rounded-xl bg-red-50 p-4 text-red-700' => ! $grouped])
+                @if ($grouped) data-snp-workflow-errors @endif>
                 @foreach ($errors->all() as $error)<p>{{ $error }}</p>@endforeach
             </div>
         @endif
@@ -30,7 +40,7 @@
             'keywordPlaceholder' => 'Cari nomor surat, ID butir, perihal, atau tanggapan...',
         ])
         @endunless
-        <x-snp-surat-list :paginator="$butirs" :action="route($module.'.kompilasi.index')" :grouped="$grouped">
+        <x-snp-surat-list :paginator="$butirs" :action="route($module.'.kompilasi.index')" :grouped="$grouped" :enhanced="$grouped" :filter-fields="$filterFields">
         @if ($grouped)
             <x-slot:filters>
                 @include('layouts.snp.partials.filter-lanjutan', [
@@ -41,7 +51,20 @@
         @endif
         <div @class(['space-y-3' => $grouped, 'overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-sm' => !$grouped])>
             @foreach ($grouped ? $butirs : [['record' => null, 'items' => $butirs]] as $group)
-            <x-snp-surat-card :group="$group" :open="$butirs->count() === 1" :workflow="$grouped">
+            @if ($grouped)
+                @php
+                    $compilations = $group['items']->mapWithKeys(fn ($butir) => [$butir->id => $compilationFor($butir)]);
+                    $complete = $compilations->where('status', 'dalam_proses_reviu_dewas')->count();
+                @endphp
+            @endif
+            <x-snp-surat-card :group="$group" :open="$grouped ? request()->filled('keyword') : $butirs->count() === 1" :workflow="$grouped">
+            @if ($grouped)
+                <x-slot:progress>
+                    <x-snp-surat-progress :total="$group['items']->count()" :complete="$complete"
+                        label="Progres kompilasi butir yang ditampilkan" completed-label="butir dikompilasi"
+                        remaining-label="belum dikirim" pending-label="Belum Dikompilasi" complete-label="Terkirim ke Reviu" />
+                </x-slot:progress>
+            @endif
             <div class="overflow-x-auto">
                 <table @class(['snp-workflow-table' => $grouped, 'min-w-full divide-y divide-slate-200' => ! $grouped])
                     @if ($grouped) role="table" aria-label="Butir kompilasi {{ $group['record']?->nomor_surat }}" @endif>
@@ -52,7 +75,7 @@
                             @endforeach
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-slate-100">
+                    <tbody @class(['divide-y divide-slate-100' => ! $grouped])>
                         @forelse ($group['items'] as $butir)
                             @php
                                 $butirWorkflow = app(\App\Services\IsianUnitTahapService::class);
@@ -61,7 +84,7 @@
                                 $stageType = $stage?->tahap_proses === \App\Enums\TahapProses::TindakLanjut ? 'tindak_lanjut' : 'tanggapan';
                                 $stageLabel = $revision ? $snapshotWorkflow->label($butir) : $workflow->roundLabel($butir);
                                 $roundId = $revision ? ($stage?->putaran_asal_id ?? $workflow->roundId($butir)) : $workflow->roundId($butir);
-                                $compilation = $revision ? $snapshotWorkflow->compilation($butir) : $workflow->current($butir->kompilasis, $butir)->firstWhere('tahap_kompilasi', 'tanggapan');
+                                $compilation = $grouped ? $compilations->get($butir->id) : $compilationFor($butir);
                                 $unitIds = $butir->butirPics->whereIn('jenis_pic', ['utama', 'pendukung'])->pluck('unit_kerja_id')->filter()->unique();
                                 $responses = $revision ? $snapshotWorkflow->sources($butir) : $workflow->current($butir->tanggapanAktif, $butir);
                                 $answered = $responses->pluck('unit_kerja_id')->filter()->unique();
@@ -90,6 +113,7 @@
                                     @if ($grouped)
                                         <p class="snp-workflow-item-id">{{ $butir->id_butir_snp }}</p>
                                         <span class="snp-workflow-badge snp-workflow-mobile-status" data-status="{{ $compilationStatus }}">{{ $compilationLabel }}</span>
+                                        <x-butir-preview class="mt-2" :content="$butir->butir_snp" :butir-id="$butir->id_butir_snp" />
                                     @else
                                         <p class="font-bold text-blue-700">{{ $butir->record->nomor_surat }}</p>
                                     @endif
@@ -103,11 +127,19 @@
                                     @if ($revision)
                                         <x-surat-tenggat :record="$butir->record" :stage="$stage" :butir="$butir" :show-label="!$grouped || $stage === null" />
                                     @endif
-                                    <x-butir-preview class="mt-3" :content="$butir->{'butir_'.$module}" :butir-id="$butir->{'id_butir_'.$module}" />
+                                    @unless ($grouped)
+                                        <x-butir-preview class="mt-3" :content="$butir->{'butir_'.$module}" :butir-id="$butir->{'id_butir_'.$module}" />
+                                    @endunless
                                 </td>
                                 <td class="px-6 py-5 align-top text-sm text-slate-700">
                                     @if ($grouped)<span class="snp-workflow-mobile-label" aria-hidden="true">Tanggapan Unit</span>@endif
-                                    <p class="font-semibold">{{ $answered->intersect($unitIds)->count() }} dari {{ $unitIds->count() }} unit telah menanggapi</p>
+                                    <p @class(['font-semibold', 'snp-kompilasi__unit-count' => $grouped])>
+                                        @if ($grouped && $unitIds->isEmpty())
+                                            Belum ada unit yang ditugaskan.
+                                        @else
+                                            {{ $answered->intersect($unitIds)->count() }} dari {{ $unitIds->count() }} unit telah menanggapi
+                                        @endif
+                                    </p>
                                     @if ($foldUnits)
                                         <details class="snp-workflow-unit">
                                             <summary>Rincian isian unit</summary>
@@ -158,9 +190,9 @@
                                 <td class="px-6 py-5 align-top">
                                     @if ($canCompile)
                                         <button type="button" data-kompilasi-putaran @click="openMaterialModal(@js($payload))"
-                                            @class(['snp-workflow-button snp-workflow-button--primary' => $grouped, 'rounded-xl bg-amber-500 px-4 py-2 text-sm font-bold text-white' => ! $grouped])>Kompilasi</button>
+                                            @class(['snp-workflow-button snp-workflow-button--primary snp-kompilasi__action' => $grouped, 'rounded-xl bg-amber-500 px-4 py-2 text-sm font-bold text-white' => ! $grouped])>Kompilasi</button>
                                     @else
-                                        <span class="text-xs text-slate-500">Hanya dapat dibaca</span>
+                                        <span @class(['snp-kompilasi__read-only' => $grouped, 'text-xs text-slate-500' => ! $grouped])>Hanya dapat dibaca</span>
                                     @endif
                                 </td>
                             </tr>
@@ -180,7 +212,11 @@
         <div x-show="openModal" style="display: none;" class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/60 px-4 py-8"
             @if ($grouped) x-transition.opacity.duration.180ms data-snp-workflow-modal x-snp-workflow-modal="openModal"
             @else x-transition.opacity @endif>
-            <div @class(['snp-workflow-dialog' => $grouped, 'w-full max-w-3xl rounded-2xl bg-white p-6 shadow-2xl' => ! $grouped])
+            <div @class(['snp-workflow-dialog snp-kompilasi__dialog' => $grouped, 'w-full max-w-3xl rounded-2xl bg-white p-6 shadow-2xl' => ! $grouped])
+                @if ($grouped)
+                    x-data="{ submitting: false }" @pageshow.window="submitting = false"
+                    @submit="if (!$event.defaultPrevented) { submitting = true; $dispatch('snp-surat-submitting') }"
+                @endif
                 role="dialog" aria-modal="true" aria-label="Kompilasi tanggapan">
                 <div @class(['snp-workflow-dialog__header' => $grouped, 'mb-5 flex justify-between gap-4' => ! $grouped])>
                     <div>
@@ -193,7 +229,8 @@
                 </div>
                 @if ($grouped)<div class="snp-workflow-dialog__body">@endif
                 @include('layouts.partials.reviu-bahan-preview', ['showCompilation' => false])
-                <form method="POST" :action="selected.action" enctype="multipart/form-data" data-kompilasi-form @if ($grouped) id="snp-workflow-kompilasi-form" @endif>
+                <form method="POST" :action="selected.action" enctype="multipart/form-data" data-kompilasi-form
+                    @if ($grouped) id="snp-workflow-kompilasi-form" :aria-busy="submitting" @endif>
                     @csrf
                     <input type="hidden" name="tahap_kompilasi" :value="selected.tahap_kompilasi ?? 'tanggapan'">
                     @if ($revision)
@@ -229,7 +266,8 @@
                 </form>
                 @if ($grouped)
                     </div>
-                    <x-snp-workflow-form-actions form="snp-workflow-kompilasi-form" submit="Simpan dan Kirim ke Reviu Dewas" />
+                    <x-snp-workflow-form-actions form="snp-workflow-kompilasi-form" submit="Simpan dan Kirim ke Reviu Dewas"
+                        submit-expression="submitting ? 'Mengirim…' : 'Simpan dan Kirim ke Reviu Dewas'" busy-expression="submitting" />
                 @endif
             </div>
         </div>
