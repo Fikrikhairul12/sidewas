@@ -47,6 +47,7 @@ function reviewStageInput(array $f, int $unit, ?SuratTahap $stage = null, string
     test()->actingAs($f['users'][$unit])->post($followUp ? route($f['module'].'.tindak-lanjut.store') : route($f['module'].'.tanggapan.store', $f['butir']), [
         'butir_id' => $f['butir']->id, 'tahap_id' => $stage?->id, 'butir_pic_id' => $f['pics'][$unit], 'isi' => $body, 'deliverables' => 'Hasil unit',
         ...($f['module'] === 'snp' ? ['nomor_surat_direksi' => 'DIR/ISIAN/'.$unit] : []),
+        ...($f['module'] === 'snp' && ! $followUp ? ['tanggal_surat_direksi' => '2026-10-25', 'batas_waktu' => '2026-11-08'] : []),
     ])->assertRedirect()->assertSessionHasNoErrors();
 
     return ($followUp ? $f['butir']->tindakLanjuts() : $f['butir']->tanggapanUnit())->latest('id')->firstOrFail();

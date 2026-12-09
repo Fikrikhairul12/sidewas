@@ -179,6 +179,34 @@ try {
             assert.equal(await page.$eval('[data-isian-create] input[name="tahap_id"]', node => node.value), String(data.stageId ?? ''));
             assert.equal(await page.$eval('[data-isian-create] select', node => node.value), String(data.picId));
             assert.equal((await page.$$('[data-isian-create] textarea')).length, 2);
+            const dateFields = await page.$$eval('[data-isian-create] input[type="date"]', inputs =>
+                inputs.map(({ name, required, value }) => ({ name, required, value })));
+            if (data.responseDates) {
+                assert.deepEqual(dateFields, [
+                    { name: 'tanggal_surat_direksi', required: true, value: '' },
+                    { name: 'batas_waktu', required: true, value: '' },
+                ]);
+                const measure = () => page.$eval('[data-isian-create]', form => {
+                    const labelBounds = name => form.elements.namedItem(name).closest('label').getBoundingClientRect().toJSON();
+                    return {
+                        number: labelBounds('nomor_surat_direksi'),
+                        letterDate: labelBounds('tanggal_surat_direksi'),
+                        document: labelBounds('dokumen'),
+                        deadline: labelBounds('batas_waktu'),
+                    };
+                });
+                const desktop = await measure();
+                assert.equal(desktop.number.top, desktop.letterDate.top);
+                assert.ok(desktop.letterDate.left > desktop.number.right && desktop.deadline.top > desktop.document.bottom);
+
+                await page.setViewport({ width: 390, height: 844 });
+                const mobile = await measure();
+                assert.ok(mobile.letterDate.top > mobile.number.bottom && mobile.deadline.top > mobile.document.bottom);
+                assert.ok(mobile.letterDate.right <= 390 && mobile.deadline.right <= 390);
+                await page.setViewport({ width: 1366, height: 900 });
+            } else {
+                assert.deepEqual(dateFields, []);
+            }
             await page.keyboard.press('Escape');
             await page.waitForSelector('[data-isian-create-modal]', { hidden: true });
         }
@@ -196,11 +224,19 @@ try {
             await page.select('[data-isian-stage]', '0');
         }
         if (data.canEdit) {
+            if (data.responseDates) {
+                assert.deepEqual(await page.$$eval('[data-isian-detail-modal] time', dates =>
+                    dates.map(node => ({ date: node.dateTime, text: node.textContent.trim() }))),
+                Object.values(data.responseDates).map(date => ({ date, text: date.split('-').reverse().join('/') })));
+            }
             await page.waitForSelector('[data-edit-via-detail]', { visible: true });
             await page.click('[data-edit-via-detail]');
             await page.waitForSelector('[data-isian-edit-modal]', { visible: true });
             assert.ok((await page.$eval('[data-isian-edit]', node => node.action)).endsWith(data.editPath));
             assert.equal(await page.$eval('[data-isian-edit] textarea[name="isi"]', node => node.value), data.content);
+            const dates = await page.$$eval('[data-isian-edit] input[type="date"]', inputs =>
+                Object.fromEntries(inputs.map(({ name, value }) => [name, value])));
+            assert.deepEqual(dates, data.responseDates ?? {});
             await page.keyboard.press('Escape');
             await page.waitForSelector('[data-isian-edit-modal]', { hidden: true });
             await page.click('[data-isian-detail]');

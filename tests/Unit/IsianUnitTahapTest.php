@@ -47,6 +47,9 @@ function stageUnitPayload(array $fixture, int $pic, ?SuratTahap $stage = null, s
     return [
         'butir_id' => $fixture['butir']->id, 'tahap_id' => $stage?->id, 'butir_pic_id' => $pic, 'isi' => $text, 'deliverables' => 'Hasil unit',
         ...($fixture['butir'] instanceof SnpButir ? ['nomor_surat_direksi' => 'DIR/UJI'] : []),
+        ...($fixture['butir'] instanceof SnpButir && $stage?->tahap_proses !== TahapProses::TindakLanjut ? [
+            'tanggal_surat_direksi' => '2026-10-25', 'batas_waktu' => '2026-11-02',
+        ] : []),
     ];
 }
 
@@ -89,6 +92,56 @@ test('R2 satu tanggapan awal per unit termasuk akun dan penugasan PIC yang berbe
     expect($class::count())->toBe(2)->and(DB::connection('mysql_'.$module)->table('tb_isian_unit_tahap')->count())->toBe(2);
     $this->patch(route($module.'.tanggapan.update', $response), ['isi' => 'B mengubah A', 'deliverables' => 'X'])->assertForbidden();
 })->with(['snp', 'djsn']);
+
+test('Tanggapan SNP memvalidasi dan menyimpan tanggal surat Direksi serta batas waktu per unit', function (): void {
+    $f = stageUnitFixture('snp');
+    $createRoute = route('snp.tanggapan.store', $f['butir']);
+    $payload = stageUnitPayload($f, $f['picA']);
+    $dateFields = ['tanggal_surat_direksi', 'batas_waktu'];
+
+    $this->actingAs($f['a'])->postJson($createRoute, array_diff_key($payload, array_flip($dateFields)))
+        ->assertUnprocessable()->assertJsonValidationErrors($dateFields);
+    $this->postJson($createRoute, ['tanggal_surat_direksi' => '2026-02-30', 'batas_waktu' => '02/11/2026'] + $payload)
+        ->assertUnprocessable()->assertJsonValidationErrors($dateFields);
+    expect(SnpTanggapan::count())->toBe(0);
+
+    $this->post($createRoute, $payload)->assertRedirect()->assertSessionHasNoErrors();
+    $response = SnpTanggapan::sole();
+    expect($response->tanggal_surat_direksi->toDateString())->toBe($payload['tanggal_surat_direksi'])
+        ->and($response->batas_waktu->toDateString())->toBe($payload['batas_waktu']);
+
+    $updateRoute = route('snp.tanggapan.update', $response);
+    $edit = ['isi' => 'Tanggapan diperbarui', 'deliverables' => 'Hasil edit'];
+    $this->patchJson($updateRoute, $edit + ['tanggal_surat_direksi' => '', 'batas_waktu' => '2026-11-31'])
+        ->assertUnprocessable()->assertJsonValidationErrors($dateFields);
+    $newDates = ['tanggal_surat_direksi' => '2026-10-27', 'batas_waktu' => '2026-11-05'];
+    $this->patch($updateRoute, $edit + $newDates)->assertRedirect()->assertSessionHasNoErrors();
+    $this->patch($updateRoute, $edit)->assertRedirect()->assertSessionHasNoErrors();
+
+    $unitBDates = ['tanggal_surat_direksi' => '2026-10-28', 'batas_waktu' => '2026-11-07'];
+    $this->actingAs($f['b'])->post($createRoute, $unitBDates + stageUnitPayload($f, $f['picB']))
+        ->assertRedirect()->assertSessionHasNoErrors();
+    $entries = $this->get(route('snp.tanggapan.index'))->assertOk()->viewData('entries');
+    $items = collect($entries->first()['items']->first()['state']['history'][0]['items'])->keyBy('unit_id');
+    expect($items[1])->toMatchArray($newDates)->and($items[2])->toMatchArray($unitBDates);
+});
+
+test('Tanggapan SNP lama dapat diedit saat kedua tanggalnya masih kosong', function (): void {
+    $f = stageUnitFixture('snp');
+    $this->actingAs($f['a'])->post(route('snp.tanggapan.store', $f['butir']), stageUnitPayload($f, $f['picA']))
+        ->assertRedirect()->assertSessionHasNoErrors();
+    $response = SnpTanggapan::sole();
+    SnpTanggapan::whereKey($response->id)->update(['tanggal_surat_direksi' => null, 'batas_waktu' => null]);
+
+    $this->patch(route('snp.tanggapan.update', $response), [
+        'isi' => 'Isian lama diperbarui', 'deliverables' => 'Hasil edit',
+        'tanggal_surat_direksi' => '', 'batas_waktu' => '',
+    ])->assertRedirect()->assertSessionHasNoErrors();
+    $response->refresh();
+    expect($response->tanggapan)->toBe('Isian lama diperbarui')
+        ->and($response->tanggal_surat_direksi)->toBeNull()
+        ->and($response->batas_waktu)->toBeNull();
+});
 
 test('R2 Tanggapan hanya awal dan dua putaran perbaikan memakai Tindak Lanjut dengan arsip terkunci', function (string $module) {
     $f = stageUnitFixture($module);
@@ -349,14 +402,16 @@ test('R2 browser menampilkan tombol unit yang benar dan edit hanya melalui Detai
     $this->actingAs($f['a']);
     $initialRoute = route($module.'.tanggapan.index');
     $tlRoute = route($module.'.tindak-lanjut.index');
+    $payload = stageUnitPayload($f, $f['picA']);
+    $dates = array_intersect_key($payload, array_flip(['tanggal_surat_direksi', 'batas_waktu'])) ?: null;
     $pages = [['mode' => 'pending', 'canCreate' => true, 'canEdit' => false, 'butirId' => $f['butir']->id, 'picId' => $f['picA'],
         'stageId' => $f['butir']->record->fresh()->tahapanProses->firstWhere('nomor_putaran', 0)?->id,
-        'html' => $this->get($initialRoute)->assertOk()->getContent()]];
-    $this->post(route($module.'.tanggapan.store', $f['butir']), stageUnitPayload($f, $f['picA']))->assertSessionHasNoErrors();
+        'responseDates' => $dates, 'html' => $this->get($initialRoute)->assertOk()->getContent()]];
+    $this->post(route($module.'.tanggapan.store', $f['butir']), $payload)->assertSessionHasNoErrors();
     $responseClass = $module === 'snp' ? SnpTanggapan::class : DjsnTanggapan::class;
     $source = $responseClass::firstOrFail();
     $pages[] = ['mode' => 'answered', 'canCreate' => false, 'canEdit' => true, 'content' => 'Jawaban unit A',
-        'editPath' => '/'.$module.'/tanggapan/'.$source->id, 'html' => $this->get($initialRoute)->assertOk()->getContent()];
+        'editPath' => '/'.$module.'/tanggapan/'.$source->id, 'responseDates' => $dates, 'html' => $this->get($initialRoute)->assertOk()->getContent()];
     $stage1 = stageUnitOpenFollowUp($f, 1);
     $pages[] = ['mode' => 'follow-up', 'canCreate' => true, 'canEdit' => false, 'butirId' => $f['butir']->id,
         'stageId' => $stage1->id, 'picId' => $f['picA'], 'html' => $this->get($tlRoute)->assertOk()->getContent()];

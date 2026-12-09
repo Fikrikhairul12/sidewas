@@ -7,6 +7,7 @@ use App\Models\Direktorat;
 use App\Models\DjsnButir;
 use App\Models\Komite;
 use App\Models\SnpButir;
+use App\Models\SnpTanggapan;
 use App\Models\UnitKerja;
 use App\Models\User;
 use App\Services\IsianUnitTahapService;
@@ -22,6 +23,12 @@ use Illuminate\View\View;
 
 class IsianUnitTahapController extends Controller
 {
+    private const ISIAN_ATTRIBUTES = [
+        'nomor_surat_direksi' => 'Nomor Surat dari Direksi',
+        'tanggal_surat_direksi' => 'Tanggal Surat dari Direksi',
+        'batas_waktu' => 'Batas Waktu',
+    ];
+
     public function index(Request $request, string $module, TahapProses $type): View
     {
         $user = $request->user();
@@ -126,8 +133,12 @@ class IsianUnitTahapController extends Controller
         ];
         if ($module === 'snp') {
             $rules['nomor_surat_direksi'] = ['required', 'string', 'max:255'];
+            if ($type === TahapProses::TanggapanAwal) {
+                $rules['tanggal_surat_direksi'] = ['required', 'date_format:Y-m-d'];
+                $rules['batas_waktu'] = ['required', 'date_format:Y-m-d'];
+            }
         }
-        $data = $request->validate($rules, [], ['nomor_surat_direksi' => 'Nomor Surat dari Direksi']);
+        $data = $request->validate($rules, [], self::ISIAN_ATTRIBUTES);
         $class = $module === 'snp' ? SnpButir::class : DjsnButir::class;
         $butir ??= $class::findOrFail($data['butir_id']);
         app(IsianUnitTahapService::class)->create($butir, $request->user(), $type, $data, $request);
@@ -144,8 +155,12 @@ class IsianUnitTahapController extends Controller
         $rules = $this->rules();
         if ($module === 'snp') {
             $rules['nomor_surat_direksi'] = ['sometimes', filled($source->nomor_surat_direksi) ? 'required' : 'nullable', 'string', 'max:255'];
+            if ($source instanceof SnpTanggapan && $type === TahapProses::TanggapanAwal) {
+                $rules['tanggal_surat_direksi'] = ['sometimes', $source->tanggal_surat_direksi ? 'required' : 'nullable', 'date_format:Y-m-d'];
+                $rules['batas_waktu'] = ['sometimes', $source->batas_waktu ? 'required' : 'nullable', 'date_format:Y-m-d'];
+            }
         }
-        $data = $request->validate($rules, [], ['nomor_surat_direksi' => 'Nomor Surat dari Direksi']);
+        $data = $request->validate($rules, [], self::ISIAN_ATTRIBUTES);
         app(IsianUnitTahapService::class)->update($source, $request->user(), $data, $request);
 
         return redirect()->route($module.($type === TahapProses::TanggapanAwal ? '.tanggapan.index' : '.tindak-lanjut.index'))->with('success', 'Isian berhasil diperbarui melalui Detail.');

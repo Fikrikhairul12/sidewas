@@ -1,3 +1,7 @@
+@php
+    $isSnpResponse = $module === 'snp' && $type === \App\Enums\TahapProses::TanggapanAwal;
+@endphp
+
 <x-app-layout :compact-header="true">
     <div x-data="isianUnitTahapPage()" @keydown.escape.window="createOpen = false; detailOpen = false; editOpen = false" class="space-y-6">
         <div class="rounded-2xl border border-blue-100 bg-white p-6 shadow-sm">
@@ -150,10 +154,18 @@
                         <textarea name="isi" rows="5" required x-model="createData.isi" class="mt-2 w-full rounded-xl border-slate-300"></textarea>
                     </label>
                     @if ($module === 'snp')
-                        <label class="block text-sm font-semibold text-slate-700">Nomor Surat dari Direksi
-                            <input type="text" name="nomor_surat_direksi" maxlength="255" required
-                                x-model="createData.nomor_surat_direksi" class="mt-2 w-full rounded-xl border-slate-300">
-                        </label>
+                        <div @class(['grid gap-4 sm:grid-cols-2' => $isSnpResponse])>
+                            <label class="block min-w-0 text-sm font-semibold text-slate-700">Nomor Surat dari Direksi
+                                <input type="text" name="nomor_surat_direksi" maxlength="255" required
+                                    x-model="createData.nomor_surat_direksi" class="mt-2 w-full rounded-xl border-slate-300">
+                            </label>
+                            @if ($isSnpResponse)
+                                <label class="block min-w-0 text-sm font-semibold text-slate-700">Tanggal Surat dari Direksi
+                                    <input type="date" name="tanggal_surat_direksi" required
+                                        x-model="createData.tanggal_surat_direksi" class="mt-2 w-full min-w-0 rounded-xl border-slate-300">
+                                </label>
+                            @endif
+                        </div>
                     @endif
                     <label class="block text-sm font-semibold text-slate-700">Deliverables
                         <textarea name="deliverables" rows="3" required x-model="createData.deliverables" class="mt-2 w-full rounded-xl border-slate-300"></textarea>
@@ -162,6 +174,12 @@
                         <input type="file" name="dokumen" class="mt-2 w-full rounded-xl border border-slate-300 p-3 text-sm">
                     </label>
                     <p class="text-xs text-slate-500">PDF, Word, Excel, JPG, atau PNG. Maksimal 5 MB.</p>
+                    @if ($isSnpResponse)
+                        <label class="block text-sm font-semibold text-slate-700">Batas Waktu
+                            <input type="date" name="batas_waktu" required
+                                x-model="createData.batas_waktu" class="mt-2 w-full min-w-0 rounded-xl border-slate-300">
+                        </label>
+                    @endif
                     <div class="flex justify-end gap-3">
                         <button type="button" @click="createOpen = false" class="rounded-xl border px-4 py-2">Batal</button>
                         <button type="submit" class="rounded-xl bg-blue-600 px-4 py-2 font-semibold text-white">Simpan</button>
@@ -212,15 +230,29 @@
                             <p x-show="selectedItem.changed_after_compilation" class="text-sm text-amber-800">Diubah setelah kompilasi</p>
                             <div><p class="text-sm font-semibold text-slate-600">{{ $typeLabel }}</p><p class="mt-2 whitespace-pre-line text-sm leading-relaxed" x-text="selectedItem.isi"></p></div>
                             @if ($module === 'snp')
-                                <div x-show="selectedItem.nomor_surat_direksi" class="text-sm">
-                                    <p class="font-semibold text-slate-600">Nomor Surat dari Direksi</p>
-                                    <p x-text="selectedItem.nomor_surat_direksi"></p>
+                                <div x-show="selectedItem.nomor_surat_direksi || selectedItem.tanggal_surat_direksi" @class(['text-sm', 'grid gap-4 sm:grid-cols-2' => $isSnpResponse])>
+                                    <div x-show="selectedItem.nomor_surat_direksi">
+                                        <p class="font-semibold text-slate-600">Nomor Surat dari Direksi</p>
+                                        <p x-text="selectedItem.nomor_surat_direksi"></p>
+                                    </div>
+                                    @if ($isSnpResponse)
+                                        <div x-show="selectedItem.tanggal_surat_direksi">
+                                            <p class="font-semibold text-slate-600">Tanggal Surat dari Direksi</p>
+                                            <time :datetime="selectedItem.tanggal_surat_direksi" x-text="selectedItem.tanggal_surat_direksi?.split('-').reverse().join('/')"></time>
+                                        </div>
+                                    @endif
                                 </div>
                             @endif
                             <div><p class="text-sm font-semibold text-slate-600">Deliverables</p><p class="mt-2 whitespace-pre-line text-sm leading-relaxed" x-text="selectedItem.deliverables"></p></div>
                             <p class="text-xs text-slate-500" x-text="'Diisi oleh ' + selectedItem.creator + ' pada ' + selectedItem.created_at"></p>
                             <p class="text-xs text-slate-500" x-text="'Terakhir diubah oleh ' + selectedItem.updater + ' pada ' + selectedItem.updated_at"></p>
                             <a x-show="selectedItem.document_url" :href="selectedItem.document_url" target="_blank" rel="noopener" class="inline-block rounded-xl border px-4 py-2 text-sm text-blue-700">Download Dokumen</a>
+                            @if ($isSnpResponse)
+                                <div x-show="selectedItem.batas_waktu" class="text-sm">
+                                    <p class="font-semibold text-slate-600">Batas Waktu Tanggapan Unit</p>
+                                    <time :datetime="selectedItem.batas_waktu" x-text="selectedItem.batas_waktu?.split('-').reverse().join('/')"></time>
+                                </div>
+                            @endif
                             <button x-show="selectedItem.can_edit" type="button" data-edit-via-detail @click="openEdit(selectedItem)" class="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white">Edit Isian</button>
                         </section>
                     </template>
@@ -244,13 +276,27 @@
                     @method('PATCH')
                     <label class="block text-sm font-semibold text-slate-700">Isi<textarea name="isi" rows="5" required x-model="editEntry.isi" class="mt-2 w-full rounded-xl border-slate-300"></textarea></label>
                     @if ($module === 'snp')
-                        <label class="block text-sm font-semibold text-slate-700">Nomor Surat dari Direksi
-                            <input type="text" name="nomor_surat_direksi" maxlength="255" :required="Boolean(selectedItem?.nomor_surat_direksi)"
-                                x-model="editEntry.nomor_surat_direksi" class="mt-2 w-full rounded-xl border-slate-300">
-                        </label>
+                        <div @class(['grid gap-4 sm:grid-cols-2' => $isSnpResponse])>
+                            <label class="block min-w-0 text-sm font-semibold text-slate-700">Nomor Surat dari Direksi
+                                <input type="text" name="nomor_surat_direksi" maxlength="255" :required="Boolean(selectedItem?.nomor_surat_direksi)"
+                                    x-model="editEntry.nomor_surat_direksi" class="mt-2 w-full rounded-xl border-slate-300">
+                            </label>
+                            @if ($isSnpResponse)
+                                <label class="block min-w-0 text-sm font-semibold text-slate-700">Tanggal Surat dari Direksi
+                                    <input type="date" name="tanggal_surat_direksi" :required="Boolean(selectedItem?.tanggal_surat_direksi)"
+                                        x-model="editEntry.tanggal_surat_direksi" class="mt-2 w-full min-w-0 rounded-xl border-slate-300">
+                                </label>
+                            @endif
+                        </div>
                     @endif
                     <label class="block text-sm font-semibold text-slate-700">Deliverables<textarea name="deliverables" rows="3" required x-model="editEntry.deliverables" class="mt-2 w-full rounded-xl border-slate-300"></textarea></label>
                     <label class="block text-sm font-semibold text-slate-700">Dokumen Pengganti<input type="file" name="dokumen" class="mt-2 w-full rounded-xl border border-slate-300 p-3 text-sm"></label>
+                    @if ($isSnpResponse)
+                        <label class="block text-sm font-semibold text-slate-700">Batas Waktu
+                            <input type="date" name="batas_waktu" :required="Boolean(selectedItem?.batas_waktu)"
+                                x-model="editEntry.batas_waktu" class="mt-2 w-full min-w-0 rounded-xl border-slate-300">
+                        </label>
+                    @endif
                     <div class="flex justify-end gap-3">
                         <button type="button" @click="editOpen = false" class="rounded-xl border px-4 py-2">Batal</button>
                         <button type="submit" class="rounded-xl bg-blue-600 px-4 py-2 font-semibold text-white">Simpan Perubahan</button>
@@ -263,20 +309,24 @@
         function isianUnitTahapPage() {
             return {
                 createOpen: false, detailOpen: false, editOpen: false,
-                createButir: null, createData: {butir_pic_id: '', isi: '', deliverables: '', nomor_surat_direksi: ''},
+                createButir: null, createData: {},
                 detail: null, stageIndex: 0, unitIndex: 0, editEntry: {},
                 get selectedStage() { return this.detail?.stages?.[Number(this.stageIndex)] ?? null; },
                 get selectedItem() { return this.selectedStage?.items?.[Number(this.unitIndex)] ?? null; },
                 openCreate(payload) {
                     this.createButir = payload;
-                    this.createData = {butir_pic_id: payload.pics.length === 1 ? String(payload.pics[0].id) : '', isi: '', deliverables: '', nomor_surat_direksi: ''};
                     const previous = @js(old());
-                    if (String(previous.butir_id) === String(payload.butir_id)
+                    const answers = String(previous.butir_id) === String(payload.butir_id)
                         && String(previous.tahap_id ?? '') === String(payload.tahap_id ?? '')
-                        && payload.pics.some(pic => String(pic.id) === String(previous.butir_pic_id))) {
-                        this.createData = {butir_pic_id: String(previous.butir_pic_id), isi: previous.isi ?? '',
-                            deliverables: previous.deliverables ?? '', nomor_surat_direksi: previous.nomor_surat_direksi ?? ''};
-                    }
+                        && payload.pics.some(pic => String(pic.id) === String(previous.butir_pic_id)) ? previous : {};
+                    this.createData = {
+                        butir_pic_id: String(answers.butir_pic_id ?? (payload.pics.length === 1 ? payload.pics[0].id : '')),
+                        isi: answers.isi ?? '',
+                        deliverables: answers.deliverables ?? '',
+                        nomor_surat_direksi: answers.nomor_surat_direksi ?? '',
+                        tanggal_surat_direksi: answers.tanggal_surat_direksi ?? '',
+                        batas_waktu: answers.batas_waktu ?? '',
+                    };
                     this.createOpen = true;
                 },
                 openDetail(payload) {

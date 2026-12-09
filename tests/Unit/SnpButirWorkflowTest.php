@@ -55,6 +55,7 @@ function snpWorkflowInput(User $actor, SnpButir $butir, SuratTahap $stage): void
         'butir_pic_id' => $butir->butirPics()->firstWhere('jenis_pic', 'utama')->id,
         'isi' => 'Jawaban '.$butir->butir_snp, 'deliverables' => 'Bukti',
         'nomor_surat_direksi' => 'DIR/ISIAN/'.$stage->id,
+        ...($isFollowUp ? [] : ['tanggal_surat_direksi' => '2025-12-02', 'batas_waktu' => '2025-12-16']),
     ])->assertRedirect()->assertSessionHasNoErrors();
 }
 
@@ -93,7 +94,11 @@ test('SNP A, B dan C menempuh jumlah putaran berbeda melalui formulir aktif', fu
     ])->assertUnprocessable()->assertJsonValidationErrors('nomor_surat_direksi');
     expect($a->tanggapanUnit()->count())->toBe(0);
     snpWorkflowInput($actor, $a, $a->tahapAktif);
-    expect($a->tanggapanUnit()->sole()->nomor_surat_direksi)->toBe('DIR/ISIAN/'.$a->tahapAktif->id);
+    $response = $a->tanggapanUnit()->sole();
+    expect($response->nomor_surat_direksi)->toBe('DIR/ISIAN/'.$a->tahapAktif->id)
+        ->and($response->tanggal_surat_direksi->toDateString())->toBe('2025-12-02')
+        ->and($response->batas_waktu->toDateString())->toBe('2025-12-16')
+        ->and($a->fresh()->tahapAktif->jatuh_tempo->toDateString())->toBe($initials->first()->jatuh_tempo->toDateString());
     $reviewA = snpWorkflowCompile($actor, $a, $a->tahapAktif);
     snpWorkflowDecide($actor, $reviewA, 'tindak_lanjut_sesuai');
     expect($a->fresh()->closed_review_id)->toBe($reviewA->id)

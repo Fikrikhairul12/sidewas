@@ -7,10 +7,12 @@ use App\Enums\TahapProses;
 use App\Models\DjsnButir;
 use App\Models\LogActivity;
 use App\Models\SnpButir;
+use App\Models\SnpTanggapan;
 use App\Models\SuratTahap;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -219,6 +221,10 @@ class IsianUnitTahapService
                 'isi' => $isResponse ? $source->tanggapan : $source->tindak_lanjut,
                 'deliverables' => $source->deliverables,
                 ...($module === 'snp' ? ['nomor_surat_direksi' => $source->nomor_surat_direksi] : []),
+                ...($source instanceof SnpTanggapan && $stage->tahap_proses === TahapProses::TanggapanAwal ? [
+                    'tanggal_surat_direksi' => $source->tanggal_surat_direksi?->toDateString(),
+                    'batas_waktu' => $source->batas_waktu?->toDateString(),
+                ] : []),
                 'document_url' => $source->dokumen ? asset('storage/'.$source->dokumen) : null,
                 'creator' => $source->creator?->name ?? '-', 'created_at' => $source->created_at?->format('d/m/Y H:i') ?? '-',
                 'updater' => $source->updater?->name ?? '-', 'updated_at' => $source->updated_at?->format('d/m/Y H:i') ?? '-',
@@ -321,6 +327,7 @@ class IsianUnitTahapService
                     $type === TahapProses::TanggapanAwal ? 'tanggapan' : 'tindak_lanjut' => $data['isi'],
                     'deliverables' => $data['deliverables'], 'dokumen' => $newFile, 'created_by' => $user->id, 'updated_by' => $user->id,
                     ...($module === 'snp' && isset($data['nomor_surat_direksi']) ? ['nomor_surat_direksi' => $data['nomor_surat_direksi']] : []),
+                    ...($module === 'snp' && $type === TahapProses::TanggapanAwal ? Arr::only($data, ['tanggal_surat_direksi', 'batas_waktu']) : []),
                     ...($type === TahapProses::TindakLanjut ? ['putaran_tl' => $stage->nomor_putaran] : []),
                 ]);
                 $model->save();
@@ -355,10 +362,14 @@ class IsianUnitTahapService
                 abort_unless($stage && $this->canEdit($user, $source, $butir, $stage), 403, 'Isian terkunci atau unit pengisi tidak sesuai.');
                 $old = $source->getRawOriginal();
                 $newFile = $request->file('dokumen')?->store('dokumen/isian-'.$this->module($source), 'public');
+                $responseDates = $source instanceof SnpTanggapan && $stage->tahap_proses === TahapProses::TanggapanAwal
+                    ? array_filter(Arr::only($data, ['tanggal_surat_direksi', 'batas_waktu']))
+                    : [];
                 $source->fill([
                     $source->getTable() === 'tb_tanggapan' ? 'tanggapan' : 'tindak_lanjut' => $data['isi'],
                     'deliverables' => $data['deliverables'], 'dokumen' => $newFile ?? $source->dokumen, 'updated_by' => $user->id,
                     ...($this->module($source) === 'snp' && isset($data['nomor_surat_direksi']) ? ['nomor_surat_direksi' => $data['nomor_surat_direksi']] : []),
+                    ...$responseDates,
                 ])->save();
                 $this->log($request, $user, $source, 'update_isian_tahap', $old);
             });

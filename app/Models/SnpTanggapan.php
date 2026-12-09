@@ -18,8 +18,6 @@ class SnpTanggapan extends Model
 
     protected $table = 'tb_tanggapan';
 
-    protected $casts = ['submitted_after_close_at' => 'datetime', 'submitted_after_compilation_at' => 'datetime', 'changed_after_compilation_at' => 'datetime'];
-
     protected $fillable = [
         'putaran_id',
         'tahap_id',
@@ -28,11 +26,24 @@ class SnpTanggapan extends Model
         'butir_pic_id',
         'tanggapan',
         'nomor_surat_direksi',
+        'tanggal_surat_direksi',
+        'batas_waktu',
         'deliverables',
         'dokumen',
         'created_by',
         'updated_by',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'submitted_after_close_at' => 'datetime',
+            'submitted_after_compilation_at' => 'datetime',
+            'changed_after_compilation_at' => 'datetime',
+            'tanggal_surat_direksi' => 'date',
+            'batas_waktu' => 'date',
+        ];
+    }
 
     public function butir()
     {

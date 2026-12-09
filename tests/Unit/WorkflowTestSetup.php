@@ -125,6 +125,7 @@ function setUpWorkflowTestDatabase(bool $withProcessStages = true): void
     (require database_path('migrations/2026_12_01_102254_add_dewas_period_and_review_date_to_snp.php'))->up();
     (require database_path('migrations/2026_12_04_084643_add_nomor_surat_direksi_to_snp_workflow.php'))->up();
     (require database_path('migrations/2026_12_07_135140_add_nomor_surat_direksi_to_snp_review.php'))->up();
+    (require database_path('migrations/2026_12_09_094358_add_response_dates_to_snp_tanggapan_table.php'))->up();
     Storage::fake('local');
 }
 
