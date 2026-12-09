@@ -49,10 +49,34 @@ class MonevSnpReadService
                 'total_surat' => $user->canCreateSnpKompilasi() ? $entries->count() : $context->pluck('record_id')->unique()->count(),
                 'total_butir' => $context->count(),
                 'per_status' => $counts,
+                'surat_jatuh_tempo_14_hari' => $this->countSnpCompilationsDueSoon($user),
             ],
             'status_labels' => SnpDashboard::LABELS,
             'butir' => new LengthAwarePaginator($rows, $filtered->count(), 15, $page, ['path' => request()->url(), 'query' => request()->query()]),
         ];
+    }
+
+    public function countSnpCompilationsDueSoon(User $user): int
+    {
+        $today = now('Asia/Jakarta')->startOfDay();
+        $perButir = $this->usesSnpButirStages();
+        $query = $this->snpCompilationQuery($perButir);
+        $this->scopeButir($query, $user);
+        $this->whereActiveSnpStage($query, $perButir);
+
+        return $query
+            ->whereExists(fn (Builder $source) => $source->selectRaw('1')
+                ->fromSub($this->isianUnitSnp(), 'isian')
+                ->whereColumn('isian.tahap_id', 'tahap.id')
+                ->whereColumn('isian.butir_key', 'butir.id_butir_snp')
+                ->whereColumn('isian.tahap_proses', 'tahap.tahap_proses'))
+            ->whereNotIn('surat.status', ['tuntas', 'selesai_tuntas'])
+            ->whereNotNull('tahap.tanggal_ditetapkan_at')
+            ->where('tahap.jatuh_tempo', '>=', $today->toDateString())
+            ->where('tahap.jatuh_tempo', '<', $today->copy()->addDays(15)->toDateString())
+            ->where($this->whereKompilasiPending(...))
+            ->distinct()
+            ->count('surat.id');
     }
 
     private function scopeButir(Builder $query, User $user): void

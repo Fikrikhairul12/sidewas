@@ -48,8 +48,11 @@ class MonevSnpReadTest extends TestCase
             ])],
         ])]);
 
-        $result = app(MonevSnpReadService::class)->monitoring($user, $dashboard, 'kompilasi', 1);
+        $service = \Mockery::mock(MonevSnpReadService::class)->makePartial();
+        $service->shouldReceive('countSnpCompilationsDueSoon')->once()->with($user)->andReturn(3);
+        $result = $service->monitoring($user, $dashboard, 'kompilasi', 1);
         $this->assertSame(1, $result['ringkasan']['total_surat']);
+        $this->assertSame(3, $result['ringkasan']['surat_jatuh_tempo_14_hari']);
         $this->assertSame(2, $result['ringkasan']['total_butir']);
         $this->assertSame(1, $result['ringkasan']['per_status']['reviu']);
         $this->assertSame(0, $result['ringkasan']['per_status']['direksi']);
@@ -132,6 +135,12 @@ class MonevSnpReadTest extends TestCase
         };
 
         $service = app(MonevSnpReadService::class);
+        $this->assertSame(1, $service->countSnpCompilationsDueSoon($user));
+        $db->table('tb_surat_tahap')->where('id', 11)->update(['jatuh_tempo' => now('Asia/Jakarta')->addDays(14)->toDateString()]);
+        $this->assertSame(1, $service->countSnpCompilationsDueSoon($user));
+        $db->table('tb_surat_tahap')->where('id', 11)->update(['jatuh_tempo' => now('Asia/Jakarta')->addDays(15)->toDateString()]);
+        $this->assertSame(0, $service->countSnpCompilationsDueSoon($user));
+        $db->table('tb_surat_tahap')->where('id', 11)->update(['jatuh_tempo' => $today]);
         $this->assertSame([11, 10], $service->paginateKompilasiSnp($user)->pluck('tahap_id')->all());
         $this->assertSame([10], $service->paginateKompilasiSnp($user, ['status' => 'review_dewas'])->pluck('tahap_id')->all());
         $this->assertSame([11], $service->paginateKompilasiSnp($user, ['status' => 'belum_dikompilasi'])->pluck('tahap_id')->all());
