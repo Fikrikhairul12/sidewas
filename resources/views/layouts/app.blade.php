@@ -1,4 +1,5 @@
 @php
+    $isStatistics = request()->routeIs('dashboard');
     $isSnp = request()->routeIs('snp.*');
     $isSnpDashboard = request()->routeIs('snp.dashboard', 'snp.dashboard.detail');
     $isSnpArchive = request()->routeIs('snp.arsip.*');
@@ -131,7 +132,7 @@
             @endisset
 
             {{-- Page Content --}}
-            <main @class(['flex-1', 'workspace-container snp-dashboard' => $isSnpDashboard, 'workspace-container py-6 sm:py-8' => $isSnpArchive, 'p-8' => ! $isSnpDashboard && ! $isSnpArchive])>
+            <main @class(['flex-1', 'workspace-container snp-dashboard' => $isSnpDashboard, 'workspace-container py-6 sm:py-8' => $isSnpArchive, 'p-4 sm:p-6 xl:p-8' => $isStatistics, 'p-8' => ! $isSnpDashboard && ! $isSnpArchive && ! $isStatistics])>
                 {{ $slot }}
             </main>
 

@@ -30,7 +30,7 @@ class SnpActivityDescriptions
             $phrase = self::activityPhrase($log, $stage);
             if ($phrase !== null) {
                 $name = trim($log->user?->name ?? '') ?: 'Pengguna';
-                $descriptions[$log->id] = "(SNP) {$name} {$phrase} untuk surat {$log->record_key}";
+                $descriptions[$log->id] = "{$name} {$phrase} untuk surat {$log->record_key}";
             }
         }
 

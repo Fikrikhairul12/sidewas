@@ -21,99 +21,120 @@ use App\Services\SnpButirWorkflow;
 use App\Services\SuratAwalStatusService;
 use App\Services\SuratTanggalService;
 use App\View\SnpActivityDescriptions;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
 {
+    private const WORKFLOWS = [
+        'surat' => ['snp', 'djsn'],
+        'butir' => ['rawas', 'ragab', 'eksternal'],
+    ];
+
+    private const INTERVALS = [
+        'all' => 'Semua bulan',
+        '1-3' => 'Januari – Maret',
+        '4-6' => 'April – Juni',
+        '7-9' => 'Juli – September',
+        '10-12' => 'Oktober – Desember',
+    ];
+
+    private const BUTIR_STATUSES = [
+        'terbit' => 'Terbit',
+        'dalam_proses' => 'Dalam Proses',
+        'diusulkan_tuntas' => 'Diusulkan Tuntas',
+        'selesai_tuntas' => 'Selesai Tuntas',
+    ];
+
     public function index(Request $request): View
     {
         $user = $request->user();
         $modules = $this->modules();
-        $allowedTypeCodes = collect(array_keys($modules))
-            ->filter(fn (string $typeCode): bool => $user->canAccessType($typeCode))
-            ->values();
+        $workflows = collect(self::WORKFLOWS)
+            ->map(fn (array $codes) => collect($codes)
+                ->filter(fn (string $code): bool => $user->canAccessType($code))
+                ->mapWithKeys(fn (string $code): array => [$code => $modules[$code]['label']]))
+            ->filter(fn (Collection $types): bool => $types->isNotEmpty());
 
-        $selectedType = $request->string('jenis_rapat')->toString();
-        if (! $allowedTypeCodes->contains($selectedType)) {
-            $selectedType = '';
+        $requestedWorkflow = $request->string('alur')->toString();
+        $requestedType = $request->string('jenis_rapat')->toString();
+        $selectedWorkflow = $workflows->has($requestedWorkflow)
+            ? $requestedWorkflow
+            : ($workflows->search(fn (Collection $types): bool => $types->has($requestedType)) ?: $workflows->keys()->first());
+        $workflowTypes = $workflows->get($selectedWorkflow ?? '', collect());
+        $selectedType = $workflowTypes->has($requestedType) ? $requestedType : '';
+        $activeTypeCodes = $selectedType !== '' ? collect([$selectedType]) : $workflowTypes->keys();
+        $usesLetterStatus = $selectedWorkflow === 'surat';
+
+        $statuses = $usesLetterStatus
+            ? SuratStatus::options() + ['tuntas' => SuratStatus::labelFor('tuntas')]
+            : self::BUTIR_STATUSES;
+        $status = $request->string('status')->toString();
+        if ($usesLetterStatus && $status === 'dalam_proses') {
+            $status = SuratStatus::Proses->value;
         }
-
-        $activeTypeCodes = $selectedType !== ''
-            ? collect([$selectedType])
-            : $allowedTypeCodes;
-
+        $interval = $request->string('interval_bulan')->toString();
         $filters = [
             'jenis_rapat' => $selectedType,
-            'interval_bulan' => $request->string('interval_bulan', 'all')->toString(),
-            'status' => $request->string('status')->toString(),
+            'interval_bulan' => isset(self::INTERVALS[$interval]) ? $interval : 'all',
+            'status' => isset($statuses[$status]) ? $status : '',
             'unit_kerja_id' => $request->integer('unit_kerja_id') ?: null,
         ];
-        if (in_array($selectedType, ['snp', 'djsn'], true) && $filters['status'] === 'dalam_proses') {
-            $filters['status'] = SuratStatus::Proses->value;
-        }
 
-        $statusService = new SuratAwalStatusService;
-        foreach ($activeTypeCodes->intersect(['snp', 'djsn']) as $moduleCode) {
-            $statusService->synchronizeModule($moduleCode);
-        }
-        $statusFilterOptions = in_array($selectedType, ['snp', 'djsn'], true)
-            ? $statusService->options($selectedType)
-            : [
-                ...($activeTypeCodes->intersect(['snp', 'djsn'])->isNotEmpty() ? SuratStatus::options() : []),
-                'terbit' => 'Terbit', 'dalam_proses' => 'Dalam Proses',
-                'diusulkan_tuntas' => 'Diusulkan Tuntas', 'selesai_tuntas' => 'Selesai Tuntas',
-            ];
-
-        $moduleStats = $activeTypeCodes
-            ->mapWithKeys(fn (string $typeCode): array => [
-                $typeCode => $this->moduleStats($typeCode, $modules[$typeCode], $filters),
-            ]);
-
-        $chartStatuses = ['draft' => 'Draft'];
-        if ($activeTypeCodes->intersect(['snp', 'djsn'])->isNotEmpty()) {
-            foreach (SuratStatus::options() as $value => $label) {
-                if (in_array($value, ['draft', 'terbit', 'belum_ditindaklanjuti', 'proses'], true)
-                    || $moduleStats->sum(fn ($module) => $module['status_surat'][$value] ?? 0) > 0) {
-                    $chartStatuses[$value] = $label;
-                }
+        $statusFilterOptions = [];
+        if ($usesLetterStatus) {
+            $statusService = new SuratAwalStatusService;
+            foreach ($activeTypeCodes as $code) {
+                $statusService->synchronizeModule($code);
             }
+            foreach ($workflowTypes->keys() as $code) {
+                $statusFilterOptions += $statusService->options($code);
+            }
+            if ($filters['status'] !== '') {
+                $statusFilterOptions[$status] ??= $statuses[$status];
+            }
+        } elseif ($selectedWorkflow === 'butir') {
+            $statusFilterOptions = $statuses;
         }
-        if ($activeTypeCodes->diff(['snp', 'djsn'])->isNotEmpty()) {
-            $chartStatuses['dalam_proses'] = 'Dalam Proses';
-            $chartStatuses['tuntas'] = 'Selesai Tuntas';
-        } elseif ($moduleStats->sum(fn ($module) => $module['status_surat']['tuntas'] ?? 0) > 0) {
-            $chartStatuses['tuntas'] = 'Tuntas (Alur Lama)';
-        }
-        $datasets = [];
-        foreach ($chartStatuses as $value => $label) {
-            $datasets[] = [
+
+        $moduleStats = $activeTypeCodes->mapWithKeys(fn (string $code): array => [
+            $code => $this->moduleStats($code, $modules[$code], $filters),
+        ]);
+        $statusColumn = $usesLetterStatus ? 'status_surat' : 'status_butir';
+        $observedStatuses = $moduleStats
+            ->flatMap(fn (array $module) => array_keys(array_filter($module[$statusColumn])))
+            ->unique()
+            ->mapWithKeys(fn (string $code): array => [$code => $code !== '' ? $this->statusLabel($code) : 'Status belum tercatat']);
+        $statusDistribution = collect($statuses)->union($observedStatuses)
+            ->only($observedStatuses->keys()->all())
+            ->map(fn (string $label, string $code): array => [
                 'label' => $label,
-                'data' => $moduleStats->map(fn ($module) => $module['status_surat'][$value] ?? 0)->values(),
-                'backgroundColor' => match ($value) {
+                'color' => match ($code) {
                     'draft' => '#94a3b8',
-                    'tuntas' => '#2377b9',
-                    default => SuratStatus::colorFor($value),
+                    'proses', 'dalam_proses' => '#7062cc',
+                    'diusulkan_tuntas' => '#c98128',
+                    'selesai', 'selesai_tuntas' => '#187f64',
+                    'tuntas' => '#668d32',
+                    default => SuratStatus::colorFor($code),
                 },
-            ];
-        }
-        $chartData = ['suratPerJenis' => ['labels' => $moduleStats->pluck('label')->values(), 'datasets' => $datasets]];
+            ]);
         $recentActivities = $this->recentActivities($activeTypeCodes);
 
         return view('dashboard', [
-            'allowedTypes' => $allowedTypeCodes
-                ->map(fn (string $typeCode): array => [
-                    'code' => $typeCode,
-                    'label' => $modules[$typeCode]['label'],
-                ]),
+            'workflows' => $workflows,
+            'selectedWorkflow' => $selectedWorkflow,
+            'workflowTypes' => $workflowTypes,
             'attentionRows' => $this->attentionRows($activeTypeCodes, $modules, $filters, $user),
-            'chartData' => $chartData,
             'filters' => $filters,
+            'intervalOptions' => self::INTERVALS,
             'statusFilterOptions' => $statusFilterOptions,
+            'statusDistribution' => $statusDistribution,
             'moduleStats' => $moduleStats,
             'recentActivities' => $recentActivities,
             'snpActivityDescriptions' => SnpActivityDescriptions::fromLogs($recentActivities),
-            'unitKerjas' => UnitKerja::orderBy('nama_unit')->get(['id', 'kode_unit', 'nama_unit']),
+            'unitKerjas' => $selectedWorkflow !== null ? UnitKerja::orderBy('nama_unit')->get(['id', 'kode_unit', 'nama_unit']) : collect(),
         ]);
     }
 
@@ -125,7 +146,6 @@ class DashboardController extends Controller
         return [
             'snp' => [
                 'label' => 'SNP',
-                'color' => '#3b82f6',
                 'record_model' => SnpRecord::class,
                 'butir_model' => SnpButir::class,
                 'record_key' => 'id_snp',
@@ -136,7 +156,6 @@ class DashboardController extends Controller
             ],
             'ragab' => [
                 'label' => 'Ragab',
-                'color' => '#22c55e',
                 'record_model' => RagabRecord::class,
                 'butir_model' => RagabButir::class,
                 'record_key' => 'id_ragab',
@@ -147,7 +166,6 @@ class DashboardController extends Controller
             ],
             'rawas' => [
                 'label' => 'Rawas',
-                'color' => '#f59e0b',
                 'record_model' => RawasRecord::class,
                 'butir_model' => RawasButir::class,
                 'record_key' => 'id_rawas',
@@ -158,7 +176,6 @@ class DashboardController extends Controller
             ],
             'djsn' => [
                 'label' => 'DJSN',
-                'color' => '#8b5cf6',
                 'record_model' => DjsnRecord::class,
                 'butir_model' => DjsnButir::class,
                 'record_key' => 'id_djsn',
@@ -169,7 +186,6 @@ class DashboardController extends Controller
             ],
             'eksternal' => [
                 'label' => 'Rapat Eksternal',
-                'color' => '#06b6d4',
                 'record_model' => EksternalRecord::class,
                 'butir_model' => EksternalButir::class,
                 'record_key' => 'id_eksternal',
@@ -188,28 +204,17 @@ class DashboardController extends Controller
      */
     private function moduleStats(string $typeCode, array $module, array $filters): array
     {
-        $recordModel = $module['record_model'];
-        $baseRecordQuery = $this->recordQuery($recordModel, $module, $filters);
-        $totalSurat = (clone $baseRecordQuery)->count();
-        $totalButir = $this->butirQuery($module, $filters)->count();
-
-        $statusSurat = [
-            'draft' => (clone $baseRecordQuery)->where('status', 'draft')->count(),
-            'dalam_proses' => (clone $baseRecordQuery)->where('status', 'dalam_proses')->count(),
-            'tuntas' => (clone $baseRecordQuery)->where('status', 'tuntas')->count(),
-        ];
-        if (in_array($typeCode, ['snp', 'djsn'], true)) {
-            $counts = (clone $baseRecordQuery)->selectRaw('status, COUNT(*) as jumlah')->groupBy('status')->pluck('jumlah', 'status');
-            $statusSurat = [...array_fill_keys([...array_keys(SuratStatus::options()), 'tuntas'], 0), ...$counts->map(fn ($value): int => (int) $value)->all()];
-        }
-
-        $statusButir = [
-            'terbit' => $this->countButirsByStatus($module, $filters, 'terbit'),
-            'dalam_proses' => $this->countButirsByStatus($module, $filters, 'dalam_proses'),
-            'diusulkan_tuntas' => $this->countButirsByStatus($module, $filters, 'diusulkan_tuntas'),
-            'selesai_tuntas' => $this->countButirsByStatus($module, $filters, 'selesai_tuntas'),
-        ];
-        $letterStatus = in_array($typeCode, ['snp', 'djsn'], true);
+        $letterStatus = in_array($typeCode, self::WORKFLOWS['surat'], true);
+        $recordStatuses = $this->recordQuery($module['record_model'], $module, $filters)
+            ->selectRaw('status, COUNT(*) as jumlah')->groupBy('status')->pluck('jumlah', 'status')
+            ->map(fn ($count): int => (int) $count)->all();
+        $butirStatuses = $this->butirQuery($module, $filters)
+            ->selectRaw('status, COUNT(*) as jumlah')->groupBy('status')->pluck('jumlah', 'status')
+            ->map(fn ($count): int => (int) $count)->all();
+        $totalSurat = array_sum($recordStatuses);
+        $totalButir = array_sum($butirStatuses);
+        $statusSurat = array_replace(array_fill_keys($letterStatus ? [...array_keys(SuratStatus::options()), 'tuntas'] : ['draft', 'dalam_proses', 'tuntas'], 0), $recordStatuses);
+        $statusButir = array_replace(array_fill_keys(array_keys(self::BUTIR_STATUSES), 0), $butirStatuses);
         $closedLetters = ($statusSurat['tindak_lanjut_sesuai'] ?? 0) + ($statusSurat['tidak_dapat_ditindaklanjuti'] ?? 0) + ($statusSurat['tuntas'] ?? 0) + ($statusSurat['selesai'] ?? 0);
         $progress = $letterStatus
             ? ($totalSurat > 0 ? round($closedLetters / $totalSurat * 100, 1) : 0)
@@ -218,7 +223,6 @@ class DashboardController extends Controller
         return [
             'code' => $typeCode,
             'label' => $module['label'],
-            'color' => $module['color'],
             'total_surat' => $totalSurat,
             'total_butir' => $totalButir,
             'jatuh_tempo' => $this->countOverdueButirs($module, $filters),
@@ -234,7 +238,7 @@ class DashboardController extends Controller
      * @param  array<string, mixed>  $module
      * @param  array<string, mixed>  $filters
      */
-    private function recordQuery(string $recordModel, array $module, array $filters)
+    private function recordQuery(string $recordModel, array $module, array $filters): Builder
     {
         $query = $recordModel::query();
         $this->applyRecordFilters($query, $module, $filters);
@@ -246,7 +250,7 @@ class DashboardController extends Controller
      * @param  array<string, mixed>  $module
      * @param  array<string, mixed>  $filters
      */
-    private function butirQuery(array $module, array $filters)
+    private function butirQuery(array $module, array $filters): Builder
     {
         $butirModel = $module['butir_model'];
         $query = $butirModel::query();
@@ -255,28 +259,20 @@ class DashboardController extends Controller
             $this->applyRecordFilters($recordQuery, $module, $filters);
         });
 
-        if (! empty($filters['unit_kerja_id'])) {
-            $query->whereHas('butirPics', function ($picQuery) use ($filters): void {
-                $picQuery->where('unit_kerja_id', $filters['unit_kerja_id']);
-            });
-        }
-
-        if (! empty($filters['status']) && ! in_array($module['record_model'], [SnpRecord::class, DjsnRecord::class], true)) {
-            $query->where('status', $filters['status']);
-        }
+        $this->applyButirFilters($query, $filters, in_array($module['record_model'], [SnpRecord::class, DjsnRecord::class], true));
 
         return $query;
     }
 
-    /**
-     * @param  array<string, mixed>  $module
-     * @param  array<string, mixed>  $filters
-     */
-    private function countButirsByStatus(array $module, array $filters, string $status): int
+    /** @param array<string, mixed> $filters */
+    private function applyButirFilters(Builder $query, array $filters, bool $letterStatus): void
     {
-        return (clone $this->butirQuery($module, $filters))
-            ->where('status', $status)
-            ->count();
+        if ($filters['unit_kerja_id'] !== null) {
+            $query->whereHas('butirPics', fn (Builder $pics) => $pics->where('unit_kerja_id', $filters['unit_kerja_id']));
+        }
+        if (! $letterStatus && $filters['status'] !== '') {
+            $query->where('status', $filters['status']);
+        }
     }
 
     /**
@@ -313,13 +309,13 @@ class DashboardController extends Controller
     }
 
     /**
-     * @param  array<int, string>  $activeTypeCodes
+     * @param  Collection<int, string>  $activeTypeCodes
      * @param  array<string, array<string, mixed>>  $modules
      * @param  array<string, mixed>  $filters
      */
-    private function attentionRows($activeTypeCodes, array $modules, array $filters, User $sender)
+    private function attentionRows(Collection $activeTypeCodes, array $modules, array $filters, User $sender): Collection
     {
-        return collect($activeTypeCodes)
+        return $activeTypeCodes
             ->flatMap(function (string $typeCode) use ($modules, $filters, $sender) {
                 $module = $modules[$typeCode];
                 $letterStatus = in_array($typeCode, ['snp', 'djsn'], true);
@@ -362,8 +358,10 @@ class DashboardController extends Controller
                             'butir' => $butir->{$module['butir_key']},
                             'perihal' => str($record->perihal_surat ?? '-')->limit(60)->toString(),
                             'status' => $letterStatus ? $this->letterStatusLabel($record) : $this->statusLabel($butir->status),
-                            'status_class' => $this->statusClass($letterStatus ? $record->status : $butir->status),
-                            'jatuh_tempo' => $deadline?->format('d/m/Y') ?? '-',
+                            'status_code' => $letterStatus ? $record->status : $butir->status,
+                            'jatuh_tempo' => $deadline?->format('d/m/Y'),
+                            'deadline_date' => $deadline?->toDateString(),
+                            'overdue' => $deadline !== null && $deadline->toDateString() < now('Asia/Jakarta')->toDateString(),
                             'reminder_mailto' => $this->reminderMailto($recipientEmails, $sender, $record, $butir, $module),
                             'reminder_gmail_url' => $this->reminderGmailUrl($recipientEmails, $sender, $record, $butir, $module),
                             'reminder_recipients' => $recipientEmails,
@@ -490,10 +488,10 @@ class DashboardController extends Controller
         ], '', '&', PHP_QUERY_RFC3986);
     }
 
-    private function recentActivities($activeTypeCodes)
+    private function recentActivities(Collection $activeTypeCodes): Collection
     {
         return LogActivity::with('user')
-            ->whereIn('type_code', collect($activeTypeCodes)->values()->all())
+            ->whereIn('type_code', $activeTypeCodes)
             ->latest()
             ->limit(5)
             ->get();
@@ -503,28 +501,20 @@ class DashboardController extends Controller
      * @param  array<string, mixed>  $module
      * @param  array<string, mixed>  $filters
      */
-    private function applyRecordFilters($query, array $module, array $filters): void
+    private function applyRecordFilters(Builder $query, array $module, array $filters): void
     {
-        if (! empty($filters['interval_bulan']) && $filters['interval_bulan'] !== 'all') {
+        if ($filters['interval_bulan'] !== 'all') {
             [$startMonth, $endMonth] = array_map('intval', explode('-', $filters['interval_bulan']));
             $query->whereMonth('tanggal_surat', '>=', $startMonth)
                 ->whereMonth('tanggal_surat', '<=', $endMonth);
         }
 
-        if (! empty($filters['unit_kerja_id'])) {
-            $query->whereHas($module['butir_relation'].'.butirPics', function ($picQuery) use ($filters): void {
-                $picQuery->where('unit_kerja_id', $filters['unit_kerja_id']);
-            });
+        $letterStatus = in_array($module['record_model'], [SnpRecord::class, DjsnRecord::class], true);
+        if ($filters['unit_kerja_id'] !== null || (! $letterStatus && $filters['status'] !== '')) {
+            $query->whereHas($module['butir_relation'], fn (Builder $butir) => $this->applyButirFilters($butir, $filters, $letterStatus));
         }
-
-        if (! empty($filters['status'])) {
-            if (in_array($module['record_model'], [SnpRecord::class, DjsnRecord::class], true)) {
-                (new SuratAwalStatusService)->applyFilter($query, $filters['status']);
-            } else {
-                $query->whereHas($module['butir_relation'], function ($butirQuery) use ($filters): void {
-                    $butirQuery->where('status', $filters['status']);
-                });
-            }
+        if ($letterStatus && $filters['status'] !== '') {
+            (new SuratAwalStatusService)->applyFilter($query, $filters['status']);
         }
     }
 
@@ -542,17 +532,6 @@ class DashboardController extends Controller
             'diusulkan_tuntas' => 'Diusulkan Tuntas',
             'selesai', 'tuntas', 'selesai_tuntas' => 'Selesai Tuntas',
             default => str($status ?? '-')->replace('_', ' ')->title()->toString(),
-        };
-    }
-
-    private function statusClass(?string $status): string
-    {
-        return match ($status) {
-            'draft' => 'bg-slate-100 text-slate-700',
-            'terbit' => 'bg-blue-100 text-blue-700',
-            'diusulkan_tuntas' => 'bg-purple-100 text-purple-700',
-            'selesai', 'tuntas', 'selesai_tuntas', 'tindak_lanjut_sesuai' => 'bg-green-100 text-green-700',
-            default => 'bg-amber-100 text-amber-700',
         };
     }
 }

@@ -2,10 +2,15 @@
 
 use App\Http\Controllers\DashboardController;
 use App\Models\LogActivity;
+use App\Models\SnpButir;
 use App\Models\SuratTahap;
+use App\Models\User;
 use App\View\Components\AppLayout;
 use Carbon\Carbon;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\View\Component;
 use Tests\TestCase;
 
@@ -27,173 +32,197 @@ beforeEach(function (): void {
 
         return new $component(...$data);
     });
-
-    $this->dashboardData = [
-        'allowedTypes' => collect([['code' => 'snp', 'label' => 'SNP']]),
-        'filters' => [
-            'jenis_rapat' => 'snp',
-            'interval_bulan' => '7-9',
-            'status' => 'dalam_proses',
-            'unit_kerja_id' => 7,
-        ],
-        'unitKerjas' => collect([(object) ['id' => 7, 'kode_unit' => 'U07', 'nama_unit' => 'Unit Pengawasan']]),
-        'moduleStats' => collect([
-            [
-                'label' => 'SNP',
-                'total_butir' => 10,
-                'progress' => 40,
-                'status_butir' => ['terbit' => 1, 'dalam_proses' => 3, 'diusulkan_tuntas' => 2, 'selesai_tuntas' => 4],
-            ],
-        ]),
-        'recentActivities' => collect([
-            (object) [
-                'type_code' => 'snp',
-                'description' => 'User memperbarui tindak lanjut surat SNP.',
-                'user' => (object) ['name' => 'Pengguna Statistik'],
-                'created_at' => Carbon::parse('2026-09-28 09:33'),
-            ],
-        ]),
-        'attentionRows' => collect([
-            [
-                'jenis' => 'SNP',
-                'id' => 'B/14/012026-SNP',
-                'perihal' => 'Kasus Fraud Klaim Jaminan Kecelakaan Kerja (JKK)',
-                'butir' => 'B/14/012026-SNP.05',
-                'status' => 'Dalam Proses',
-                'status_class' => 'bg-amber-100 text-amber-700',
-                'jatuh_tempo' => '02/02/2026',
-                'reminder_gmail_url' => 'https://mail.google.com/mail/?view=cm&to=pic@example.test',
-                'reminder_recipients' => ['pic@example.test'],
-            ],
-        ]),
-        'chartData' => [
-            'suratPerJenis' => [
-                'labels' => ['SNP'],
-                'datasets' => [['label' => 'Dalam Proses', 'data' => [6], 'backgroundColor' => '#c8e079']],
-            ],
-        ],
-    ];
 });
 
 afterEach(function (): void {
     Component::forgetComponentsResolver();
 });
 
-test('dashboard route uses statistik controller', function () {
+function setUpDashboardMeetingDatabase(string $module): void
+{
+    $connection = 'mysql_'.$module;
+    config(['database.connections.'.$connection => ['driver' => 'sqlite', 'database' => ':memory:']]);
+    DB::purge($connection);
+    $schema = Schema::connection($connection);
+
+    $schema->create('tb_record', function (Blueprint $table) use ($module): void {
+        $table->id();
+        $table->string('id_'.$module)->unique();
+        $table->string('nomor_surat')->nullable();
+        $table->string('perihal_surat')->nullable();
+        $table->date('tanggal_surat')->nullable();
+        $table->date('jth_tempo')->nullable();
+        $table->string('status')->default('dalam_proses');
+        $table->timestamps();
+    });
+    $schema->create('tb_butir_'.$module, function (Blueprint $table) use ($module): void {
+        $table->id();
+        $table->string('id_'.$module);
+        $table->string('id_butir_'.$module)->unique();
+        $table->string('status');
+        $table->timestamps();
+    });
+    $schema->create('tb_butir_pic', function (Blueprint $table) use ($module): void {
+        $table->id();
+        $table->string('id_butir_'.$module);
+        $table->foreignId('unit_kerja_id')->nullable();
+        $table->foreignId('komite_id')->nullable();
+    });
+}
+
+function seedDashboardMeeting(string $module, string $date, string $deadline, array $statuses): string
+{
+    $connection = DB::connection('mysql_'.$module);
+    $id = 'SURAT-'.strtoupper($module);
+    $connection->table('tb_record')->insert([
+        'id_'.$module => $id,
+        'perihal_surat' => 'Perihal '.$module,
+        'tanggal_surat' => $date,
+        'jth_tempo' => $deadline,
+    ]);
+    foreach ($statuses as $index => $status) {
+        $connection->table('tb_butir_'.$module)->insert([
+            'id_'.$module => $id,
+            'id_butir_'.$module => $id.'.'.($index + 1),
+            'status' => $status,
+            'created_at' => $date,
+        ]);
+    }
+
+    return $id;
+}
+
+function seedDashboardActivity(User $actor, string $module): void
+{
+    LogActivity::forceCreate([
+        'user_id' => $actor->id,
+        'type_code' => $module,
+        'database_name' => 'sidewas_'.$module,
+        'table_name' => 'tb_record',
+        'action' => 'create',
+        'description' => 'Aktivitas untuk '.$module,
+        'created_at' => now()->subMinute(),
+    ]);
+}
+
+test('dashboard route uses statistik controller', function (): void {
     $route = Route::getRoutes()->getByName('dashboard');
 
     expect($route)->not->toBeNull()
         ->and($route->getActionName())->toBe(DashboardController::class.'@index');
 });
 
-test('dashboard view exposes chart canvases and data payload', function () {
-    $view = file_get_contents(resource_path('views/dashboard.blade.php'));
+test('dashboard separates letter and item counts, activities, attention and status choices by workflow', function (): void {
+    setUpWorkflowTestDatabase();
+    $this->travelTo(Carbon::parse('2026-12-10 09:30', 'Asia/Jakarta'));
+    $actor = workflowUser('super_admin');
+    $snp = workflowButir('snp');
+    SnpButir::create(['id_snp' => $snp->id_snp, 'butir_snp' => 'Butir kedua untuk surat yang sama']);
+    workflowButir('djsn');
 
-    expect($view)
-        ->toContain('suratPerJenisChart')
-        ->toContain('Statistik Tindak Lanjut Hasil Pengawasan')
-        ->toContain('butirProgressStatuses')
-        ->toContain('dashboard-chart-data');
-});
+    foreach (['rawas', 'ragab', 'eksternal'] as $module) {
+        setUpDashboardMeetingDatabase($module);
+        seedDashboardActivity($actor, $module);
+    }
+    seedDashboardActivity($actor, 'snp');
+    seedDashboardActivity($actor, 'djsn');
+    $rawas = seedDashboardMeeting('rawas', '2026-11-05', '2026-12-05', ['diusulkan_tuntas', 'selesai_tuntas']);
+    $ragab = seedDashboardMeeting('ragab', '2026-11-15', '2026-12-15', ['dalam_proses']);
+    seedDashboardMeeting('eksternal', '2026-03-21', '2026-12-18', ['terbit']);
+    DB::connection('mysql_rawas')->table('tb_butir_pic')->insert(['id_butir_rawas' => $rawas.'.1', 'unit_kerja_id' => 1]);
 
-test('dashboard chart script loads chart js', function () {
-    $script = file_get_contents(resource_path('js/dashboard-chart.js'));
+    $letters = $this->actingAs($actor)->get(route('dashboard'))
+        ->assertOk()
+        ->assertSee('SNP dan DJSN')
+        ->assertSee('Rawas, Ragab, dan Rapat Eksternal')
+        ->assertSee('Distribusi Status Surat')
+        ->assertSee('aria-label="Jumlah surat menurut status dan modul"', false)
+        ->assertSee('data-chart-module="snp"', false)
+        ->assertSee('data-chart-module="djsn"', false)
+        ->assertDontSee('data-chart-module="rawas"', false)
+        ->assertSee('1 surat')
+        ->assertSee('2 butir tercatat')
+        ->assertSee('Aktivitas untuk snp')
+        ->assertSee('Aktivitas untuk djsn')
+        ->assertDontSee('Aktivitas untuk rawas')
+        ->assertDontSee('value="diusulkan_tuntas"', false);
+    expect($letters->viewData('moduleStats')->keys()->all())->toBe(['snp', 'djsn'])
+        ->and($letters->viewData('attentionRows')->pluck('type_code')->unique()->diff(['snp', 'djsn']))->toBeEmpty();
 
-    expect($script)
-        ->toContain("import Chart from 'chart.js/auto'")
-        ->toContain('makeBarChart')
-        ->toContain('stacked: Boolean(dataset.datasets)');
-});
+    $meetings = $this->get(route('dashboard', ['alur' => 'butir']))
+        ->assertOk()
+        ->assertSee('Distribusi Status Butir')
+        ->assertSee('aria-label="Jumlah butir menurut status dan modul"', false)
+        ->assertSee('Diusulkan Tuntas · 1 butir')
+        ->assertSee('Selesai Tuntas · 1 butir')
+        ->assertSee('2 butir')
+        ->assertSee('50,0% selesai tuntas')
+        ->assertSee('Aktivitas untuk rawas')
+        ->assertSee('Aktivitas untuk ragab')
+        ->assertSee('Aktivitas untuk eksternal')
+        ->assertDontSee('Aktivitas untuk snp')
+        ->assertSee('value="diusulkan_tuntas"', false)
+        ->assertDontSee('value="belum_ditindaklanjuti"', false)
+        ->assertSee('Lewat tenggat')
+        ->assertSee('Belum ada email PIC aktif untuk butir ini.')
+        ->assertSee('href="https://mail.google.com/mail/?view=cm', false);
 
-test('dashboard rearranges panels while preserving statistics filters activities and reminders', function (): void {
-    $this->dashboardData['recentActivities'] = collect(range(1, 5))->map(fn (int $index): object => (object) [
-        'type_code' => 'snp',
-        'description' => 'User memperbarui tindak lanjut surat SNP.',
-        'user' => (object) ['name' => 'Pengguna Statistik '.$index],
-        'created_at' => Carbon::parse('2026-09-28 09:33')->subMinutes($index - 1),
-    ]);
+    expect($meetings->viewData('moduleStats')->keys()->all())->toBe(['rawas', 'ragab', 'eksternal'])
+        ->and($meetings->viewData('statusDistribution')->keys()->all())->toBe(['terbit', 'dalam_proses', 'diusulkan_tuntas', 'selesai_tuntas'])
+        ->and($meetings->viewData('attentionRows')->firstWhere('id', $rawas)['overdue'])->toBeTrue()
+        ->and($meetings->viewData('attentionRows')->firstWhere('id', $ragab)['overdue'])->toBeFalse();
 
-    $view = $this->view('dashboard', $this->dashboardData);
-
-    $view->assertSeeInOrder([
-        'Statistik Hasil Pengawasan',
-        'Statistik Tindak Lanjut Hasil Pengawasan',
-        'Aktivitas Terbaru',
-        'Status Tindak Lanjut yang Perlu Perhatian',
-    ])
-        ->assertSee('10 butir')
-        ->assertSee('40,0% selesai tuntas')
-        ->assertSee('User memperbarui tindak lanjut surat SNP.')
-        ->assertSee('Oleh Pengguna Statistik')
-        ->assertSee('28/09/2026 09:33')
-        ->assertDontSee('Kunjungan Kerja');
+    $filtered = $this->get(route('dashboard', [
+        'jenis_rapat' => 'rawas', 'interval_bulan' => '10-12', 'status' => 'diusulkan_tuntas', 'unit_kerja_id' => 1,
+    ]))
+        ->assertOk()
+        ->assertSee('Distribusi Status Butir')
+        ->assertSee('Aktivitas untuk rawas')
+        ->assertDontSee('Aktivitas untuk ragab')
+        ->assertDontSee('data-chart-module="ragab"', false);
+    expect($filtered->viewData('attentionRows')->pluck('id')->all())->toBe([$rawas])
+        ->and($filtered->viewData('moduleStats')['rawas']['total_butir'])->toBe(1);
 
     $document = new DOMDocument;
-    $document->loadHTML('<?xml encoding="UTF-8">'.(string) $view, LIBXML_NOERROR | LIBXML_NOWARNING);
+    $document->loadHTML('<?xml encoding="UTF-8">'.$filtered->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
     $xpath = new DOMXPath($document);
-    $chartPanel = $xpath->query('//section[@aria-labelledby="statistik-hasil-heading"]')->item(0);
-    $progressPanel = $xpath->query('//section[@aria-labelledby="statistik-tindak-lanjut-heading"]')->item(0);
-    $activityPanel = $xpath->query('//section[@aria-labelledby="aktivitas-terbaru-heading"]')->item(0);
-    $attentionPanel = $xpath->query('//section[@aria-labelledby="tindak-lanjut-perhatian-heading"]')->item(0);
-
-    expect($chartPanel->parentNode->isSameNode($attentionPanel->parentNode))->toBeTrue()
-        ->and($progressPanel->parentNode->isSameNode($activityPanel->parentNode))->toBeTrue()
-        ->and($progressPanel->parentNode->parentNode->isSameNode($chartPanel->parentNode))->toBeTrue();
-
-    $activityRegion = $xpath->query('.//div[@role="region"]', $activityPanel)->item(0);
-    expect($activityRegion->getAttribute('tabindex'))->toBe('0')
-        ->and($activityRegion->getAttribute('aria-labelledby'))->toBe('aktivitas-terbaru-heading')
-        ->and($xpath->query('.//h2', $activityRegion)->length)->toBe(0)
-        ->and($xpath->query('.//time', $activityRegion)->length)->toBe(5);
-
-    foreach ($this->dashboardData['recentActivities'] as $activity) {
-        expect($activityRegion->textContent)
-            ->toContain($activity->user->name, $activity->created_at->format('d/m/Y H:i'));
+    foreach ($filtered->viewData('filters') as $name => $value) {
+        expect($xpath->query('//select[@name="'.$name.'"]/option[@selected]')->item(0)->getAttribute('value'))->toBe((string) $value);
     }
+    $otherTab = parse_url($xpath->query('//nav/a[1]')->item(0)->getAttribute('href'), PHP_URL_QUERY);
+    parse_str($otherTab, $tabQuery);
+    expect($tabQuery)->toBe(['alur' => 'surat', 'interval_bulan' => '10-12', 'unit_kerja_id' => '1']);
 
-    foreach ($this->dashboardData['filters'] as $name => $value) {
-        $selectedOption = $xpath->query('//select[@name="'.$name.'"]/option[@selected]');
-
-        expect($selectedOption->length)->toBe(1)
-            ->and($selectedOption->item(0)->getAttribute('value'))->toBe((string) $value);
-    }
-
-    $statusCounts = $xpath->query('.//strong', $progressPanel);
-    expect(array_map(fn (DOMNode $node): string => trim($node->textContent), iterator_to_array($statusCounts)))
-        ->toBe(['1', '3', '2', '4']);
-
-    $row = $this->dashboardData['attentionRows']->first();
-    $cells = $xpath->query('//tbody/tr/td');
-    expect($cells->length)->toBe(6)
-        ->and(trim($cells->item(0)->textContent))->toBe($row['jenis'])
-        ->and($cells->item(1)->textContent)->toContain($row['id'], $row['perihal'])
-        ->and(trim($cells->item(2)->textContent))->toBe($row['butir'])
-        ->and(trim($cells->item(3)->textContent))->toBe($row['status'])
-        ->and(trim($cells->item(4)->textContent))->toBe($row['jatuh_tempo'])
-        ->and($xpath->query('//tbody/tr/td/a')->item(0)->getAttribute('href'))->toBe($row['reminder_gmail_url']);
-
-    $chartPayload = $xpath->query('//script[@id="dashboard-chart-data"]')->item(0)->textContent;
-    expect(json_decode($chartPayload, true))->toBe($this->dashboardData['chartData']);
+    $empty = $this->get(route('dashboard', ['jenis_rapat' => 'rawas', 'status' => 'selesai_tuntas', 'unit_kerja_id' => 1]))
+        ->assertOk()
+        ->assertSee('Belum ada butir yang cocok dengan filter.')
+        ->assertSee('Belum ada data yang perlu perhatian.');
+    expect($empty->viewData('moduleStats')['rawas']['total_surat'])->toBe(0)
+        ->and($empty->viewData('moduleStats')['rawas']['total_butir'])->toBe(0);
 });
 
-test('dashboard keeps empty panels and unavailable reminder states', function (): void {
-    $row = $this->dashboardData['attentionRows']->first();
-    $row['reminder_gmail_url'] = null;
-    $row['reminder_recipients'] = [];
+test('dashboard honors module permissions and picks an accessible workflow', function (): void {
+    setUpWorkflowTestDatabase();
+    setUpDashboardMeetingDatabase('rawas');
+    $actor = workflowUser('viewer_rawas');
+    $type = DB::table('tb_type')->insertGetId(['code' => 'rawas', 'name' => 'Rawas']);
+    DB::table('tb_role_type')->where('name', 'viewer_rawas')->update(['type_id' => $type]);
+    seedDashboardActivity($actor, 'snp');
 
-    $this->view('dashboard', array_replace($this->dashboardData, ['attentionRows' => collect([$row])]))
-        ->assertSee('disabled', false)
-        ->assertSee('Belum ada email PIC aktif untuk butir ini.')
-        ->assertDontSee('href="https://mail.google.com/', false);
-
-    $this->view('dashboard', array_replace($this->dashboardData, [
-        'moduleStats' => collect(),
-        'recentActivities' => collect(),
-        'attentionRows' => collect(),
-    ]))
-        ->assertSee('Belum ada modul yang bisa ditampilkan.')
+    $response = $this->actingAs($actor)->get(route('dashboard', ['alur' => 'surat', 'jenis_rapat' => 'snp']))
+        ->assertOk()
+        ->assertSee('Distribusi Status Butir')
         ->assertSee('Belum ada aktivitas terbaru.')
-        ->assertSee('Belum ada data yang perlu perhatian.');
+        ->assertDontSee('SNP')
+        ->assertDontSee('Rapat Eksternal');
+
+    expect($response->viewData('workflows')->keys()->all())->toBe(['butir'])
+        ->and($response->viewData('moduleStats')->keys()->all())->toBe(['rawas']);
+
+    $this->actingAs(workflowUser('viewer_kunjungan'))->get(route('dashboard'))
+        ->assertOk()
+        ->assertSee('Belum ada modul yang dapat Anda akses.')
+        ->assertDontSee('Filter statistik');
 });
 
 test('dashboard menunjukkan pengisi dan kode butir untuk setiap jenis aktivitas SNP', function (): void {
@@ -225,7 +254,7 @@ test('dashboard menunjukkan pengisi dan kode butir untuk setiap jenis aktivitas 
             'new_values' => $newValues,
             'created_at' => Carbon::parse('2026-12-09 16:23')->subMinutes($index),
         ]);
-        $expected[] = "(SNP) {$actor->name} {$phrase} untuk surat {$butir->id_butir_snp}";
+        $expected[] = "{$actor->name} {$phrase} untuk surat {$butir->id_butir_snp}";
     }
 
     $this->actingAs($actor)->get(route('dashboard', ['jenis_rapat' => 'snp']))
