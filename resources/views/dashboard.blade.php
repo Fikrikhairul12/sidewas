@@ -167,8 +167,13 @@
                                 {{ strtoupper(substr($activity->type_code ?? '-', 0, 1)) }}
                             </span>
                             <div class="min-w-0 flex-1 break-words">
-                                <p class="text-sm font-semibold text-slate-800">{{ $activity->description ?: str($activity->action ?? '-')->replace('_', ' ')->title() }}</p>
-                                <p class="mt-1 text-xs text-slate-500">Oleh {{ $activity->user->name ?? '-' }}</p>
+                                @php
+                                    $snpDescription = $snpActivityDescriptions[$activity->id ?? 0] ?? null;
+                                @endphp
+                                <p class="text-sm font-semibold text-slate-800">{{ $snpDescription ?? ($activity->description ?: str($activity->action ?? '-')->replace('_', ' ')->title()) }}</p>
+                                @if ($snpDescription === null)
+                                    <p class="mt-1 text-xs text-slate-500">Oleh {{ $activity->user->name ?? '-' }}</p>
+                                @endif
                                 <time class="mt-2 block text-xs font-semibold text-slate-500">{{ optional($activity->created_at)->format('d/m/Y H:i') }}</time>
                             </div>
                         </div>

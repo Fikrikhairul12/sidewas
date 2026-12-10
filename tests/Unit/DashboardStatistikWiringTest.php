@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\DashboardController;
+use App\Models\LogActivity;
+use App\Models\SuratTahap;
 use App\View\Components\AppLayout;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Route;
@@ -8,6 +10,8 @@ use Illuminate\View\Component;
 use Tests\TestCase;
 
 uses(TestCase::class);
+
+require_once __DIR__.'/WorkflowTestSetup.php';
 
 beforeEach(function (): void {
     Component::resolveComponentsUsing(function (string $component, array $data): Component {
@@ -190,4 +194,43 @@ test('dashboard keeps empty panels and unavailable reminder states', function ()
         ->assertSee('Belum ada modul yang bisa ditampilkan.')
         ->assertSee('Belum ada aktivitas terbaru.')
         ->assertSee('Belum ada data yang perlu perhatian.');
+});
+
+test('dashboard menunjukkan pengisi dan kode butir untuk setiap jenis aktivitas SNP', function (): void {
+    setUpWorkflowTestDatabase();
+    $actor = workflowUser('super_admin');
+    $butir = workflowButir('snp');
+    $followUp = SuratTahap::factory()->forSurat($butir->record)->tindakLanjut(1)->create();
+    $oldDescription = 'User menyimpan isian unit sesuai tahap dan putaran BRD 1.4.';
+    $logAttributes = [
+        'user_id' => $actor->id,
+        'type_code' => 'snp',
+        'database_name' => 'sidewas_snp',
+        'record_key' => $butir->id_butir_snp,
+        'description' => $oldDescription,
+    ];
+    $activities = [
+        ['tb_tanggapan', 'create_isian_tahap', [], 'mengisi tanggapan'],
+        ['tb_kompilasi', 'kompilasi_salinan_bahan', [], 'mengisi kompilasi'],
+        ['tb_review', 'buka_tahap_tindak_lanjut', [], 'mengisi reviu'],
+        ['tb_tindak_lanjut', 'create_isian_tahap', [], 'mengisi tindak lanjut'],
+        ['tb_tanggapan', 'update_isian_tahap', ['tahap_id' => $followUp->id], 'memperbarui tindak lanjut'],
+    ];
+
+    $expected = [];
+    foreach ($activities as $index => [$table, $action, $newValues, $phrase]) {
+        LogActivity::forceCreate($logAttributes + [
+            'table_name' => $table,
+            'action' => $action,
+            'new_values' => $newValues,
+            'created_at' => Carbon::parse('2026-12-09 16:23')->subMinutes($index),
+        ]);
+        $expected[] = "(SNP) {$actor->name} {$phrase} untuk surat {$butir->id_butir_snp}";
+    }
+
+    $this->actingAs($actor)->get(route('dashboard', ['jenis_rapat' => 'snp']))
+        ->assertOk()->assertSeeInOrder($expected)
+        ->assertSee('09/12/2026 16:23')
+        ->assertDontSee($oldDescription)->assertDontSee('Oleh '.$actor->name);
+    expect(LogActivity::where('description', $oldDescription)->count())->toBe(5);
 });

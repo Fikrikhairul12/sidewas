@@ -20,6 +20,7 @@ use App\Services\IsianUnitTahapService;
 use App\Services\SnpButirWorkflow;
 use App\Services\SuratAwalStatusService;
 use App\Services\SuratTanggalService;
+use App\View\SnpActivityDescriptions;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -97,6 +98,7 @@ class DashboardController extends Controller
             ];
         }
         $chartData = ['suratPerJenis' => ['labels' => $moduleStats->pluck('label')->values(), 'datasets' => $datasets]];
+        $recentActivities = $this->recentActivities($activeTypeCodes);
 
         return view('dashboard', [
             'allowedTypes' => $allowedTypeCodes
@@ -109,7 +111,8 @@ class DashboardController extends Controller
             'filters' => $filters,
             'statusFilterOptions' => $statusFilterOptions,
             'moduleStats' => $moduleStats,
-            'recentActivities' => $this->recentActivities($activeTypeCodes),
+            'recentActivities' => $recentActivities,
+            'snpActivityDescriptions' => SnpActivityDescriptions::fromLogs($recentActivities),
             'unitKerjas' => UnitKerja::orderBy('nama_unit')->get(['id', 'kode_unit', 'nama_unit']),
         ]);
     }
