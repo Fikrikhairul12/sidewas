@@ -300,7 +300,7 @@ test('historical Detail retains legacy follow ups and missing units using the fr
 test('dashboard progress attention filters and late completion use the same official letter decisions', function (string $module, string $decision) {
     $butir = reportHistoryFixture($module, $decision);
     DB::connection('mysql_'.$module)->table('tb_record')->where('id', $butir->record->id)->update(['jth_tempo' => '2026-10-01']);
-    $response = $this->get(route('dashboard', ['jenis_rapat' => $module]))->assertOk()->assertSee('100,0%')->assertSeeText('1 surat');
+    $response = $this->get(route('dashboard', ['jenis_rapat' => $module]))->assertOk()->assertSee('100,0%')->assertSee('data-statistics-number="module:'.$module.':surat" data-statistics-value="1"', false);
     $stats = $response->viewData('moduleStats')[$module];
     expect($stats['uses_letter_status'])->toBeTrue()->and($stats['progress'])->toBe(100.0)
         ->and($stats['total_surat'])->toBe(1)->and($stats['total_butir'])->toBe(2)

@@ -1,0 +1,227 @@
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { extname, join } from 'node:path';
+import puppeteer from 'puppeteer';
+
+let input = '';
+for await (const chunk of process.stdin) input += chunk;
+const pages = JSON.parse(input);
+const contentTypes = { '.css': 'text/css', '.js': 'application/javascript', '.png': 'image/png', '.woff2': 'font/woff2', '.json': 'application/json' };
+let pauseNext = 0;
+let failNext = false;
+const server = createServer((request, response) => {
+    const url = new URL(request.url, origin);
+    const asset = /^\/build\/assets\/([\w.-]+)$/.exec(url.pathname)?.[1];
+    if (asset && existsSync(join('public/build/assets', asset))) {
+        response.setHeader('Content-Type', contentTypes[extname(asset)]);
+        return response.end(readFileSync(join('public/build/assets', asset)));
+    }
+    if (url.pathname !== '/') return response.writeHead(404).end();
+    if (failNext) {
+        failNext = false;
+        return response.writeHead(503).end();
+    }
+
+    const key = url.searchParams.has('status_surat') ? 'closed' : url.searchParams.has('status_butir') ? 'items' : 'all';
+    const reply = () => {
+        response.setHeader('Content-Type', 'text/html; charset=utf-8');
+        response.end(pages[key].replaceAll('http://localhost', origin));
+    };
+    const delay = pauseNext;
+    pauseNext = 0;
+    if (delay) setTimeout(reply, delay);
+    else reply();
+});
+await new Promise(done => server.listen(0, '127.0.0.1', done));
+const origin = 'http://127.0.0.1:' + server.address().port;
+const executablePath = [
+    process.env.PUPPETEER_EXECUTABLE_PATH,
+    await puppeteer.executablePath().catch(() => undefined),
+    'C:/Program Files/Google/Chrome/Application/chrome.exe',
+    'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+].find(path => path && existsSync(path));
+
+const counter = key => `[data-statistics-number="${key}"]`;
+const total = counter('surat:total');
+const ring = '[data-statistics-donut="surat:summary"]';
+const text = (page, key) => page.$eval(counter(key) + ' [data-statistics-number-text]', element => element.textContent);
+let browser;
+
+async function expectSettled(page) {
+    await page.waitForFunction(() =>
+        !document.querySelector('[data-statistics-counting], [data-statistics-progress-active], [data-statistics-results][aria-busy="true"]'));
+}
+
+try {
+    browser = await puppeteer.launch({ headless: true, executablePath });
+    const page = await browser.newPage();
+    const errors = [];
+    page.setDefaultTimeout(6500);
+    page.on('pageerror', error => errors.push(error.message));
+    await page.evaluateOnNewDocument(() => {
+        window.chartAnimationFrames = [];
+        window.statisticsTooltip = '';
+        window.statisticsCounts = {};
+        window.statisticsStarts = {};
+        new MutationObserver(records => {
+            for (const { target } of records) {
+                if (target.hasAttribute('data-statistics-counting')) {
+                    const key = target.dataset.statisticsNumber;
+                    window.statisticsCounts[key] = (window.statisticsCounts[key] ?? 0) + 1;
+                    if (key === 'surat:total') {
+                        (window.statisticsStarts[key] ??= []).push({
+                            value: target.querySelector('[data-statistics-number-text]').textContent,
+                            width: target.getBoundingClientRect().width,
+                            ring: document.querySelector('[data-statistics-donut="surat:summary"]').style.getPropertyValue('--statistics-donut-motion'),
+                        });
+                    }
+                }
+            }
+        }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-statistics-counting'] });
+
+        const colors = new Set([0x206bac, 0xb96b1e, 0x7561be, 0x2b7757]);
+        const fillText = CanvasRenderingContext2D.prototype.fillText;
+        CanvasRenderingContext2D.prototype.fillText = function (value, ...args) {
+            if (this.canvas.closest('#grafik-surat') && (value === '12' || value === '5') && this.fillStyle === '#0f2a45') {
+                const ratio = this.getTransform().d;
+                const y = Math.round(args[1] * ratio);
+                const pixels = this.getImageData(0, y, this.canvas.width, 1).data;
+                let width = 0;
+                let first = -1;
+                let last = -1;
+                for (let i = 0; i < pixels.length; i += 4) {
+                    if (!colors.has((pixels[i] << 16) + (pixels[i + 1] << 8) + pixels[i + 2])) continue;
+                    if (first < 0) first = i / 4;
+                    last = i / 4;
+                    width++;
+                }
+                window.chartAnimationFrames.push({ value, opacity: this.globalAlpha, width, gaps: last - first + 1 - width, first: first / ratio, y: args[1] });
+            }
+            if (this.canvas.closest('#grafik-surat') && typeof value === 'string' && value.includes(' surat (')) {
+                window.statisticsTooltip = value;
+            }
+            return fillText.call(this, value, ...args);
+        };
+    });
+    await page.setRequestInterception(true);
+    page.on('request', request => request.url().startsWith(origin + '/') || request.url().startsWith('data:')
+        ? request.continue() : request.abort());
+    await page.setViewport({ width: 1280, height: 700 });
+    await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
+    await page.goto(origin, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => window.statisticsStarts['surat:total']?.length === 1);
+    const initial = await page.evaluate(() => window.statisticsStarts['surat:total'][0]);
+    assert.equal(initial.value, '0');
+    assert.ok(initial.ring);
+    assert.equal(await page.$eval(total + ' .sr-only', el => el.textContent), '16');
+    assert.equal(await page.evaluate(() => window.statisticsCounts['butir:total']), undefined);
+    await expectSettled(page);
+    assert.equal(await text(page, 'surat:total'), '16');
+    assert.equal(await text(page, 'surat:summary:percent'), '31,3%');
+    assert.equal(await page.$eval(ring, el => el.style.getPropertyValue('--statistics-donut-motion')), '');
+
+    await page.$eval('#grafik-surat', el => el.scrollIntoView({ block: 'end' }));
+    await page.waitForFunction(() => window.chartAnimationFrames.some(frame => frame.value === '12' && frame.opacity < .99)).catch(async error => {
+        throw new Error(error.message + ' ' + JSON.stringify(await page.evaluate(() => window.chartAnimationFrames.slice(-6))));
+    });
+    assert.ok(await page.$eval('#grafik-surat canvas', el => el.width > 0));
+    await page.waitForFunction(() => window.chartAnimationFrames.at(-1)?.opacity === 1);
+    const initialBar = await page.evaluate(() => window.chartAnimationFrames.filter(frame => frame.value === '12'));
+    assert.ok(
+        initialBar.some(frame => frame.opacity < .99 && frame.width > 0 && frame.width < initialBar.at(-1).width * .95),
+        JSON.stringify(initialBar.filter(frame => frame.opacity < .99).slice(0, 8)),
+    );
+    assert.ok(initialBar.filter(frame => frame.width > 20).every(frame => frame.gaps <= 3));
+    const chart = await page.$('#grafik-surat canvas');
+    const chartBox = await chart.boundingBox();
+    await page.mouse.move(chartBox.x + initialBar.at(-1).first + 8, chartBox.y + initialBar.at(-1).y);
+    await page.waitForFunction(() => window.statisticsTooltip.includes(' surat (') && window.statisticsTooltip.endsWith('%)'));
+    await page.mouse.move(0, 0);
+    await page.focus('[aria-controls="tabel-surat"]');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.$eval('#tabel-surat', el => el.hidden), false);
+    await page.focus('[aria-controls="grafik-surat"]');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.$eval('#grafik-surat', el => el.hidden), false);
+
+    await page.$eval('[data-statistics-workflow="butir"] .statistics-dashboard__hero', el => el.scrollIntoView({ block: 'center' }));
+    await page.waitForFunction(() => window.statisticsCounts['butir:total'] === 1);
+    await expectSettled(page);
+    assert.equal(await text(page, 'butir:total'), '6');
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.$eval('[data-statistics-workflow="butir"] .statistics-dashboard__hero', el => el.scrollIntoView({ block: 'center' }));
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await page.evaluate(() => window.statisticsCounts['butir:total']), 1);
+
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.select('[name="status_surat"]', 'tuntas');
+    await page.evaluate(() => window.scrollTo(0, 160));
+    const scrollBeforeFilter = await page.evaluate(() => window.scrollY);
+    pauseNext = 300;
+    await page.click('[data-statistics-action="apply"]');
+    assert.equal(await page.$eval('[data-statistics-action="apply"]', el => el.getAttribute('aria-busy')), 'true');
+    await page.waitForSelector(total + '[data-statistics-value="5"]');
+    await page.waitForFunction(() => window.statisticsStarts['surat:total'].length === 2);
+    const filterStart = await page.evaluate(() => window.statisticsStarts['surat:total'].at(-1));
+    assert.equal(filterStart.value, '16');
+    assert.equal(await page.evaluate(() => window.scrollY), scrollBeforeFilter);
+    assert.equal(await page.$eval(total + ' .sr-only', el => el.textContent), '5');
+    await expectSettled(page);
+    assert.equal(await text(page, 'surat:total'), '5');
+    assert.equal(await text(page, 'surat:summary:percent'), '100,0%');
+    const finalWidth = await page.$eval(total, el => el.getBoundingClientRect().width);
+    assert.ok(Math.abs(filterStart.width - finalWidth) < .5, `Counter width changed from ${filterStart.width} to ${finalWidth}`);
+    assert.equal(await page.$eval('[data-statistics-progress="snp"] progress', el => el.value), 100);
+    assert.equal(await page.$eval('[data-statistics-donut="module:djsn"] .statistics-dashboard__donut-center', el => el.textContent.trim()), 'Belum ada data');
+
+    await page.$eval('#grafik-surat', el => el.scrollIntoView({ block: 'end' }));
+    await page.waitForFunction(() => window.chartAnimationFrames.some(frame => frame.value === '5' && frame.opacity < .1 && frame.width > 40));
+    await page.waitForFunction(() => window.chartAnimationFrames.at(-1)?.opacity === 1);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const beforeRefresh = await page.evaluate(() => window.statisticsCounts['surat:total']);
+    assert.equal(beforeRefresh, 2);
+    pauseNext = 250;
+    await page.click('[data-statistics-action="refresh"]');
+    assert.equal(await page.$eval('[data-statistics-action="refresh"]', el => el.getAttribute('aria-busy')), 'true');
+    await expectSettled(page);
+    assert.equal(await text(page, 'surat:total'), '5');
+    assert.equal(await page.evaluate(() => window.statisticsCounts['surat:total']), beforeRefresh);
+    failNext = true;
+    await page.click('[data-statistics-action="reset"]');
+    await page.waitForSelector('[data-statistics-error]:not([hidden])');
+    assert.equal(await text(page, 'surat:total'), '5');
+
+    pauseNext = 600;
+    await page.click('[data-statistics-action="reset"]');
+    await page.select('[name="status_surat"]', '');
+    await page.select('[name="status_butir"]', 'selesai_tuntas');
+    await page.click('[data-statistics-action="apply"]');
+    await page.waitForSelector(total + '[data-statistics-value="16"]');
+    await page.waitForSelector(counter('butir:total') + '[data-statistics-value="2"]');
+    await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+    await expectSettled(page);
+    assert.equal(await text(page, 'surat:total'), '16');
+    assert.equal(await text(page, 'butir:total'), '2');
+    assert.equal(new URL(page.url()).searchParams.get('status_butir'), 'selesai_tuntas');
+
+    await page.setViewport({ width: 390, height: 800 });
+    await page.goto(origin, { waitUntil: 'domcontentloaded' });
+    assert.equal(await text(page, 'surat:total'), '16');
+    assert.equal(await text(page, 'surat:summary:percent'), '31,3%');
+    assert.equal(await page.$('[data-statistics-counting]'), null);
+    for (const width of [360, 390, 768, 1024, 1280, 1440]) {
+        await page.setViewport({ width, height: 800 });
+        assert.ok(await page.$eval('html', el => el.scrollWidth <= el.clientWidth + 1), `Overflow at ${width}px`);
+    }
+
+    await page.setJavaScriptEnabled(false);
+    await page.goto(origin, { waitUntil: 'domcontentloaded' });
+    assert.equal(await text(page, 'surat:total'), '16');
+    assert.equal(await text(page, 'surat:summary:percent'), '31,3%');
+    assert.equal(await page.$eval('#tabel-surat', el => el.hidden), false);
+    assert.deepEqual(errors, []);
+} finally {
+    await browser?.close();
+    server.close();
+}

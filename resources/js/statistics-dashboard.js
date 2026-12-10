@@ -1,122 +1,29 @@
-import Chart from 'chart.js/auto';
-
-const number = new Intl.NumberFormat('id-ID');
-const percent = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 });
-
-function showDistribution(panel, mode) {
-    const chartPanel = panel.querySelector('[data-statistics-chart]');
-    chartPanel.hidden = mode !== 'chart';
-    panel.querySelector('[data-statistics-table]').hidden = mode !== 'table';
-
-    for (const button of panel.querySelectorAll('[data-statistics-view]')) {
-        button.setAttribute('aria-pressed', String(button.dataset.statisticsView === mode));
-    }
-
-    if (mode === 'chart') Chart.getChart(chartPanel.querySelector('canvas'))?.resize();
-}
-
-function mountDistribution(panel, view) {
-    const chartPanel = panel.querySelector('[data-statistics-chart]');
-    if (!chartPanel) return;
-
-    const canvas = chartPanel.querySelector('canvas');
-    chartPanel.hidden = false;
-
-    try {
-        const { rows, statuses, unit } = JSON.parse(chartPanel.querySelector('[data-statistics-chart-data]').textContent);
-        const fontFamily = getComputedStyle(canvas).fontFamily;
-        const totalLabels = rows.map(row => number.format(row.total));
-        const totalFont = `700 12px ${fontFamily}`;
-        const context = canvas.getContext('2d');
-        context.save();
-        context.font = totalFont;
-        const totalWidth = Math.ceil(Math.max(...totalLabels.map(label => context.measureText(label).width)));
-        context.restore();
-
-        new Chart(canvas, {
-            type: 'bar',
-            data: {
-                labels: rows.map(row => row.label),
-                datasets: Object.entries(statuses).map(([status, config]) => ({
-                    label: config.label,
-                    data: rows.map(row => row.counts[status] ?? 0),
-                    backgroundColor: config.color,
-                    maxBarThickness: 17,
-                    borderRadius: 5,
-                })),
-            },
-            options: {
-                indexAxis: 'y',
-                maintainAspectRatio: false,
-                animation: false,
-                layout: { padding: { right: totalWidth + 12 } },
-                plugins: {
-                    legend: { display: false },
-                    tooltip: {
-                        filter: item => item.parsed.x > 0,
-                        callbacks: {
-                            label: ({ dataset, parsed, dataIndex }) => {
-                                const share = parsed.x / rows[dataIndex].total * 100;
-                                return `${dataset.label} · ${number.format(parsed.x)} ${unit} (${percent.format(share)}%)`;
-                            },
-                        },
-                    },
-                },
-                scales: {
-                    x: {
-                        stacked: true,
-                        beginAtZero: true,
-                        grid: { color: '#e5edf5' },
-                        ticks: { precision: 0, maxTicksLimit: 7, color: '#56687c', font: { family: fontFamily, size: 11 } },
-                    },
-                    y: {
-                        stacked: true,
-                        grid: { display: false },
-                        border: { display: false },
-                        ticks: { autoSkip: false, color: '#0f2a45', font: { family: fontFamily, size: 12, weight: 650 } },
-                    },
-                },
-            },
-            plugins: [{
-                id: 'statisticsModuleTotals',
-                afterDatasetsDraw({ ctx, scales: { x, y } }) {
-                    ctx.save();
-                    ctx.font = totalFont;
-                    ctx.fillStyle = '#0f2a45';
-                    ctx.textBaseline = 'middle';
-                    ctx.textAlign = 'left';
-                    rows.forEach(({ total }, index) => {
-                        ctx.fillText(totalLabels[index], x.getPixelForValue(total) + 7, y.getPixelForValue(index));
-                    });
-                    ctx.restore();
-                },
-            }],
-        });
-
-        panel.querySelector('[data-statistics-toggle]').hidden = false;
-        showDistribution(panel, view);
-    } catch {
-        Chart.getChart(canvas)?.destroy();
-        showDistribution(panel, 'table');
-    }
-}
+import { mountStatisticsCharts } from './statistics-chart';
+import { createDashboardMotion, reducedMotion } from './statistics-motion';
 
 document.addEventListener('DOMContentLoaded', () => {
     let dashboard = document.querySelector('[data-statistics-dashboard]');
     if (!dashboard?.querySelector('[data-statistics-results]')) return;
 
     let pendingRequest;
-    const mount = (views = new Map()) => {
-        for (const panel of dashboard.querySelectorAll('[data-statistics-distribution]')) {
-            const id = panel.querySelector('[data-statistics-chart]')?.id;
-            mountDistribution(panel, views.get(id) ?? 'chart');
-        }
-    };
+    let charts;
+    let motion;
 
-    const setLoading = (loading, message = '') => {
+    function mount(previousMotion, previousCharts, scrollPosition) {
+        charts = mountStatisticsCharts(dashboard, previousCharts);
+        if (scrollPosition) window.scrollTo(scrollPosition);
+
+        motion = createDashboardMotion(dashboard, previousMotion, (panel, delay) => charts.reveal(panel, delay));
+    }
+
+    const setLoading = (loading, message = '', action) => {
         const results = dashboard.querySelector('[data-statistics-results]');
         if (!results) return;
 
+        dashboard.querySelectorAll('[data-statistics-action][aria-busy]').forEach(control => control.removeAttribute('aria-busy'));
+        if (loading && action) {
+            dashboard.querySelector(`[data-statistics-action="${action}"]:not(:disabled)`)?.setAttribute('aria-busy', 'true');
+        }
         results.setAttribute('aria-busy', String(loading));
         dashboard.querySelector('[data-statistics-loading]').hidden = !loading;
         dashboard.querySelector('[data-statistics-live]').textContent = message;
@@ -127,7 +34,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const request = new AbortController();
         pendingRequest = request;
         dashboard.querySelector('[data-statistics-error]').hidden = true;
-        setLoading(true, 'Memuat statistik pengawasan.');
+        setLoading(true, 'Memuat statistik pengawasan.', action);
 
         try {
             const response = await fetch(url, { signal: request.signal, headers: { Accept: 'text/html' }, cache: 'no-store' });
@@ -142,14 +49,9 @@ document.addEventListener('DOMContentLoaded', () => {
             if (request !== pendingRequest) return;
             if (!nextDashboard) throw new Error('Halaman Statistik tidak tersedia.');
 
-            const views = new Map();
-            for (const panel of dashboard.querySelectorAll('[data-statistics-distribution]')) {
-                const chartPanel = panel.querySelector('[data-statistics-chart]');
-                if (!chartPanel) continue;
-
-                views.set(chartPanel.id, chartPanel.hidden ? 'table' : 'chart');
-                Chart.getChart(chartPanel.querySelector('canvas'))?.destroy();
-            }
+            const previousMotion = motion.snapshot();
+            const previousCharts = charts.snapshot();
+            const scrollPosition = { left: window.scrollX, top: window.scrollY, behavior: 'auto' };
             const nextFilters = nextDashboard.querySelector('[data-statistics-filter-panel]');
             if (nextFilters) {
                 nextFilters.open = dashboard.querySelector('[data-statistics-filter-panel]')?.open ?? true;
@@ -158,9 +60,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 window.history.pushState(null, '', url);
             }
 
+            motion.stop();
+            charts.destroy();
             dashboard.replaceWith(nextDashboard);
             dashboard = nextDashboard;
-            mount(views);
+            mount(previousMotion, previousCharts, scrollPosition);
             dashboard.querySelector(`[data-statistics-action="${action}"]`)?.focus({ preventScroll: true });
             setLoading(false, 'Statistik pengawasan diperbarui.');
         } catch {
@@ -177,6 +81,12 @@ document.addEventListener('DOMContentLoaded', () => {
         dashboard.querySelector('[data-statistics-filter-panel]').open = false;
     }
     mount();
+
+    reducedMotion.addEventListener('change', () => {
+        if (!reducedMotion.matches) return;
+        motion.stop();
+        charts.finish();
+    });
 
     document.addEventListener('submit', event => {
         const form = event.target;
@@ -195,7 +105,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.addEventListener('click', event => {
         const view = event.target.closest('[data-statistics-view]');
         if (view && dashboard.contains(view)) {
-            showDistribution(view.closest('[data-statistics-distribution]'), view.dataset.statisticsView);
+            charts.show(view.closest('[data-statistics-distribution]'), view.dataset.statisticsView);
             return;
         }
 

@@ -1,19 +1,19 @@
-<section aria-labelledby="tindak-lanjut-perhatian-heading" class="statistics-dashboard__surface statistics-dashboard__attention-panel">
-    <header class="statistics-dashboard__chart-heading">
+<section aria-labelledby="tindak-lanjut-perhatian-heading" class="statistics-dashboard__surface statistics-dashboard__attention-panel" data-statistics-reveal>
+    <header class="statistics-dashboard__chart-heading" data-statistics-trigger>
         <div>
             <h2 id="tindak-lanjut-perhatian-heading">Tindak Lanjut yang Perlu Perhatian</h2>
             <p>Pantau butir pengawasan yang membutuhkan perhatian dan tindak lanjut.</p>
         </div>
     </header>
     @if ($attentionRows->isEmpty())
-        <p class="statistics-dashboard__empty">Belum ada data yang perlu perhatian.</p>
+        <p class="statistics-dashboard__empty" data-statistics-attention>Belum ada data yang perlu perhatian.</p>
     @else
         <ul class="statistics-dashboard__urgency-summary" aria-label="Tenggat butir yang ditampilkan">
-            <li><strong>{{ $number($attentionRows->count()) }}</strong> butir ditampilkan</li>
-            <li data-deadline="overdue"><strong>{{ $number($attentionRows->where('deadline_state', 'overdue')->count()) }}</strong> lewat tenggat</li>
-            <li data-deadline="soon"><strong>{{ $number($attentionRows->where('deadline_state', 'soon')->count()) }}</strong> mendekati tenggat</li>
+            <li><strong>@include('dashboard.number', ['counter' => 'attention:total', 'value' => $attentionRows->count()])</strong> butir ditampilkan</li>
+            <li data-deadline="overdue"><strong>@include('dashboard.number', ['counter' => 'attention:overdue', 'value' => $attentionRows->where('deadline_state', 'overdue')->count()])</strong> lewat tenggat</li>
+            <li data-deadline="soon"><strong>@include('dashboard.number', ['counter' => 'attention:soon', 'value' => $attentionRows->where('deadline_state', 'soon')->count()])</strong> mendekati tenggat</li>
         </ul>
-        <div class="statistics-dashboard__attention">
+        <div class="statistics-dashboard__attention" data-statistics-attention>
             <table role="table" aria-labelledby="tindak-lanjut-perhatian-heading">
                 <thead role="rowgroup">
                     <tr role="row">

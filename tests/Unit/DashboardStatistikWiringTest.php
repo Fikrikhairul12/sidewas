@@ -11,7 +11,9 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Vite;
 use Illuminate\View\Component;
+use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
 uses(TestCase::class);
@@ -141,7 +143,7 @@ test('dashboard displays both workflows and shares status counts between cards c
         ->assertDontSee('aria-label="Alur pengawasan"', false)
         ->assertSee('aria-label="Jumlah surat menurut status dan modul"', false)
         ->assertSee('aria-label="Jumlah butir menurut status dan modul"', false)
-        ->assertSee('3 butir tercatat')
+        ->assertSee('data-statistics-number="surat:secondary" data-statistics-value="3"', false)
         ->assertSee('Aktivitas untuk snp')
         ->assertSee('Aktivitas untuk djsn')
         ->assertSee('Aktivitas untuk rawas')
@@ -311,4 +313,43 @@ test('dashboard menunjukkan pengisi dan kode butir untuk setiap jenis aktivitas 
         ->assertSee('09/12/2026 16:23')
         ->assertDontSee($oldDescription)->assertDontSee('Oleh '.$actor->name);
     expect(LogActivity::where('description', $oldDescription)->count())->toBe(5);
+});
+
+test('dashboard motion preserves actual values through filtering and reduced motion', function (): void {
+    setUpWorkflowTestDatabase();
+    Component::forgetComponentsResolver();
+    Vite::useHotFile(storage_path('framework/testing/statistics-motion.hot'));
+    $this->travelTo(Carbon::parse('2026-12-10 09:30', 'Asia/Jakarta'));
+    $actor = workflowUser('super_admin');
+    $this->actingAs($actor);
+
+    foreach (['rawas', 'ragab', 'eksternal'] as $module) {
+        setUpDashboardMeetingDatabase($module);
+        seedDashboardActivity($actor, $module);
+    }
+    seedDashboardMeeting('rawas', '2026-11-05', '2026-12-05', ['terbit', 'dalam_proses', 'selesai_tuntas']);
+    seedDashboardMeeting('ragab', '2026-11-15', '2026-12-15', ['diusulkan_tuntas', 'selesai_tuntas']);
+    seedDashboardMeeting('eksternal', '2026-11-21', '2026-12-20', ['terbit']);
+    for ($index = 0; $index < 12; $index++) {
+        $letter = workflowButir('snp')->record;
+        if ($index < 5) {
+            DB::connection('mysql_snp')->table('tb_record')->where('id', $letter->id)->update(['status' => 'tuntas']);
+        }
+    }
+    for ($index = 0; $index < 4; $index++) {
+        workflowButir('djsn');
+    }
+    seedDashboardActivity($actor, 'snp');
+    seedDashboardActivity($actor, 'djsn');
+
+    $pages = [
+        'all' => $this->get(route('dashboard'))->assertOk()->getContent(),
+        'closed' => $this->get(route('dashboard', ['status_surat' => 'tuntas']))->assertOk()->getContent(),
+        'items' => $this->get(route('dashboard', ['status_butir' => 'selesai_tuntas']))->assertOk()->getContent(),
+    ];
+    $browser = new Process(['node', base_path('tests/Unit/StatisticsDashboardMotion.browser.mjs')], base_path());
+    $browser->setInput(json_encode($pages, JSON_THROW_ON_ERROR));
+    $browser->setTimeout(60)->run();
+
+    expect($browser->isSuccessful())->toBeTrue($browser->getOutput().$browser->getErrorOutput());
 });

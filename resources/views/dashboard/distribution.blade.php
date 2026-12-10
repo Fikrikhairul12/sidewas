@@ -1,5 +1,5 @@
-<section class="statistics-dashboard__surface statistics-dashboard__distribution" aria-labelledby="distribusi-{{ $workflow }}" data-statistics-distribution>
-    <header class="statistics-dashboard__chart-heading">
+<section class="statistics-dashboard__surface statistics-dashboard__distribution" aria-labelledby="distribusi-{{ $workflow }}" data-statistics-distribution data-statistics-reveal>
+    <header class="statistics-dashboard__chart-heading" data-statistics-trigger>
         <div>
             <h3 id="distribusi-{{ $workflow }}">Distribusi Status {{ ucfirst($unit) }}</h3>
             <p>Jumlah {{ $unit }} menurut status di tiap modul.</p>

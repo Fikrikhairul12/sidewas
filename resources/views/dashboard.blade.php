@@ -6,7 +6,7 @@
     @endphp
 
     <div class="statistics-dashboard" lang="id" data-statistics-dashboard>
-        <header class="statistics-dashboard__heading">
+        <header class="statistics-dashboard__heading" data-statistics-reveal>
             <div>
                 <h1>Statistik Pengawasan</h1>
                 <p class="statistics-dashboard__subtitle">Pantau perkembangan surat, tindak lanjut, dan aktivitas pengawasan dalam satu dashboard terintegrasi.</p>
@@ -26,7 +26,7 @@
         @if ($allowedTypes->isEmpty())
             <p class="statistics-dashboard__surface statistics-dashboard__empty">Belum ada modul yang dapat Anda akses.</p>
         @else
-            <details open class="statistics-dashboard__surface statistics-dashboard__filter-card" data-statistics-filter-panel>
+            <details open class="statistics-dashboard__surface statistics-dashboard__filter-card" data-statistics-filter-panel data-statistics-reveal>
                 <summary>
                     @include('layouts.sidebar-icon', ['icon' => 'filter', 'iconClass' => 'h-4 w-4'])
                     <span>Filter statistik</span>
