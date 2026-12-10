@@ -1,6 +1,6 @@
 export const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const easing = 'cubic-bezier(0.22, 1, 0.36, 1)';
-const integer = new Intl.NumberFormat('id-ID');
+const integer = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
 const decimal = new Intl.NumberFormat('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const blend = (from, to, progress) => from + (to - from) * progress;
 
@@ -105,20 +105,16 @@ export function createDashboardMotion(dashboard, previous, revealChart) {
         if (from === target) return;
 
         const fraction = element.dataset.statisticsPrecision === '1';
-        const label = element.dataset.statisticsLabel;
+        const format = fraction ? value => `${decimal.format(value)}%` : value => integer.format(value);
         const text = element.querySelector('[data-statistics-number-text]');
-        element.setAttribute('data-statistics-counting', '');
+        element.setAttribute('data-statistics-counting', format(Math.max(from, target)));
         tween(element, fraction ? 1200 : 1000, delay, (progress) => {
             const value = blend(from, target, progress);
             displayed.set(element, value);
-            const output = fraction ? `${decimal.format(value)}%` : integer.format(value);
-            if (text.textContent !== output) {
-                text.textContent = output;
-                text.style.setProperty('--statistics-number-fit', Math.min(1, label.length / output.length));
-            }
+            const output = format(value);
+            if (text.textContent !== output) text.textContent = output;
         }, () => {
-            text.textContent = label;
-            text.style.removeProperty('--statistics-number-fit');
+            text.textContent = element.dataset.statisticsLabel;
             element.removeAttribute('data-statistics-counting');
         });
     }

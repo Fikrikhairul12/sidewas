@@ -17,6 +17,10 @@ const server = createServer((request, response) => {
         response.setHeader('Content-Type', contentTypes[extname(asset)]);
         return response.end(readFileSync(join('public/build/assets', asset)));
     }
+    if (url.pathname === '/test/statistics-motion.js') {
+        response.setHeader('Content-Type', 'application/javascript');
+        return response.end(readFileSync('resources/js/statistics-motion.js'));
+    }
     if (url.pathname !== '/') return response.writeHead(404).end();
     if (failNext) {
         failNext = false;
@@ -120,6 +124,46 @@ try {
     assert.equal(await text(page, 'surat:total'), '16');
     assert.equal(await text(page, 'surat:summary:percent'), '31,3%');
     assert.equal(await page.$eval(ring, el => el.style.getPropertyValue('--statistics-donut-motion')), '');
+    const samples = await page.evaluate(async () => {
+        const { createDashboardMotion } = await import('/test/statistics-motion.js');
+        const fixture = document.createElement('div');
+        fixture.className = 'statistics-dashboard';
+        fixture.style.cssText = 'position: fixed; top: 0; left: 0';
+        fixture.innerHTML = `<div data-statistics-reveal>
+            <span class="statistics-dashboard__number" data-statistics-number="total" data-statistics-value="26" data-statistics-label="26" data-statistics-precision="0"><span data-statistics-number-text>26</span></span>
+            <span class="statistics-dashboard__number" data-statistics-number="persen" data-statistics-value="7.7" data-statistics-label="7,7%" data-statistics-precision="1"><span data-statistics-number-text>7,7%</span></span>
+        </div>`;
+        document.body.append(fixture);
+
+        const request = window.requestAnimationFrame;
+        const cancel = window.cancelAnimationFrame;
+        let nextFrame;
+        window.requestAnimationFrame = callback => { nextFrame = callback; return 1; };
+        window.cancelAnimationFrame = () => { nextFrame = undefined; };
+        try {
+            const motion = createDashboardMotion(fixture, undefined, () => {});
+            const startedAt = performance.now();
+            const numbers = [...fixture.querySelectorAll('[data-statistics-number-text]')];
+            const result = [0, 150, 300, 600, 1300].map(elapsed => {
+                const frame = nextFrame;
+                nextFrame = undefined;
+                frame?.(startedAt + elapsed);
+                const [total, percent] = numbers.map(number => number.textContent);
+                return { total, percent, transform: getComputedStyle(numbers[0]).transform };
+            });
+            motion.stop();
+            return result;
+        } finally {
+            window.requestAnimationFrame = request;
+            window.cancelAnimationFrame = cancel;
+            fixture.remove();
+        }
+    });
+    assert.equal(samples[0].total, '0');
+    assert.equal(samples.at(-1).total, '26');
+    assert.ok(samples.every(({ total }) => /^\d+$/.test(total) && Number(total) >= 0 && Number(total) <= 26));
+    assert.ok(samples.some(({ total }) => Number(total) > 0 && Number(total) < 26));
+    assert.ok(samples.every(({ percent, transform }) => /^\d+,\d%$/.test(percent) && transform === 'none'));
 
     await page.$eval('#grafik-surat', el => el.scrollIntoView({ block: 'end' }));
     await page.waitForFunction(() => window.chartAnimationFrames.some(frame => frame.value === '12' && frame.opacity < .99)).catch(async error => {
@@ -171,7 +215,7 @@ try {
     assert.equal(await text(page, 'surat:total'), '5');
     assert.equal(await text(page, 'surat:summary:percent'), '100,0%');
     const finalWidth = await page.$eval(total, el => el.getBoundingClientRect().width);
-    assert.ok(Math.abs(filterStart.width - finalWidth) < .5, `Counter width changed from ${filterStart.width} to ${finalWidth}`);
+    assert.ok(filterStart.width >= finalWidth, 'Countdown must reserve enough room for the previous value');
     assert.equal(await page.$eval('[data-statistics-progress="snp"] progress', el => el.value), 100);
     assert.equal(await page.$eval('[data-statistics-donut="module:djsn"] .statistics-dashboard__donut-center', el => el.textContent.trim()), 'Belum ada data');
 

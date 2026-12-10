@@ -527,16 +527,13 @@
 }
 .statistics-dashboard__number[data-statistics-counting]::before {
     visibility: hidden;
-    content: attr(data-statistics-label);
+    content: attr(data-statistics-counting);
 }
 .statistics-dashboard__number[data-statistics-counting] > [data-statistics-number-text] {
     position: absolute;
     inset: 0;
-    transform: scaleX(var(--statistics-number-fit, 1));
-    transform-origin: left;
     white-space: nowrap;
 }
-.statistics-dashboard__donut-center [data-statistics-number-text] { transform-origin: center; }
 
 .statistics-dashboard__progress-track {
     position: relative;
