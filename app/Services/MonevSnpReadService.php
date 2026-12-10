@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\SnpButir;
 use App\Models\User;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -111,23 +112,59 @@ class MonevSnpReadService
         $isian = $this->isianUnitSnp();
 
         $perButir = $this->usesSnpButirStages();
-        $query = $this->snpCompilationQuery($perButir);
+        $useWebRules = $user->canCreateSnpKompilasi() && IsianUnitTahapService::enabled('snp');
+        $query = $this->snpCompilationQuery($perButir, useWebRules: $useWebRules);
         $this->scopeButir($query, $user);
         $this->filterSnpCompilations($query, $isian, $filters, $perButir);
 
-        $daftarKompilasi = $query
-            ->orderByDesc('surat.id')
-            ->orderByDesc('tahap.id')
-            ->orderBy('butir.id')
-            ->paginate(5, [
-                'surat.id_snp', 'surat.id as record_id', 'surat.nomor_surat', 'surat.tanggal_surat', 'surat.perihal_surat',
-                DB::raw("NULLIF(surat.dokumen, '') IS NOT NULL AS ada_dokumen"),
-                DB::raw("NULLIF(surat.dokumen_memo, '') IS NOT NULL AS ada_dokumen_memo"),
-                'butir.id as butir_id', 'butir.id_butir_snp', 'butir.butir_snp',
-                'tahap.id as tahap_id', 'tahap.tahap_proses', 'tahap.nomor_putaran', 'tahap.penugasan_unit',
-                'kompilasi.status as status_kompilasi', 'kompilasi.hasil_kompilasi',
-                'kompilasi.deliverables as deliverables_kompilasi', 'kompilasi.salinan_konteks',
-            ], page: (int) ($filters['page'] ?? 1))->appends($filters);
+        $query->select([
+            'surat.id_snp', 'surat.id as record_id', 'surat.nomor_surat', 'surat.tanggal_surat', 'surat.perihal_surat',
+            DB::raw("NULLIF(surat.dokumen, '') IS NOT NULL AS ada_dokumen"),
+            DB::raw("NULLIF(surat.dokumen_memo, '') IS NOT NULL AS ada_dokumen_memo"),
+            'butir.id as butir_id', 'butir.id_butir_snp', 'butir.butir_snp',
+            'tahap.id as tahap_id', 'tahap.tahap_proses', 'tahap.nomor_putaran', 'tahap.penugasan_unit',
+            'kompilasi.status as status_kompilasi', 'kompilasi.hasil_kompilasi',
+            'kompilasi.deliverables as deliverables_kompilasi', 'kompilasi.salinan_konteks',
+        ]);
+
+        $compileStages = [];
+        if ($useWebRules) {
+            $workflow = app(KompilasiTahapService::class);
+            $inputs = app(IsianUnitTahapService::class);
+            $candidates = SnpButir::query()->where('status', '!=', 'draft')
+                ->with(['record.tahapAktif', 'record.tahapanProses', 'record.putaran', 'butirPics', 'kompilasis', 'reviews', 'tanggapanUnit', 'tindakLanjuts']);
+            if ($perButir) {
+                $candidates->with('tahapAktif')->whereNull('closed_review_id');
+            }
+
+            foreach ($candidates->lazyById(100) as $butir) {
+                if ($workflow->canCompile($user, $butir)) {
+                    $compileStages[$butir->id] = $inputs->activeStage($butir)?->id;
+                }
+            }
+
+            $active = array_filter($compileStages, fn ($stageId) => $stageId !== null);
+            $query->where(function (Builder $visible) use ($active): void {
+                $visible->where('kompilasi.status', 'dalam_proses_reviu_dewas');
+                foreach (array_unique($active) as $stageId) {
+                    $visible->orWhere(fn (Builder $stage) => $stage->where('tahap.id', $stageId)
+                        ->whereIn('butir.id', array_keys($active, $stageId, true)));
+                }
+            });
+
+            $initialIds = array_keys($compileStages, null, true);
+            if ($initialIds !== [] && ! in_array($filters['status'] ?? null, ['review_dewas', 'tl_direksi', 'tuntas'], true)) {
+                $initial = $this->snpCompilationQuery($perButir, initial: true)->whereIn('butir.id', $initialIds)
+                    ->select($query->columns)->selectRaw("'tanggapan_awal' AS initial_process");
+                $this->filterSnpCompilations($initial, $isian, $filters, $perButir);
+
+                $query->selectRaw('NULL AS initial_process')->unionAll($initial);
+            }
+        }
+
+        $daftarKompilasi = $connection->query()->fromSub($query, 'daftar')
+            ->orderByDesc('record_id')->orderByDesc('tahap_id')->orderBy('butir_id')
+            ->paginate(5, ['*'], page: (int) ($filters['page'] ?? 1))->appends($filters);
 
         if ($daftarKompilasi->isEmpty()) {
             return $daftarKompilasi;
@@ -151,7 +188,11 @@ class MonevSnpReadService
             ->get(['id_butir_snp', 'unit_kerja_id'])
             ->groupBy('id_butir_snp');
 
-        return $daftarKompilasi->through(function (object $row) use ($isianByTahap, $unitSbd, $picByButir): object {
+        return $daftarKompilasi->through(function (object $row) use ($isianByTahap, $unitSbd, $picByButir, $compileStages): object {
+            $row->tahap_proses ??= $row->initial_process ?? null;
+            $row->boleh_kompilasi = array_key_exists($row->butir_id, $compileStages)
+                && (string) $compileStages[$row->butir_id] === (string) $row->tahap_id;
+            unset($row->initial_process);
             $penugasan = json_decode($row->penugasan_unit ?? '', true);
             $konteks = json_decode($row->salinan_konteks ?? '', true);
             $unitTahap = collect($penugasan[$row->id_butir_snp] ?? [])->keyBy('id');
@@ -225,10 +266,11 @@ class MonevSnpReadService
             ->where('surat.status', '!=', 'draft');
     }
 
-    private function snpCompilationQuery(bool $perButir): Builder
+    private function snpCompilationQuery(bool $perButir, bool $initial = false, bool $useWebRules = false): Builder
     {
-        return DB::connection('mysql_snp')->table('tb_record as surat')
-            ->join('tb_surat_tahap as tahap', 'tahap.record_id', '=', 'surat.id')
+        $query = DB::connection('mysql_snp')->table('tb_record as surat')
+            ->leftJoin('tb_surat_tahap as tahap', fn ($join) => $join->on('tahap.record_id', '=', 'surat.id')
+                ->when($initial, fn ($join) => $join->whereRaw('1 = 0')))
             ->join('tb_butir_snp as butir', 'butir.id_snp', '=', 'surat.id_snp')
             ->leftJoin('tb_kompilasi as kompilasi', function ($join): void {
                 $join->whereRaw(<<<'SQL'
@@ -242,16 +284,26 @@ class MonevSnpReadService
                             end
                     )
                     SQL);
-            })
-            ->whereIn('tahap.tahap_proses', ['tanggapan_awal', 'tindak_lanjut'])
-            ->where(function (Builder $query) use ($perButir): void {
-                $query->where('kompilasi.status', 'dalam_proses_reviu_dewas')
-                    ->orWhere(function (Builder $query) use ($perButir): void {
-                        $this->whereActiveSnpStage($query, $perButir);
-                        $query->where(fn (Builder $query) => $query->whereNull('kompilasi.status_bahan')
-                            ->orWhere('kompilasi.status_bahan', '!=', 'perlu_rekonsiliasi'));
-                    });
             });
+
+        if ($initial) {
+            return $query;
+        }
+
+        $query->whereIn('tahap.tahap_proses', ['tanggapan_awal', 'tindak_lanjut']);
+
+        if ($useWebRules) {
+            return $query;
+        }
+
+        return $query->where(function (Builder $query) use ($perButir): void {
+            $query->where('kompilasi.status', 'dalam_proses_reviu_dewas')
+                ->orWhere(function (Builder $query) use ($perButir): void {
+                    $this->whereActiveSnpStage($query, $perButir);
+                    $query->where(fn (Builder $query) => $query->whereNull('kompilasi.status_bahan')
+                        ->orWhere('kompilasi.status_bahan', '!=', 'perlu_rekonsiliasi'));
+                });
+        });
     }
 
     private function filterSnpCompilations(Builder $query, Builder $isian, array $filters, bool $perButir): void

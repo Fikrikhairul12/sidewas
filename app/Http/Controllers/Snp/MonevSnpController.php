@@ -29,7 +29,7 @@ class MonevSnpController extends Controller
         abort_unless($user->canCreateSnpKompilasi(), 403);
 
         $data = $request->validate([
-            'tahap_id' => ['required', 'integer', 'min:1'],
+            'tahap_id' => ['required_if:tahap_kompilasi,tindak_lanjut', 'nullable', 'integer', 'min:1'],
             'putaran_id' => ['nullable', 'integer', 'min:1'],
             'tahap_kompilasi' => ['required', 'in:tanggapan,tindak_lanjut'],
             'hasil_kompilasi' => ['required', 'string'],

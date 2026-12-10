@@ -7,12 +7,14 @@ use App\Models\SnpRecord;
 use App\Models\SnpReview;
 use App\Models\SuratTahap;
 use App\Models\User;
+use App\Services\KompilasiTahapService;
 use App\Services\SnpButirContent;
 use App\Services\SnpDashboard;
 use App\Services\SnpReviewCorrection;
 use App\Services\SuratTanggalService;
 use App\Services\WorkflowReadinessService;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\Process\Process;
 use Tests\TestCase;
@@ -538,4 +540,36 @@ test('tombol Edit Reviu membuka formulir lengkap di browser', function (): void 
     ], JSON_THROW_ON_ERROR));
     $process->setTimeout(60)->run();
     expect($process->isSuccessful())->toBeTrue($process->getOutput().$process->getErrorOutput());
+});
+
+test('API Monev menampilkan dan menerima kompilasi tanggapan awal tanpa tahap aktif', function (): void {
+    migrateSnpButirWorkflow();
+    DB::connection('mysql_snp')->statement('ALTER TABLE tb_tindak_lanjut ADD COLUMN jth_tempo DATE');
+    [$actor, $record, $butir] = snpWorkflowLetter();
+    DB::table('tb_unit_kerja')->where('id', 1)->update(['kode_unit' => 'SBD']);
+    $actor->unitKerja()->sync([1 => ['status' => 'active']]);
+    $butir->forceFill(['id_butir_snp' => '356/DP/062022-SNP.04', 'status' => 'proses', 'tahap_aktif_id' => null])->save();
+    $butir->butirPics()->create(['jenis_pic' => 'komite', 'komite_id' => 1]);
+    $butir->butirPics()->create(['jenis_pic' => 'utama', 'unit_kerja_id' => 1]);
+
+    expect(app(KompilasiTahapService::class)->canCompile($actor, $butir->fresh()))->toBeTrue();
+
+    $this->actingAs($actor, 'monev-snp');
+    $detail = '/api/v1/monev/snp/detail?'.http_build_query([
+        'status' => 'belum_dikompilasi', 'kata_kunci' => '356/DP/062022-SNP.04',
+    ]);
+    $this->getJson($detail)->assertOk()->assertJsonPath('kompilasi.total', 1)
+        ->assertJsonPath('kompilasi.data.0.id_butir_snp', '356/DP/062022-SNP.04')
+        ->assertJsonPath('kompilasi.data.0.tahap_id', null)
+        ->assertJsonPath('kompilasi.data.0.tahap_proses', 'tanggapan_awal')
+        ->assertJsonPath('kompilasi.data.0.boleh_kompilasi', true)
+        ->assertJsonPath('kompilasi.data.0.jumlah_unit_mengisi', 0);
+    expect($butir->fresh()->tahap_aktif_id)->toBeNull();
+
+    $url = '/api/v1/monev/snp/butir/'.$butir->id.'/kompilasi';
+    $payload = ['tahap_kompilasi' => 'tanggapan', 'hasil_kompilasi' => 'Kompilasi uji tanpa isian unit'];
+    $this->postJson($url, $payload)->assertCreated()->assertJsonPath('status', 'dalam_proses_reviu_dewas');
+    expect($butir->fresh()->tahap_aktif_id)->not->toBeNull();
+    $this->getJson($detail)->assertOk()->assertJsonPath('kompilasi.total', 0);
+    $this->postJson($url, $payload)->assertUnprocessable();
 });
