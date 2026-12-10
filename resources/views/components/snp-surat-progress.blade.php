@@ -1,10 +1,13 @@
-@props(['total', 'complete', 'label', 'completedLabel', 'remainingLabel', 'pendingLabel', 'hasProgress' => null, 'completeLabel' => 'Selesai'])
+@props([
+    'total', 'complete', 'label', 'completedLabel', 'remainingLabel', 'pendingLabel',
+    'hasProgress' => null, 'completeLabel' => 'Selesai', 'emptyLabel' => 'Tidak ada butir relevan',
+])
 
 @php
     $remaining = $total - $complete;
     $percent = $total ? (int) floor($complete * 100 / $total) : 0;
     [$status, $statusLabel] = match (true) {
-        $total === 0 => ['empty', 'Tidak ada butir relevan'],
+        $total === 0 => ['empty', $emptyLabel],
         $remaining === 0 => ['complete', $completeLabel],
         $hasProgress ?? ($complete > 0) => ['in-progress', 'Dalam Proses'],
         default => ['pending', $pendingLabel],

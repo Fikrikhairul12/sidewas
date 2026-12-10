@@ -50,6 +50,10 @@ try {
     });
     for (const [index, data] of fixture.pages.entries()) {
         await page.goto(`http://127.0.0.1:${server.address().port}/${index}`, { waitUntil: 'networkidle0' });
+        const closedLetters = await page.$$('details[data-snp-surat]:not([open]) > summary');
+        for (const summary of closedLetters) {
+            await summary.click();
+        }
         if (data.kind === 'detail') {
             await page.click('[data-isian-detail]');
             await page.waitForSelector('[data-isian-detail-modal]', { visible: true });

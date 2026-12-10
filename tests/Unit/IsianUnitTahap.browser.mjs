@@ -130,6 +130,38 @@ async function clickVisible(page, selector) {
     await page.locator(selector).click();
 }
 
+async function checkIsianLayout(page, minimumActions, screenshot) {
+    const previousViewport = page.viewport();
+    for (const width of [360, 390, 768, 1024, 1366, 1920]) {
+        await page.setViewport({ width, height: 900 });
+        const layout = await page.$eval('main', main => ({
+            overflow: Math.max(main.scrollWidth - main.clientWidth, document.documentElement.scrollWidth - innerWidth),
+            rowDisplay: getComputedStyle(main.querySelector('[data-isian-butir]')).display,
+            columns: [...main.querySelectorAll('.snp-isian-unit__table:first-of-type > thead th')].slice(0, 3)
+                .map(column => column.getBoundingClientRect().width / column.closest('table').getBoundingClientRect().width),
+            actions: [...main.querySelectorAll('.snp-isian-unit__action')].map(button => {
+                const { width, height } = button.getBoundingClientRect();
+                return { width, height, fits: button.scrollWidth <= button.clientWidth + 1, nowrap: getComputedStyle(button).whiteSpace === 'nowrap' };
+            }),
+        }));
+        assert.ok(layout.overflow <= 1, `Horizontal overflow at ${width}px`);
+        assert.equal(layout.rowDisplay, width < 768 ? 'block' : 'table-row');
+        if (width >= 1366) assert.ok(layout.columns[0] >= 0.53 && layout.columns[2] <= 0.17);
+        assert.ok(layout.actions.length >= minimumActions);
+        for (const action of layout.actions) {
+            assert.ok(action.fits && action.nowrap, `Action text at ${width}px`);
+            assert.ok(Math.abs(action.width - layout.actions[0].width) <= 1, `Action width at ${width}px`);
+            assert.equal(action.height, layout.actions[0].height);
+            assert.ok(action.height >= (width < 768 ? 44 : 36));
+        }
+        if (screenshot && [390, 1366].includes(width)) {
+            await page.evaluate(() => window.scrollTo(0, 0));
+            await page.screenshot({ path: screenshot.replace('.png', `-${width}.png`), fullPage: true });
+        }
+    }
+    await page.setViewport(previousViewport);
+}
+
 async function checkTanggapanLayout(page, data) {
     const letter = `[data-snp-surat="${data.suratId}"]`;
     const other = `[data-snp-surat="${data.otherId}"]`;
@@ -176,35 +208,7 @@ async function checkTanggapanLayout(page, data) {
     });
     await page.waitForSelector(`${butir} [data-beri-isian]`, { visible: true });
 
-    for (const width of [360, 390, 768, 1024, 1366, 1920]) {
-        await page.setViewport({ width, height: 900 });
-        const layout = await page.$eval('main', main => ({
-            overflow: Math.max(main.scrollWidth - main.clientWidth, document.documentElement.scrollWidth - innerWidth),
-            rowDisplay: getComputedStyle(main.querySelector('[data-isian-butir]')).display,
-            columns: [...main.querySelectorAll('.snp-tanggapan__table:first-of-type > thead th')].slice(0, 3)
-                .map(column => column.getBoundingClientRect().width / column.closest('table').getBoundingClientRect().width),
-            actions: [...main.querySelectorAll('.snp-tanggapan__action')].map(button => {
-                const { width, height } = button.getBoundingClientRect();
-                return { width, height, fits: button.scrollWidth <= button.clientWidth + 1, nowrap: getComputedStyle(button).whiteSpace === 'nowrap' };
-            }),
-        }));
-        assert.ok(layout.overflow <= 1, `Horizontal overflow at ${width}px`);
-        assert.equal(layout.rowDisplay, width < 768 ? 'block' : 'table-row');
-        if (width >= 1366) assert.ok(layout.columns[0] >= 0.53 && layout.columns[2] <= 0.17);
-        assert.ok(layout.actions.length >= 3);
-        for (const action of layout.actions) {
-            assert.ok(action.fits && action.nowrap, `Action text at ${width}px`);
-            assert.ok(Math.abs(action.width - layout.actions[0].width) <= 1, `Action width at ${width}px`);
-            assert.equal(action.height, layout.actions[0].height);
-            assert.ok(action.height >= (width < 768 ? 44 : 36));
-        }
-        if (fixture.tanggapanScreenshots && [390, 1366].includes(width)) {
-            await page.evaluate(() => window.scrollTo(0, 0));
-            await page.screenshot({ path: resolve(fixture.tanggapanScreenshots, `tanggapan-${width}.png`), fullPage: true });
-        }
-    }
-
-    await page.setViewport({ width: 1366, height: 900 });
+    await checkIsianLayout(page, 3, fixture.tanggapanScreenshots && resolve(fixture.tanggapanScreenshots, 'tanggapan.png'));
     await page.goto(pageUrl + data.query, { waitUntil: 'networkidle0' });
     await page.waitForSelector(openAll, { visible: true });
     assert.equal(await page.$eval(letter, node => node.open), true);
@@ -344,6 +348,11 @@ try {
         await page.waitForFunction(() => window.Alpine && document.querySelector('[x-data="isianUnitTahapPage()"]')?._x_dataStack);
         if (await page.$('[data-snp-open-all]')) await clickVisible(page, '[data-snp-open-all]');
         assert.deepEqual(errors, [], `${data.mode}: Alpine initialization`);
+        if (data.followUpDeadline) {
+            assert.equal(await page.$eval('[data-snp-surat-progress]', summary => summary.dataset.snpSuratProgress), 'pending');
+            assert.equal(await page.$eval('.snp-isian-unit__round', row => row.textContent.trim().replace(/\s+/g, ' ')), 'Tindak Lanjut Putaran 1 Aktif');
+            await checkIsianLayout(page, 2, fixture.screenshot?.replace('.png', '-daftar.png'));
+        }
         assert.equal((await page.$$('[data-beri-isian]')).length, data.canCreate ? 1 : 0);
         assert.equal((await page.$$('tbody .snp-butir-read-button')).length, 0);
         if (data.canCreate) {
@@ -353,6 +362,10 @@ try {
             assert.equal(await page.$eval('[data-isian-create] input[name="tahap_id"]', node => node.value), String(data.stageId ?? ''));
             assert.equal(await page.$eval('[data-isian-create] select', node => node.value), String(data.picId));
             assert.equal((await page.$$('[data-isian-create] textarea')).length, 2);
+            if (data.followUpDeadline) {
+                assert.equal(await page.$eval('[data-isian-round-context] p:first-child', heading => heading.textContent), 'Tindak Lanjut Putaran 1');
+                assert.equal(await page.$eval('[data-isian-round-context] p:last-child', deadline => deadline.textContent), 'Batas pengisian ' + data.followUpDeadline);
+            }
             const dateFields = await page.$$eval('[data-isian-create] input[type="date"]', inputs =>
                 inputs.map(({ name, required, value }) => ({ name, required, value })));
             if (data.responseDates) {

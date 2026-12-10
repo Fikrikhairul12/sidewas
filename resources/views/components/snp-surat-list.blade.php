@@ -1,11 +1,16 @@
-@props(['paginator', 'action', 'grouped' => true, 'enhanced' => false, 'filterFields' => null])
+@props([
+    'paginator', 'action', 'grouped' => true, 'enhanced' => false, 'filterFields' => null,
+    'pageByLetter' => true, 'emptyMessage' => null,
+])
 
 @if ($grouped)
     @php
         $workflowToolbar = isset($filters);
+        $entryLabel = $pageByLetter ? 'surat' : 'butir';
         $activeFilters = $workflowToolbar && collect(request()->query())
             ->except([$paginator->getPageName(), 'per_page'])
             ->contains(fn ($value) => filled($value));
+        $emptyList = $activeFilters || $emptyMessage === null ? "Tidak ada {$entryLabel} yang sesuai." : $emptyMessage;
         $filterCount = $enhanced ? collect(request()->only($filterFields ?? [
             'status', 'keterlambatan', 'direktorat_id', 'unit_kerja_utama_id', 'unit_kerja_pendukung_id',
             'komite_id', 'cluster_id', 'sub_cluster_id', 'tanggal_mulai', 'tanggal_selesai',
@@ -27,15 +32,21 @@
         @if ($workflowToolbar)
         <div class="snp-workflow-toolbar" x-data="{ filtersOpen: false }" data-snp-workflow-toolbar>
         @endif
-            <div @class(['snp-workflow-toolbar__controls' => $workflowToolbar, 'flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-blue-100 bg-white px-4 py-4 shadow-sm sm:px-5' => ! $workflowToolbar])>
+            <div @class([
+                'snp-workflow-toolbar__controls' => $workflowToolbar,
+                'snp-workflow-toolbar__controls--without-size' => $workflowToolbar && ! $pageByLetter,
+                'flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-blue-100 bg-white px-4 py-4 shadow-sm sm:px-5' => ! $workflowToolbar,
+            ])>
                 <form method="GET" action="{{ $action }}" @class(['snp-workflow-toolbar__search' => $workflowToolbar, 'w-full min-w-0 sm:w-auto sm:max-w-xl sm:flex-1' => ! $workflowToolbar])>
                     @foreach (\Illuminate\Support\Arr::except(request()->query(), [$paginator->getPageName(), 'per_page', 'keyword']) as $name => $value)
                         @if (is_scalar($value))
                             <input type="hidden" name="{{ $name }}" value="{{ $value }}">
                         @endif
                     @endforeach
-                    <input type="hidden" name="per_page" value="{{ $paginator->perPage() }}">
-                    <label for="snp-surat-search" @class(['sr-only' => $workflowToolbar, 'mb-1.5 block text-sm font-semibold text-slate-700' => ! $workflowToolbar])>Cari surat</label>
+                    @if ($pageByLetter)
+                        <input type="hidden" name="per_page" value="{{ $paginator->perPage() }}">
+                    @endif
+                    <label for="snp-surat-search" @class(['sr-only' => $workflowToolbar, 'mb-1.5 block text-sm font-semibold text-slate-700' => ! $workflowToolbar])>{{ $pageByLetter ? 'Cari surat' : 'Cari surat atau butir' }}</label>
                     <div class="flex gap-2">
                         @if ($workflowToolbar)
                             <svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
@@ -43,7 +54,8 @@
                             </svg>
                         @endif
                         <input id="snp-surat-search" name="keyword" type="search" data-snp-surat-search
-                            value="{{ request()->query('keyword') }}" placeholder="Nomor atau perihal surat"
+                            value="{{ request()->query('keyword') }}"
+                            placeholder="{{ $pageByLetter ? 'Nomor atau perihal surat' : 'Nomor surat atau isi butir' }}"
                             class="min-w-0 flex-1 rounded-xl border-slate-300 text-sm focus:border-blue-500 focus:ring-blue-500">
                         <button type="submit" @class(['snp-workflow-button snp-workflow-button--primary' => $workflowToolbar, 'rounded-xl bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800' => ! $workflowToolbar])>Cari</button>
                     </div>
@@ -61,8 +73,10 @@
                         @endif
                     </button>
                 @endif
-                <x-pagination-size :paginator="$paginator" :options="\App\Services\SnpSuratIndex::PAGE_SIZES"
-                    :action="$action" label="Surat per halaman" />
+                @if ($pageByLetter)
+                    <x-pagination-size :paginator="$paginator" :options="\App\Services\SnpSuratIndex::PAGE_SIZES"
+                        :action="$action" label="Surat per halaman" />
+                @endif
             </div>
             @if ($workflowToolbar)
                 <div id="snp-workflow-filters" x-show="filtersOpen" class="snp-workflow-toolbar__panel" style="display: none;">
@@ -70,13 +84,13 @@
                 </div>
                 <div class="snp-workflow-toolbar__meta">
                     <p @if ($enhanced) role="status" @endif>
-                        <strong data-snp-surat-total>{{ $paginator->total() }}</strong> surat{{ $activeFilters ? ' sesuai filter' : '' }}
+                        <strong data-snp-surat-total>{{ $paginator->total() }}</strong> {{ $entryLabel }}{{ $activeFilters ? ' sesuai filter' : '' }}
                         @if ($enhanced)
                             <span x-show="loading" x-cloak> · Memuat daftar…</span>
                         @endif
                     </p>
                     @if ($activeFilters)
-                        <a href="{{ url()->query($action, ['per_page' => $paginator->perPage()]) }}"
+                        <a href="{{ $pageByLetter ? url()->query($action, ['per_page' => $paginator->perPage()]) : $action }}"
                             @if ($enhanced) data-snp-surat-reset @endif>Reset pencarian dan filter</a>
                     @endif
                     @if ($enhanced && $paginator->isNotEmpty())
@@ -95,11 +109,11 @@
             @if ($workflowToolbar)
                 <div class="snp-workflow-empty">
                     @include('layouts.sidebar-icon', ['icon' => 'document', 'iconClass' => 'h-6 w-6'])
-                    <p class="font-semibold">Tidak ada surat yang sesuai.</p>
+                    <p class="font-semibold">{{ $emptyList }}</p>
                     @if ($activeFilters)<div>Coba ganti kata kunci atau reset filter.</div>@endif
                 </div>
             @else
-                <p class="rounded-2xl border border-blue-100 bg-white px-5 py-10 text-center text-sm text-slate-500">Tidak ada surat yang sesuai.</p>
+                <p class="rounded-2xl border border-blue-100 bg-white px-5 py-10 text-center text-sm text-slate-500">{{ $emptyList }}</p>
             @endif
         @else
             {{ $slot }}
@@ -107,7 +121,7 @@
 
         @if ($paginator->hasPages())
             <div @class(['snp-surat-pagination flex flex-wrap items-center justify-between gap-3', 'snp-workflow-pagination' => $workflowToolbar, 'px-1 py-2' => ! $workflowToolbar])>
-                <p class="text-sm text-slate-600">{{ $paginator->firstItem() ?? 0 }}–{{ $paginator->lastItem() ?? 0 }} dari {{ $paginator->total() }} surat</p>
+                <p class="text-sm text-slate-600">{{ $paginator->firstItem() ?? 0 }}–{{ $paginator->lastItem() ?? 0 }} dari {{ $paginator->total() }} {{ $entryLabel }}</p>
                 @include('layouts.partials.compact-pagination', ['paginator' => $paginator, 'workflowNavigation' => $workflowToolbar])
             </div>
         @endif

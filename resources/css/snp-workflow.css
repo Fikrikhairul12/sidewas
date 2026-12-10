@@ -79,6 +79,7 @@
     padding: 12px 16px;
 }
 
+.snp-workflow-toolbar__controls--without-size { grid-template-columns: minmax(0, 1fr) auto; }
 .snp-workflow-toolbar__search { min-width: 0; }
 .snp-workflow-toolbar__search > div { position: relative; }
 .snp-workflow-toolbar__search svg {

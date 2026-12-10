@@ -55,7 +55,7 @@ function stageUnitPayload(array $fixture, int $pic, ?SuratTahap $stage = null, s
 }
 
 /** Simulate the phase transition that R4 will connect to the reviewer decision. */
-function stageUnitOpenFollowUp(array $fixture, int $number): SuratTahap
+function stageUnitOpenFollowUp(array $fixture, int $number, array $attributes = []): SuratTahap
 {
     $record = $fixture['butir']->record->fresh();
     $record->tahapAktif?->update(['archived_at' => now()]);
@@ -64,7 +64,7 @@ function stageUnitOpenFollowUp(array $fixture, int $number): SuratTahap
         $rounds->arsipkan($record->putaranAktif);
     }
     $round = $rounds->buka($record, $fixture['a']->id);
-    $stage = SuratTahap::factory()->forSurat($record)->tindakLanjut($number)->create(['putaran_asal_id' => $round->id]);
+    $stage = SuratTahap::factory()->forSurat($record)->tindakLanjut($number)->create(['putaran_asal_id' => $round->id] + $attributes);
     $record->forceFill(['tahap_aktif_id' => $stage->id, 'status' => SuratStatus::TindakLanjutBelumSesuai->value])->save();
 
     return $stage;
@@ -393,6 +393,30 @@ test('progres Tanggapan SNP menghitung penyelesaian untuk unit yang relevan', fu
         ->assertSee('data-snp-surat-progress="complete"', false)->assertSee('aria-valuenow="100"', false);
 });
 
+test('daftar Tindak Lanjut SNP mengelompokkan butir pada halaman dan mempertahankan filter', function (): void {
+    $fixture = stageUnitFixture('snp');
+    $record = $fixture['butir']->record;
+    $second = $record->butirSnp()->create(['butir_snp' => 'Butir perbaikan kedua']);
+    $third = $record->butirSnp()->create(['butir_snp' => 'Butir perbaikan ketiga']);
+    foreach ([$second, $third] as $butir) {
+        $butir->butirPics()->create(['jenis_pic' => 'utama', 'unit_kerja_id' => 1]);
+    }
+    stageUnitOpenFollowUp($fixture, 1);
+
+    $query = ['keyword' => $record->nomor_surat, 'status' => 'belum'];
+    $page = $this->actingAs($fixture['a'])->get(route('snp.tindak-lanjut.index', $query))->assertOk()
+        ->assertSee('1–2 dari 3 butir')->assertSee('data-snp-butir-filter', false)
+        ->assertSee('keyword='.$record->nomor_surat.'&amp;status=belum&amp;page=2', false)
+        ->assertDontSee('name="per_page"', false);
+    $page->assertSeeInOrder(['data-isian-butir="'.$third->id.'"', 'data-isian-butir="'.$second->id.'"'], false)
+        ->assertDontSee('data-isian-butir="'.$fixture['butir']->id.'"', false);
+    expect(substr_count($page->getContent(), 'data-snp-surat="'.$record->id_snp.'"'))->toBe(1);
+
+    $this->get(route('snp.tindak-lanjut.index', $query + ['page' => 2]))->assertOk()
+        ->assertSee('3–3 dari 3 butir')->assertSee('data-isian-butir="'.$fixture['butir']->id.'"', false)
+        ->assertDontSee('data-isian-butir="'.$second->id.'"', false);
+});
+
 test('UI Tanggapan Awal SNP responsif dan memulihkan konteks setelah simpan', function (): void {
     $f = stageUnitFixture('snp');
     $admin = workflowUser('admin_snp');
@@ -481,8 +505,12 @@ test('R2 browser menampilkan tombol unit yang benar dan edit hanya melalui Detai
     $source = $responseClass::firstOrFail();
     $pages[] = ['mode' => 'answered', 'canCreate' => false, 'canEdit' => true, 'content' => 'Jawaban unit A',
         'editPath' => '/'.$module.'/tanggapan/'.$source->id, 'responseDates' => $dates, 'html' => $this->get($initialRoute)->assertOk()->getContent()];
-    $stage1 = stageUnitOpenFollowUp($f, 1);
+    $deadline = now('Asia/Jakarta')->addDays(14);
+    $stage1 = stageUnitOpenFollowUp($f, 1, [
+        'mulai_at' => now(), 'jatuh_tempo' => $deadline->toDateString(), 'tanggal_ditetapkan_at' => now(),
+    ]);
     $pages[] = ['mode' => 'follow-up', 'canCreate' => true, 'canEdit' => false, 'butirId' => $f['butir']->id,
+        'followUpDeadline' => $module === 'snp' ? $deadline->format('d/m/Y').' 23.59 WIB' : null,
         'stageId' => $stage1->id, 'picId' => $f['picA'], 'html' => $this->get($tlRoute)->assertOk()->getContent()];
     $this->post(route($module.'.tindak-lanjut.store'), stageUnitPayload($f, $f['picA'], $stage1, 'TL 1 unit A'))->assertSessionHasNoErrors();
     $this->actingAs($f['b'])->post(route($module.'.tindak-lanjut.store'), stageUnitPayload($f, $f['picB'], $stage1, 'TL 1 unit B'))->assertSessionHasNoErrors();
@@ -501,6 +529,7 @@ test('R2 browser menampilkan tombol unit yang benar dan edit hanya melalui Detai
     $screenshotDirectory = getenv('SIDEWAS_R2_SCREENSHOT_DIR');
     $process->setInput(json_encode(['pages' => $pages, 'css' => $manifest['resources/css/app.css']['file'],
         'snpCss' => $module === 'snp' ? $manifest['resources/css/snp.css']['file'] : null,
+        'logo' => $manifest['resources/js/kunjungan/logo-sidewas.png']['file'],
         'js' => $manifest['resources/js/app.js']['file'], 'screenshot' => $screenshotDirectory ? $screenshotDirectory.'/r2-'.$module.'.png' : null]));
     $process->setTimeout(60)->run();
     expect($process->isSuccessful())->toBeTrue($process->getOutput().$process->getErrorOutput());

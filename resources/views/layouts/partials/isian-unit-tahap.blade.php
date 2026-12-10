@@ -1,24 +1,40 @@
 @php
-    $isSnpResponse = $module === 'snp' && $type === \App\Enums\TahapProses::TanggapanAwal;
+    $snpLayout = $module === 'snp';
+    $isSnpResponse = $snpLayout && $type === \App\Enums\TahapProses::TanggapanAwal;
+    $isSnpFollowUp = $snpLayout && $type === \App\Enums\TahapProses::TindakLanjut;
     $filterOptions = [
-        'action' => route($indexRoute), 'pageSize' => $grouped ? $entries->perPage() : null, 'externalSearch' => $grouped,
+        'action' => route($indexRoute), 'pageSize' => $grouped ? $entries->perPage() : null, 'externalSearch' => $snpLayout,
         'statusOptions' => ['belum' => 'Belum Mengisi', 'sudah' => 'Sudah Mengisi'],
         'keywordPlaceholder' => 'Cari nomor surat, ID butir, perihal, atau isi butir...',
     ];
-    if ($isSnpResponse) {
+    if ($snpLayout) {
         $reader = request()->user();
-        $responseUnitIds = $reader->isSuperAdmin() || $reader->hasRoleType('admin_snp') ? null : $reader->unitKerjaIds();
+        $readerUnitIds = $reader->isSuperAdmin() || $reader->hasRoleType('admin_snp') ? null : $reader->unitKerjaIds();
     }
+    $suratGroups = match (true) {
+        $grouped => $entries,
+        $isSnpFollowUp => $entries->getCollection()->groupBy(fn (array $entry) => $entry['butir']->record->id)
+            ->map(fn ($items): array => [
+                'record' => $items->first()['butir']->record,
+                'items' => $items,
+                'butirCount' => $items->count(),
+            ]),
+        default => [['record' => null, 'items' => $entries]],
+    };
 @endphp
 
 <x-app-layout :compact-header="true">
     <div x-data="isianUnitTahapPage()" @keydown.escape.window="createOpen = false; detailOpen = false; editOpen = false"
-        @class(['snp-workflow snp-workflow--letters snp-tanggapan' => $isSnpResponse, 'space-y-6' => ! $isSnpResponse])
-        @if ($isSnpResponse) @pageshow.window="createSaving = false; editSaving = false" @endif>
-        @if ($isSnpResponse)
+        @class(['snp-workflow snp-workflow--letters snp-isian-unit' => $snpLayout, 'space-y-6' => ! $snpLayout])
+        @if ($snpLayout) @pageshow.window="createSaving = false; editSaving = false" @endif>
+        @if ($snpLayout)
             <header class="snp-workflow-heading">
                 <h1>{{ $typeLabel }} SNP</h1>
-                <div>Setiap unit mengisi satu tanggapan awal per butir. Gunakan Detail untuk melihat riwayat atau mengedit isian.</div>
+                @if ($isSnpFollowUp)
+                    <div>Pilih butir untuk mengisi putaran aktif. Buka Detail untuk melihat riwayat atau mengedit isian.</div>
+                @else
+                    <div>Setiap unit mengisi satu tanggapan awal per butir. Gunakan Detail untuk melihat riwayat atau mengedit isian.</div>
+                @endif
             </header>
         @else
         <div class="rounded-2xl border border-blue-100 bg-white p-6 shadow-sm">
@@ -37,50 +53,51 @@
 
         @if (session('success'))
             <p role="status" @class([
-                'snp-workflow-notice snp-workflow-notice--success' => $isSnpResponse,
-                'rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-700' => ! $isSnpResponse,
-            ]) @if ($isSnpResponse) data-snp-workflow-success @endif>{{ session('success') }}</p>
+                'snp-workflow-notice snp-workflow-notice--success' => $snpLayout,
+                'rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-700' => ! $snpLayout,
+            ]) @if ($snpLayout) data-snp-workflow-success @endif>{{ session('success') }}</p>
         @endif
         @if ($errors->any())
             <div role="alert" @class([
-                'snp-workflow-notice snp-workflow-notice--error' => $isSnpResponse,
-                'rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700' => ! $isSnpResponse,
-            ]) @if ($isSnpResponse) data-snp-workflow-errors @endif>
+                'snp-workflow-notice snp-workflow-notice--error' => $snpLayout,
+                'rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700' => ! $snpLayout,
+            ]) @if ($snpLayout) data-snp-workflow-errors @endif>
                 @foreach ($errors->all() as $error)
                     <p>{{ $error }}</p>
                 @endforeach
             </div>
         @endif
 
-        @unless ($isSnpResponse)
+        @unless ($snpLayout)
             @include('layouts.'.$module.'.partials.filter-lanjutan', $filterOptions)
         @endunless
 
-        <x-snp-surat-list :paginator="$entries" :action="route($indexRoute)" :grouped="$grouped" :enhanced="$isSnpResponse">
-        @if ($isSnpResponse)
+        <x-snp-surat-list :paginator="$entries" :action="route($indexRoute)" :grouped="$snpLayout" :enhanced="$snpLayout"
+            :page-by-letter="$grouped" :empty-message="$isSnpFollowUp ? 'Belum ada putaran Tindak Lanjut yang tersedia.' : null">
+        @if ($snpLayout)
             <x-slot:filters>
                 @include('layouts.snp.partials.filter-lanjutan', $filterOptions + ['embedded' => true])
             </x-slot:filters>
         @endif
-        <div @class(['space-y-3' => $grouped, 'overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-sm' => !$grouped])>
-            @foreach ($grouped ? $entries : [['record' => null, 'items' => $entries]] as $group)
-            <x-snp-surat-card :group="$group" :open="$isSnpResponse ? request()->filled('keyword') : $entries->count() === 1" :workflow="$isSnpResponse">
-            @if ($isSnpResponse)
+        <div @class(['space-y-3' => $snpLayout, 'overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-sm' => ! $snpLayout])>
+            @foreach ($suratGroups as $group)
+            <x-snp-surat-card :group="$group" :open="request()->filled('keyword')" :workflow="$snpLayout">
+            @if ($snpLayout)
                 <x-slot:progress>
-                    <x-snp-tanggapan-progress :items="$group['items']" :unit-ids="$responseUnitIds" />
+                    <x-snp-isian-unit-progress :items="$group['items']" :unit-ids="$readerUnitIds" :follow-up="$isSnpFollowUp" />
                 </x-slot:progress>
             @endif
-            <div @class(['min-w-0' => $isSnpResponse, 'overflow-x-auto' => ! $isSnpResponse])>
-                <table @class(['snp-workflow-table snp-tanggapan__table' => $isSnpResponse, 'min-w-full divide-y divide-slate-200' => ! $isSnpResponse])>
+            <div @class(['min-w-0' => $snpLayout, 'overflow-x-auto' => ! $snpLayout])>
+                <table @class(['snp-workflow-table snp-isian-unit__table' => $snpLayout, 'min-w-full divide-y divide-slate-200' => ! $snpLayout])>
                     <thead class="bg-slate-50 text-left text-xs font-bold uppercase text-slate-600">
                         <tr>
-                            <th scope="col" class="px-6 py-4">{{ $grouped ? 'Butir SNP' : 'Informasi Surat' }}</th>
-                            @unless ($grouped)<th class="px-6 py-4">Butir</th>@endunless
+                            <th scope="col" class="px-6 py-4">{{ $snpLayout ? 'Butir SNP' : 'Informasi Surat' }}</th>
+                            @unless ($snpLayout)<th class="px-6 py-4">Butir</th>@endunless
                             <th scope="col" class="px-6 py-4">Isian Unit</th>
                             <th scope="col" class="px-6 py-4">Aksi</th>
                         </tr>
                     </thead>
-                    <tbody @class(['divide-y divide-slate-200' => ! $isSnpResponse])>
+                    <tbody @class(['divide-y divide-slate-200' => ! $snpLayout])>
                         @forelse ($group['items'] as $entry)
                             @php
                                 $butir = $entry['butir'];
@@ -91,44 +108,57 @@
                                     'post_url' => $type === \App\Enums\TahapProses::TanggapanAwal ? route($module.'.tanggapan.store', $butir) : route($module.'.tindak-lanjut.store'),
                                     'pics' => $state['available_pics']->map(fn ($pic) => ['id' => $pic->id, 'name' => $pic->unitKerja?->nama_unit ?? 'Unit #'.$pic->unit_kerja_id])->all(),
                                 ];
+                                if ($isSnpFollowUp) {
+                                    $createPayload['round'] = $selectedStage['label'] ?? $typeLabel;
+                                    $createPayload['deadline'] = $selectedStage['dates']['batas'] ?? null;
+                                }
                             @endphp
                             <tr data-isian-butir="{{ $butir->id }}"
-                                @if ($grouped)
+                                @if ($snpLayout)
                                     data-snp-butir-search="{{ $butir->id_butir_snp.' '.app(\App\Services\SnpButirContent::class)->plain($butir->butir_snp) }}"
                                     x-show="matchesButir($el)"
                                 @endif>
                                 <td class="px-6 py-5 align-top text-sm">
-                                    @if ($isSnpResponse)
-                                        <p class="snp-tanggapan__item-code">{{ $butir->id_butir_snp }}</p>
+                                    @if ($snpLayout)
+                                        <p class="snp-isian-unit__item-code">{{ $butir->id_butir_snp }}</p>
+                                        @if ($isSnpFollowUp && $selectedStage)
+                                            <div class="snp-isian-unit__round">
+                                                <span>{{ $selectedStage['label'] }}</span>
+                                                <span class="snp-workflow-badge" data-status="{{ $selectedStage['read_only'] ? 'arsip' : 'proses' }}">
+                                                    {{ $selectedStage['is_closed'] ? 'Ditutup' : ($selectedStage['is_current'] ? 'Aktif' : 'Riwayat') }}
+                                                </span>
+                                            </div>
+                                        @endif
                                         <x-snp-workflow-preview label="butir">
-                                            <div class="snp-tanggapan__item-text snp-rich-content">{!! app(\App\Services\SnpButirContent::class)->html($butir->butir_snp ?: 'Belum ada isi butir.') !!}</div>
+                                            <div class="snp-isian-unit__item-text snp-rich-content">{!! app(\App\Services\SnpButirContent::class)->html($butir->butir_snp ?: 'Belum ada isi butir.') !!}</div>
                                         </x-snp-workflow-preview>
-                                    @elseif ($grouped)
-                                        <p class="mb-2 font-semibold text-blue-700">{{ $butir->id_butir_snp }}</p>
-                                        <x-butir-preview :content="$butir->butir_snp" :butir-id="$butir->id_butir_snp" :show-read-button="false" />
                                     @else
                                         <p class="font-bold text-blue-700">{{ $butir->record->nomor_surat }}</p>
                                         <p class="mt-2 text-slate-500">{{ $butir->record->perihal_surat }}</p>
-                                        <p class="mt-2 font-semibold">{{ $module === 'snp' ? \App\Services\SnpButirWorkflow::statusLabel($butir->record->status) : \App\Enums\SuratStatus::labelFor($butir->record->status) }}</p>
+                                        <p class="mt-2 font-semibold">{{ \App\Enums\SuratStatus::labelFor($butir->record->status) }}</p>
                                     @endif
-                                    <p @class(['mt-2 text-xs text-slate-500', 'snp-tanggapan__item-stage' => $isSnpResponse])>{{ $selectedStage['label'] ?? $typeLabel }}</p>
-                                    <x-surat-tenggat :record="$butir->record" :butir="$butir" :stage="$butir->record->tahapanProses->firstWhere('id', $state['stage_id'])" :show-label="! $isSnpResponse" />
-                                    @if ($isSnpResponse && ($responseCount = count($selectedStage['items'] ?? [])))
-                                        <p class="snp-tanggapan__item-history">{{ $responseCount }} isian tercatat</p>
+                                    @if (! $isSnpFollowUp || ! $selectedStage)
+                                        <p @class(['mt-2 text-xs text-slate-500', 'snp-isian-unit__item-stage' => $snpLayout])>{{ $selectedStage['label'] ?? $typeLabel }}</p>
+                                    @endif
+                                    <x-surat-tenggat :record="$butir->record" :butir="$butir"
+                                        :stage="$butir->record->tahapanProses->firstWhere('id', $state['stage_id'])"
+                                        :show-label="! $snpLayout || ($isSnpFollowUp && ! $selectedStage)" />
+                                    @if ($snpLayout && ($responseCount = count($selectedStage['items'] ?? [])))
+                                        <p class="snp-isian-unit__item-history">{{ $responseCount }} isian tercatat</p>
                                     @endif
                                 </td>
-                                @unless ($grouped)
+                                @unless ($snpLayout)
                                 <td class="max-w-md px-6 py-5 align-top text-sm">
                                     <p class="mb-2 font-semibold">{{ $butir->{'id_butir_'.$module} }}</p>
                                     <x-butir-preview :content="$butir->{'butir_'.$module}" :butir-id="$butir->{'id_butir_'.$module}" :show-read-button="false" />
                                 </td>
                                 @endunless
                                 <td class="px-6 py-5 align-top text-sm">
-                                    @if ($isSnpResponse)
+                                    @if ($snpLayout)
                                         <p class="snp-workflow-mobile-label">Isian Unit</p>
                                     @endif
                                     @forelse (collect($selectedStage['items'] ?? [])->take(2) as $item)
-                                        <div @class(['mb-3', 'snp-tanggapan__unit' => $isSnpResponse])>
+                                        <div @class(['mb-3', 'snp-isian-unit__unit' => $snpLayout])>
                                             <p class="font-semibold">{{ $item['unit_label'] }}</p>
                                             <p class="mt-1 text-slate-600">{{ \Illuminate\Support\Str::limit($item['isi'], 110) }}</p>
                                             @if ($item['not_compiled'])
@@ -140,27 +170,27 @@
                                         <p class="text-slate-500">{{ $isSnpResponse ? 'Belum ada tanggapan unit.' : 'Belum ada isian unit pada tahap ini.' }}</p>
                                     @endforelse
                                     @if ($state['closed'])
-                                        <p class="mt-2 text-xs font-semibold text-blue-700">Close. Kelengkapan hanya untuk unit yang belum mengisi tahap terakhir.</p>
+                                        <p class="mt-2 text-xs font-semibold text-blue-700">{{ $isSnpFollowUp ? 'Butir ditutup. Unit yang belum mengisi tahap terakhir dapat melengkapi.' : 'Close. Kelengkapan hanya untuk unit yang belum mengisi tahap terakhir.' }}</p>
                                     @endif
                                     @if ($state['needs_reconciliation'])
                                         <p class="mt-2 text-xs text-amber-800">Riwayat perlu rekonsiliasi sebelum pengisian.</p>
                                     @elseif (! $state['is_current'])
-                                        <p class="mt-2 text-xs text-slate-500">Riwayat terkunci. Pengisian mengikuti tahap aktif surat.</p>
+                                        <p class="mt-2 text-xs text-slate-500">{{ $isSnpFollowUp ? 'Riwayat terkunci. Pengisian mengikuti tahap aktif butir.' : 'Riwayat terkunci. Pengisian mengikuti tahap aktif surat.' }}</p>
                                     @endif
                                 </td>
-                                <td @class(['px-6 py-5 align-top', 'space-y-2' => ! $isSnpResponse])>
-                                    @if ($isSnpResponse)<div class="snp-tanggapan__actions">@endif
+                                <td @class(['px-6 py-5 align-top', 'space-y-2' => ! $snpLayout])>
+                                    @if ($snpLayout)<div class="snp-isian-unit__actions">@endif
                                     <button type="button" data-isian-detail="{{ $butir->id }}" @click="openDetail(@js($state['detail']))"
-                                        @class(['snp-workflow-button snp-tanggapan__action snp-tanggapan__action--detail' => $isSnpResponse, 'rounded-xl bg-green-600 px-4 py-2 text-sm font-semibold text-white' => ! $isSnpResponse])>Detail</button>
+                                        @class(['snp-workflow-button snp-isian-unit__action snp-isian-unit__action--detail' => $snpLayout, 'rounded-xl bg-green-600 px-4 py-2 text-sm font-semibold text-white' => ! $snpLayout])>Detail</button>
                                     @if ($state['available_pics']->isNotEmpty())
                                         <button type="button" data-beri-isian="{{ $butir->id }}" @click="openCreate(@js($createPayload))"
-                                            @class(['snp-workflow-button snp-tanggapan__action snp-tanggapan__action--create' => $isSnpResponse, 'rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white' => ! $isSnpResponse])>{{ $actionLabel }}</button>
+                                            @class(['snp-workflow-button snp-isian-unit__action snp-isian-unit__action--create' => $snpLayout, 'rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white' => ! $snpLayout])>{{ $actionLabel }}</button>
                                     @endif
-                                    @if ($isSnpResponse)</div>@endif
+                                    @if ($snpLayout)</div>@endif
                                 </td>
                             </tr>
                         @empty
-                            <tr><td colspan="{{ $grouped ? 3 : 4 }}" class="px-6 py-10 text-center text-sm text-slate-500">
+                            <tr><td colspan="{{ $snpLayout ? 3 : 4 }}" class="px-6 py-10 text-center text-sm text-slate-500">
                                 {{ $type === \App\Enums\TahapProses::TindakLanjut ? 'Belum ada putaran Tindak Lanjut yang tersedia.' : 'Belum ada butir yang tersedia.' }}
                             </td></tr>
                         @endforelse
@@ -169,26 +199,32 @@
             </div>
             </x-snp-surat-card>
             @endforeach
-            @unless ($grouped)
+            @unless ($snpLayout)
                 <div class="border-t border-slate-100 px-6 py-4">{{ $entries->links() }}</div>
             @endunless
         </div>
         </x-snp-surat-list>
 
         <div data-isian-create-modal x-show="createOpen" x-transition.opacity style="display: none;"
-            @if ($isSnpResponse) x-snp-workflow-modal="createOpen" @endif
+            @if ($snpLayout) x-snp-workflow-modal="createOpen" @endif
             class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/60 px-4 py-8">
             <div @click.outside="createOpen = false" class="w-full max-w-2xl rounded-2xl bg-white p-6 shadow-2xl"
-                @if ($isSnpResponse) role="dialog" aria-modal="true" aria-labelledby="snp-create-response-title" @endif>
+                @if ($snpLayout) role="dialog" aria-modal="true" aria-labelledby="snp-create-response-title" @endif>
                 <div class="flex items-start justify-between">
-                    <h2 class="text-xl font-bold text-slate-800" @if ($isSnpResponse) id="snp-create-response-title" @endif>{{ $actionLabel }} {{ strtoupper($module) }}</h2>
+                    <h2 class="text-xl font-bold text-slate-800" @if ($snpLayout) id="snp-create-response-title" @endif>{{ $actionLabel }} {{ strtoupper($module) }}</h2>
                     <button type="button" @click="createOpen = false" class="rounded-lg px-3 py-1" aria-label="Tutup"
-                        @if ($isSnpResponse) data-snp-modal-close @endif>✕</button>
+                        @if ($snpLayout) data-snp-modal-close @endif>✕</button>
                 </div>
                 <p class="mt-2 text-sm text-slate-500" x-text="createButir?.nomor_surat"></p>
+                @if ($isSnpFollowUp)
+                    <div class="snp-isian-unit__round-context" data-isian-round-context>
+                        <p class="font-semibold" x-text="createButir?.round"></p>
+                        <p x-text="createButir?.deadline ? 'Batas pengisian ' + createButir.deadline : 'Tanggal batas pengisian belum terverifikasi.'"></p>
+                    </div>
+                @endif
                 <x-butir-preview class="mt-4" content-expression="createButir?.butir_content" id-expression="createButir?.butir_key" :expanded="true" :show-read-button="false" />
                 <form method="POST" enctype="multipart/form-data" :action="createButir?.post_url" class="mt-5 space-y-4" data-isian-create
-                    @if ($isSnpResponse)
+                    @if ($snpLayout)
                         @submit="createSaving = true; $dispatch('snp-surat-submitting')" :aria-busy="createSaving"
                     @endif>
                     @csrf
@@ -233,28 +269,28 @@
                     <div class="flex justify-end gap-3">
                         <button type="button" @click="createOpen = false" class="rounded-xl border px-4 py-2">Batal</button>
                         <button type="submit" class="rounded-xl bg-blue-600 px-4 py-2 font-semibold text-white"
-                            @if ($isSnpResponse) :disabled="createSaving" x-text="createSaving ? 'Menyimpan…' : 'Simpan'" @endif>Simpan</button>
+                            @if ($snpLayout) :disabled="createSaving" x-text="createSaving ? 'Menyimpan…' : 'Simpan'" @endif>Simpan</button>
                     </div>
                 </form>
             </div>
         </div>
 
         <div data-isian-detail-modal x-show="detailOpen" x-transition.opacity style="display: none;"
-            @if ($isSnpResponse) x-snp-workflow-modal="detailOpen" @endif
+            @if ($snpLayout) x-snp-workflow-modal="detailOpen" @endif
             class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/60 px-4 py-8">
             <div @click.outside="detailOpen = false" class="w-full max-w-6xl rounded-2xl bg-white p-6 shadow-2xl"
-                @if ($isSnpResponse) role="dialog" :aria-modal="!editOpen" :inert="editOpen" aria-labelledby="snp-detail-response-title" @endif>
+                @if ($snpLayout) role="dialog" :aria-modal="!editOpen" :inert="editOpen" aria-labelledby="snp-detail-response-title" @endif>
                 <div class="flex items-start justify-between">
-                    <div><h2 class="text-xl font-bold text-slate-800" @if ($isSnpResponse) id="snp-detail-response-title" @endif>Detail {{ $typeLabel }} {{ strtoupper($module) }}</h2><p class="mt-2 text-sm text-slate-500" x-text="detail?.nomor_surat"></p></div>
+                    <div><h2 class="text-xl font-bold text-slate-800" @if ($snpLayout) id="snp-detail-response-title" @endif>Detail {{ $typeLabel }} {{ strtoupper($module) }}</h2><p class="mt-2 text-sm text-slate-500" x-text="detail?.nomor_surat"></p></div>
                     <button type="button" @click="detailOpen = false" class="rounded-lg px-3 py-1" aria-label="Tutup"
-                        @if ($isSnpResponse) data-snp-modal-close @endif>✕</button>
+                        @if ($snpLayout) data-snp-modal-close @endif>✕</button>
                 </div>
                 <div class="mt-5 max-h-[70vh] space-y-5 overflow-y-auto">
                     <x-butir-preview content-expression="detail?.butir_content" id-expression="detail?.butir_key" :expanded="true" :show-read-button="false" />
                     <label class="block text-sm font-semibold text-slate-700">Tahap / Putaran
                         <select data-isian-stage x-model="stageIndex" @change="unitIndex = 0" class="mt-2 w-full max-w-full rounded-xl border-slate-300 sm:w-auto">
                             <template x-for="(stage, index) in (detail?.stages ?? [])" :key="stage.id ?? 'awal'">
-                                <option :value="index" x-text="stage.label + (stage.is_closed ? ' (Close)' : (stage.is_current ? ' (Aktif)' : ' (Riwayat)'))"></option>
+                                <option :value="index" x-text="stage.label + (stage.is_closed ? '{{ $isSnpFollowUp ? ' (Ditutup)' : ' (Close)' }}' : (stage.is_current ? ' (Aktif)' : ' (Riwayat)'))"></option>
                             </template>
                         </select>
                     </label>
@@ -323,14 +359,17 @@
         </div>
 
         <div data-isian-edit-modal x-show="editOpen" x-transition.opacity style="display: none;"
-            @if ($isSnpResponse) x-snp-workflow-modal="editOpen" @endif
+            @if ($snpLayout) x-snp-workflow-modal="editOpen" @endif
             class="fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto bg-slate-900/60 px-4 py-8">
             <div @click.outside="editOpen = false" class="w-full max-w-2xl rounded-2xl bg-white p-6 shadow-2xl"
-                @if ($isSnpResponse) role="dialog" aria-modal="true" aria-labelledby="snp-edit-response-title" @endif>
-                <h2 class="text-xl font-bold text-slate-800" @if ($isSnpResponse) id="snp-edit-response-title" @endif>Edit {{ $typeLabel }} melalui Detail</h2>
+                @if ($snpLayout) role="dialog" aria-modal="true" aria-labelledby="snp-edit-response-title" @endif>
+                <h2 class="text-xl font-bold text-slate-800" @if ($snpLayout) id="snp-edit-response-title" @endif>Edit {{ $typeLabel }} melalui Detail</h2>
                 <p class="mt-2 text-sm text-slate-500" x-text="editEntry.unit_label"></p>
+                @if ($isSnpFollowUp)
+                    <p class="mt-1 text-sm font-medium text-slate-700" x-text="selectedStage?.label"></p>
+                @endif
                 <form data-isian-edit method="POST" enctype="multipart/form-data" :action="editEntry.update_url" class="mt-5 space-y-4"
-                    @if ($isSnpResponse)
+                    @if ($snpLayout)
                         @submit="editSaving = true; $dispatch('snp-surat-submitting')" :aria-busy="editSaving"
                     @endif>
                     @csrf
@@ -360,9 +399,9 @@
                     @endif
                     <div class="flex justify-end gap-3">
                         <button type="button" @click="editOpen = false" class="rounded-xl border px-4 py-2"
-                            @if ($isSnpResponse) data-snp-modal-close @endif>Batal</button>
+                            @if ($snpLayout) data-snp-modal-close @endif>Batal</button>
                         <button type="submit" class="rounded-xl bg-blue-600 px-4 py-2 font-semibold text-white"
-                            @if ($isSnpResponse) :disabled="editSaving" x-text="editSaving ? 'Menyimpan…' : 'Simpan Perubahan'" @endif>Simpan Perubahan</button>
+                            @if ($snpLayout) :disabled="editSaving" x-text="editSaving ? 'Menyimpan…' : 'Simpan Perubahan'" @endif>Simpan Perubahan</button>
                     </div>
                 </form>
             </div>

@@ -144,13 +144,19 @@ test('SNP A, B dan C menempuh jumlah putaran berbeda melalui formulir aktif', fu
     $b2 = $b->fresh()->tahapAktif;
     expect($b2->nomor_putaran)->toBe(2)->and($c->fresh()->tahap_aktif_id)->toBe($c1->id)
         ->and($b2->putaranAsal->nomor_surat_direksi)->toBe('DIR/PUTARAN/'.$reviewB1->id);
+    $this->get(route('snp.tindak-lanjut.index'))->assertOk()
+        ->assertSee('Tindak Lanjut Putaran 1')->assertSee('Tindak Lanjut Putaran 2')
+        ->assertSee('0 dari 2 butir terisi');
     snpWorkflowDecide($actor, snpWorkflowCompile($actor, $c, $c1), 'tidak_dapat_ditindaklanjuti');
     expect($record->fresh()->status)->toBe('proses');
+    $this->get(route('snp.tindak-lanjut.index'))->assertOk()
+        ->assertSee('Ditutup')->assertSee('0 dari 1 butir terisi');
 
     $last = snpWorkflowCompile($actor, $b, $b2);
     snpWorkflowDecide($actor, $last, 'tindak_lanjut_sesuai');
     expect($record->fresh()->status)->toBe('selesai')->and($record->fresh()->closed_review_id)->toBe($last->id)
         ->and($a->reviews()->count())->toBe(1)->and($b->reviews()->count())->toBe(3)->and($c->reviews()->count())->toBe(2);
+    $this->get(route('snp.tindak-lanjut.index'))->assertOk()->assertSee('Tidak ada putaran aktif');
     $this->get(route('snp.perekaman', ['status' => 'selesai']))->assertOk()->assertSee('Selesai')->assertSee($record->nomor_surat);
     expect(app(WorkflowReadinessService::class)->inspect(['snp'])['modules']['snp']['issues'])->toBe([]);
 });
