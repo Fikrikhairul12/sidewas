@@ -29,6 +29,18 @@
         @case('refresh')
             <path d="M20 7v5h-5M4 17v-5h5M5 9a7.5 7.5 0 0 1 13-3l2 3m-16 6 2 3a7.5 7.5 0 0 0 13-3" />
             @break
+        @case('filter')
+            <path d="M4 5h16l-6 7v5l-4 2v-7L4 5Z" />
+            @break
+        @case('clock')
+            <circle cx="12" cy="12" r="8" /><path d="M12 8v4l3 2" />
+            @break
+        @case('check')
+            <circle cx="12" cy="12" r="8" /><path d="m8.8 12 2.1 2.1 4.4-4.4" />
+            @break
+        @case('bell')
+            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0" />
+            @break
         @case('close')
             <path d="m6 6 12 12M18 6 6 18" />
             @break

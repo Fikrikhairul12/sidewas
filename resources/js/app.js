@@ -2,6 +2,7 @@ import './bootstrap';
 import './script';
 import './report-navigation';
 import './dashboard-chart';
+import './statistics-dashboard';
 import './snp-dashboard';
 
 import Alpine from 'alpinejs';

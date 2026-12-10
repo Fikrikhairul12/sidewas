@@ -112,7 +112,7 @@ test('dashboard route uses statistik controller', function (): void {
         ->and($route->getActionName())->toBe(DashboardController::class.'@index');
 });
 
-test('dashboard separates letter and item counts, activities, attention and status choices by workflow', function (): void {
+test('dashboard displays both workflows and shares status counts between cards charts and tables', function (): void {
     setUpWorkflowTestDatabase();
     $this->travelTo(Carbon::parse('2026-12-10 09:30', 'Asia/Jakarta'));
     $actor = workflowUser('super_admin');
@@ -128,80 +128,125 @@ test('dashboard separates letter and item counts, activities, attention and stat
     seedDashboardActivity($actor, 'djsn');
     $rawas = seedDashboardMeeting('rawas', '2026-11-05', '2026-12-05', ['diusulkan_tuntas', 'selesai_tuntas']);
     $ragab = seedDashboardMeeting('ragab', '2026-11-15', '2026-12-15', ['dalam_proses']);
-    seedDashboardMeeting('eksternal', '2026-03-21', '2026-12-18', ['terbit']);
+    seedDashboardMeeting('eksternal', '2026-03-21', '2026-12-28', ['terbit']);
     DB::connection('mysql_rawas')->table('tb_butir_pic')->insert(['id_butir_rawas' => $rawas.'.1', 'unit_kerja_id' => 1]);
 
-    $letters = $this->actingAs($actor)->get(route('dashboard'))
+    $response = $this->actingAs($actor)->get(route('dashboard'))
         ->assertOk()
-        ->assertSee('SNP dan DJSN')
-        ->assertSee('Rawas, Ragab, dan Rapat Eksternal')
-        ->assertSee('Distribusi Status Surat')
+        ->assertSeeInOrder([
+            'Statistik Pengawasan', 'Filter statistik', 'Pengawasan SNP dan DJSN', 'Distribusi Status Surat',
+            'Pengawasan Rawas, Ragab, dan Rapat Eksternal', 'Distribusi Status Butir',
+            'Tindak Lanjut yang Perlu Perhatian', 'Aktivitas Terbaru',
+        ])
+        ->assertDontSee('aria-label="Alur pengawasan"', false)
         ->assertSee('aria-label="Jumlah surat menurut status dan modul"', false)
-        ->assertSee('data-chart-module="snp"', false)
-        ->assertSee('data-chart-module="djsn"', false)
-        ->assertDontSee('data-chart-module="rawas"', false)
-        ->assertSee('1 surat')
-        ->assertSee('2 butir tercatat')
+        ->assertSee('aria-label="Jumlah butir menurut status dan modul"', false)
+        ->assertSee('3 butir tercatat')
         ->assertSee('Aktivitas untuk snp')
         ->assertSee('Aktivitas untuk djsn')
-        ->assertDontSee('Aktivitas untuk rawas')
-        ->assertDontSee('value="diusulkan_tuntas"', false);
-    expect($letters->viewData('moduleStats')->keys()->all())->toBe(['snp', 'djsn'])
-        ->and($letters->viewData('attentionRows')->pluck('type_code')->unique()->diff(['snp', 'djsn']))->toBeEmpty();
-
-    $meetings = $this->get(route('dashboard', ['alur' => 'butir']))
-        ->assertOk()
-        ->assertSee('Distribusi Status Butir')
-        ->assertSee('aria-label="Jumlah butir menurut status dan modul"', false)
-        ->assertSee('Diusulkan Tuntas · 1 butir')
-        ->assertSee('Selesai Tuntas · 1 butir')
-        ->assertSee('2 butir')
-        ->assertSee('50,0% selesai tuntas')
         ->assertSee('Aktivitas untuk rawas')
         ->assertSee('Aktivitas untuk ragab')
         ->assertSee('Aktivitas untuk eksternal')
-        ->assertDontSee('Aktivitas untuk snp')
-        ->assertSee('value="diusulkan_tuntas"', false)
-        ->assertDontSee('value="belum_ditindaklanjuti"', false)
+        ->assertSee('Pembaruan surat dan butir terakhir')
         ->assertSee('Lewat tenggat')
+        ->assertSee('Mendekati tenggat')
         ->assertSee('Belum ada email PIC aktif untuk butir ini.')
         ->assertSee('href="https://mail.google.com/mail/?view=cm', false);
 
-    expect($meetings->viewData('moduleStats')->keys()->all())->toBe(['rawas', 'ragab', 'eksternal'])
-        ->and($meetings->viewData('statusDistribution')->keys()->all())->toBe(['terbit', 'dalam_proses', 'diusulkan_tuntas', 'selesai_tuntas'])
-        ->and($meetings->viewData('attentionRows')->firstWhere('id', $rawas)['overdue'])->toBeTrue()
-        ->and($meetings->viewData('attentionRows')->firstWhere('id', $ragab)['overdue'])->toBeFalse();
+    $sections = $response->viewData('sections');
+    expect($sections->keys()->all())->toBe(['surat', 'butir'])
+        ->and($sections['surat']['modules']->keys()->all())->toBe(['snp', 'djsn'])
+        ->and($sections['surat']['total'])->toBe(2)
+        ->and($sections['surat']['items'])->toBe(3)
+        ->and($sections['butir']['modules']->keys()->all())->toBe(['rawas', 'ragab', 'eksternal'])
+        ->and($sections['butir']['total'])->toBe(4)
+        ->and($sections['butir']['complete'])->toBe(1)
+        ->and($sections['butir']['progress'])->toBe(25.0)
+        ->and($sections['butir']['overdue_items'])->toBe(1)
+        ->and($response->viewData('attentionRows')->firstWhere('id', $rawas)['deadline_state'])->toBe('overdue')
+        ->and($response->viewData('attentionRows')->firstWhere('id', $ragab)['deadline_state'])->toBe('soon');
+
+    $document = new DOMDocument;
+    $document->loadHTML('<?xml encoding="UTF-8">'.$response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+    $xpath = new DOMXPath($document);
+    foreach ($sections as $workflow => $summary) {
+        $node = $xpath->query('//section[@data-statistics-workflow="'.$workflow.'"]')->item(0);
+        $chart = json_decode($xpath->query('.//script[@data-statistics-chart-data]', $node)->item(0)->textContent, true);
+        $tableTotals = array_map(fn (DOMNode $cell): int => (int) trim($cell->textContent), iterator_to_array($xpath->query('.//tfoot//td', $node)));
+        expect(array_column($chart['rows'], 'total'))->toBe($tableTotals)
+            ->and(array_sum(array_column($chart['statuses'], 'count')))->toBe($summary['total'])
+            ->and($chart['statuses'])->toBe($summary['distribution']->all());
+    }
+});
+
+test('dashboard filters each status independently and applies the shared filters to stats and attention', function (): void {
+    setUpWorkflowTestDatabase();
+    $this->travelTo(Carbon::parse('2026-12-10 09:30', 'Asia/Jakarta'));
+    $actor = workflowUser('super_admin');
+    $letter = workflowButir('snp')->record;
+    DB::connection('mysql_snp')->table('tb_record')->where('id', $letter->id)->update(['status' => 'tuntas']);
+    workflowButir('djsn');
+    foreach (['rawas', 'ragab', 'eksternal'] as $module) {
+        setUpDashboardMeetingDatabase($module);
+        seedDashboardActivity($actor, $module);
+    }
+
+    $rawas = seedDashboardMeeting('rawas', '2026-11-05', '2026-12-05', ['diusulkan_tuntas', 'selesai_tuntas']);
+    seedDashboardMeeting('ragab', '2026-11-15', '2026-12-15', ['dalam_proses']);
+    seedDashboardMeeting('eksternal', '2026-03-21', '2026-04-20', ['terbit']);
+    DB::connection('mysql_rawas')->table('tb_butir_pic')->insert(['id_butir_rawas' => $rawas.'.1', 'unit_kerja_id' => 1]);
+
+    $both = $this->actingAs($actor)->get(route('dashboard', [
+        'interval_bulan' => '10-12', 'status_surat' => 'tuntas', 'status_butir' => 'diusulkan_tuntas', 'unit_kerja_id' => 1,
+    ]))->assertOk();
+
+    expect($both->viewData('sections')['surat']['total'])->toBe(1)
+        ->and($both->viewData('sections')['surat']['progress'])->toBe(100.0)
+        ->and($both->viewData('sections')['butir']['total'])->toBe(1)
+        ->and($both->viewData('sections')['butir']['modules']['eksternal']['total_surat'])->toBe(0)
+        ->and($both->viewData('attentionRows')->pluck('id')->all())->toBe([$rawas]);
+
+    $onlyLetterStatus = $this->get(route('dashboard', ['status_surat' => 'tuntas']))->assertOk();
+    expect($onlyLetterStatus->viewData('sections')['surat']['total'])->toBe(1)
+        ->and($onlyLetterStatus->viewData('sections')['butir']['total'])->toBe(4);
+
+    $onlyItemStatus = $this->get(route('dashboard', ['status_butir' => 'diusulkan_tuntas']))->assertOk();
+    expect($onlyItemStatus->viewData('sections')['surat']['total'])->toBe(2)
+        ->and($onlyItemStatus->viewData('sections')['butir']['total'])->toBe(1);
 
     $filtered = $this->get(route('dashboard', [
         'jenis_rapat' => 'rawas', 'interval_bulan' => '10-12', 'status' => 'diusulkan_tuntas', 'unit_kerja_id' => 1,
-    ]))
-        ->assertOk()
-        ->assertSee('Distribusi Status Butir')
+    ]))->assertOk()
+        ->assertSee('Pengawasan SNP dan DJSN')
+        ->assertSee('Tidak ada modul dalam bagian ini yang cocok dengan pilihan modul.')
         ->assertSee('Aktivitas untuk rawas')
-        ->assertDontSee('Aktivitas untuk ragab')
-        ->assertDontSee('data-chart-module="ragab"', false);
-    expect($filtered->viewData('attentionRows')->pluck('id')->all())->toBe([$rawas])
-        ->and($filtered->viewData('moduleStats')['rawas']['total_butir'])->toBe(1);
+        ->assertDontSee('Aktivitas untuk ragab');
+
+    expect($filtered->viewData('sections')['surat']['modules'])->toBeEmpty()
+        ->and($filtered->viewData('attentionRows')->pluck('id')->all())->toBe([$rawas]);
 
     $document = new DOMDocument;
     $document->loadHTML('<?xml encoding="UTF-8">'.$filtered->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
     $xpath = new DOMXPath($document);
-    foreach ($filtered->viewData('filters') as $name => $value) {
-        expect($xpath->query('//select[@name="'.$name.'"]/option[@selected]')->item(0)->getAttribute('value'))->toBe((string) $value);
-    }
-    $otherTab = parse_url($xpath->query('//nav/a[1]')->item(0)->getAttribute('href'), PHP_URL_QUERY);
-    parse_str($otherTab, $tabQuery);
-    expect($tabQuery)->toBe(['alur' => 'surat', 'interval_bulan' => '10-12', 'unit_kerja_id' => '1']);
+    $refresh = parse_url($xpath->query('//a[@data-statistics-action="refresh"]')->item(0)->getAttribute('href'), PHP_URL_QUERY);
+    parse_str($refresh, $refreshFilters);
+    expect($refreshFilters)->toBe([
+        'jenis_rapat' => 'rawas', 'interval_bulan' => '10-12', 'unit_kerja_id' => '1', 'status_butir' => 'diusulkan_tuntas',
+    ]);
 
-    $empty = $this->get(route('dashboard', ['jenis_rapat' => 'rawas', 'status' => 'selesai_tuntas', 'unit_kerja_id' => 1]))
+    $empty = $this->get(route('dashboard', ['jenis_rapat' => 'rawas', 'status_butir' => 'selesai_tuntas', 'unit_kerja_id' => 1]))
         ->assertOk()
+        ->assertSee('Belum ada data')
         ->assertSee('Belum ada butir yang cocok dengan filter.')
-        ->assertSee('Belum ada data yang perlu perhatian.');
+        ->assertSee('Belum ada data yang perlu perhatian.')
+        ->assertDontSee('NaN')
+        ->assertDontSee('Infinity');
     expect($empty->viewData('moduleStats')['rawas']['total_surat'])->toBe(0)
-        ->and($empty->viewData('moduleStats')['rawas']['total_butir'])->toBe(0);
+        ->and($empty->viewData('moduleStats')['rawas']['total_butir'])->toBe(0)
+        ->and($empty->viewData('sections')['butir']['progress'])->toBeNull();
 });
 
-test('dashboard honors module permissions and picks an accessible workflow', function (): void {
+test('dashboard exposes only modules covered by active permissions', function (): void {
     setUpWorkflowTestDatabase();
     setUpDashboardMeetingDatabase('rawas');
     $actor = workflowUser('viewer_rawas');
@@ -209,15 +254,19 @@ test('dashboard honors module permissions and picks an accessible workflow', fun
     DB::table('tb_role_type')->where('name', 'viewer_rawas')->update(['type_id' => $type]);
     seedDashboardActivity($actor, 'snp');
 
-    $response = $this->actingAs($actor)->get(route('dashboard', ['alur' => 'surat', 'jenis_rapat' => 'snp']))
-        ->assertOk()
+    $response = $this->actingAs($actor)->get(route('dashboard', [
+        'alur' => 'surat', 'jenis_rapat' => 'snp', 'status_surat' => 'draft',
+    ]))->assertOk()
+        ->assertSee('Pengawasan Rawas')
         ->assertSee('Distribusi Status Butir')
         ->assertSee('Belum ada aktivitas terbaru.')
         ->assertDontSee('SNP')
-        ->assertDontSee('Rapat Eksternal');
+        ->assertDontSee('Rapat Eksternal')
+        ->assertDontSee('name="status_surat"', false);
 
-    expect($response->viewData('workflows')->keys()->all())->toBe(['butir'])
-        ->and($response->viewData('moduleStats')->keys()->all())->toBe(['rawas']);
+    expect($response->viewData('sections')->keys()->all())->toBe(['butir'])
+        ->and($response->viewData('moduleStats')->keys()->all())->toBe(['rawas'])
+        ->and($response->viewData('filterQuery'))->toBe([]);
 
     $this->actingAs(workflowUser('viewer_kunjungan'))->get(route('dashboard'))
         ->assertOk()

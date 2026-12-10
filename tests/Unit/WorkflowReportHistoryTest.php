@@ -300,7 +300,7 @@ test('historical Detail retains legacy follow ups and missing units using the fr
 test('dashboard progress attention filters and late completion use the same official letter decisions', function (string $module, string $decision) {
     $butir = reportHistoryFixture($module, $decision);
     DB::connection('mysql_'.$module)->table('tb_record')->where('id', $butir->record->id)->update(['jth_tempo' => '2026-10-01']);
-    $response = $this->get(route('dashboard', ['jenis_rapat' => $module]))->assertOk()->assertSee('100,0% Close')->assertSee('1 surat');
+    $response = $this->get(route('dashboard', ['jenis_rapat' => $module]))->assertOk()->assertSee('100,0%')->assertSeeText('1 surat');
     $stats = $response->viewData('moduleStats')[$module];
     expect($stats['uses_letter_status'])->toBeTrue()->and($stats['progress'])->toBe(100.0)
         ->and($stats['total_surat'])->toBe(1)->and($stats['total_butir'])->toBe(2)
@@ -310,7 +310,7 @@ test('dashboard progress attention filters and late completion use the same offi
     expect($filtered->total())->toBe(1);
     $open = workflowButir($module);
     $open->record->update(['jth_tempo' => '2026-10-01']);
-    $response = $this->get(route('dashboard', ['jenis_rapat' => $module]))->assertOk()->assertSee('50,0% Close');
+    $response = $this->get(route('dashboard', ['jenis_rapat' => $module]))->assertOk()->assertSee('50,0%');
     expect($response->viewData('moduleStats')[$module]['progress'])->toBe(50.0)
         ->and($response->viewData('moduleStats')[$module]['jatuh_tempo'])->toBe(1)
         ->and($response->viewData('attentionRows')->pluck('id')->all())->toBe([$open->{'id_'.$module}]);

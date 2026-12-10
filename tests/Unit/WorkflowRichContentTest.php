@@ -281,9 +281,9 @@ test('initial letter statuses agree across perekaman detail filters reports and 
             ->assertSee('background-color: '.SuratStatus::colorFor($status).'; color: '.SuratStatus::textColorFor($status).';', false);
         $this->get(route('dashboard', ['jenis_rapat' => $module, 'status' => $status]))->assertOk()
             ->assertViewHas('moduleStats', fn ($stats) => $stats[$module]['total_surat'] === 1 && $stats[$module]['status_surat'][$status] === 1)
-            ->assertViewHas('statusDistribution', fn ($distribution) => $distribution->keys()->all() === [$status]
-                && $distribution[$status]['label'] === SuratStatus::labelFor($status))
-            ->assertSee(SuratStatus::labelFor($status).' · 1 surat');
+            ->assertViewHas('sections', fn ($sections) => $sections['surat']['distribution']->keys()->all() === [$status]
+                && $sections['surat']['distribution'][$status]['label'] === SuratStatus::labelFor($status)
+                && $sections['surat']['distribution'][$status]['count'] === 1);
     }
     $this->travelBack();
 })->with(['snp', 'djsn']);
