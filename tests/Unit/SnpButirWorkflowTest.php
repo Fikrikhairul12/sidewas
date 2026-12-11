@@ -567,8 +567,19 @@ test('API Monev menampilkan dan menerima kompilasi tanggapan awal tanpa tahap ak
     expect($butir->fresh()->tahap_aktif_id)->toBeNull();
 
     $url = '/api/v1/monev/snp/butir/'.$butir->id.'/kompilasi';
-    $payload = ['tahap_kompilasi' => 'tanggapan', 'hasil_kompilasi' => 'Kompilasi uji tanpa isian unit'];
+    Storage::fake('local');
+    $imageUrl = $this->post($url.'/gambar', [
+        'tahap_kompilasi' => 'tanggapan',
+        'image' => UploadedFile::fake()->image('hasil.png'),
+    ], ['Accept' => 'application/json'])->assertCreated()->json('url');
+    expect($butir->fresh()->tahap_aktif_id)->toBeNull();
+
+    $payload = [
+        'tahap_kompilasi' => 'tanggapan',
+        'hasil_kompilasi' => '<!--snp-rich:v1--><p>Kompilasi uji tanpa isian unit</p><img src="'.$imageUrl.'" data-width="100">',
+    ];
     $this->postJson($url, $payload)->assertCreated()->assertJsonPath('status', 'dalam_proses_reviu_dewas');
+    expect($butir->kompilasis()->sole()->hasil_kompilasi)->toContain($imageUrl);
     expect($butir->fresh()->tahap_aktif_id)->not->toBeNull();
     $this->getJson($detail)->assertOk()->assertJsonPath('kompilasi.total', 0);
     $this->postJson($url, $payload)->assertUnprocessable();

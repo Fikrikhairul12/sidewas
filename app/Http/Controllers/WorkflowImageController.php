@@ -16,6 +16,16 @@ use Illuminate\Support\Str;
 
 class WorkflowImageController extends Controller
 {
+    public function monevSnpKompilasi(Request $request, SnpButir $butir): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user?->status === 'active' && $user->canCreateSnpKompilasi(), 403);
+        abort_unless(IsianUnitTahapService::enabled($butir->getConnectionName()), 404);
+        $this->assertCompilationRound($request, $butir);
+
+        return $this->store($request, $butir->record?->id, 'snp');
+    }
+
     public function snpKompilasi(Request $request, SnpButir $butir): JsonResponse
     {
         abort_unless($request->user()?->canCreateSnpKompilasi(), 403);

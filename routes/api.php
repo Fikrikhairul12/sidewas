@@ -3,6 +3,7 @@
 use App\Http\Controllers\Snp\MonevSnpController;
 use App\Http\Controllers\Snp\MonevSnpReadController;
 use App\Http\Controllers\Snp\SnpApiController;
+use App\Http\Controllers\WorkflowImageController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1/monev/snp')->middleware(['auth:monev-snp', 'throttle:60,1,monev-snp:', 'cache.headers:private;no_store'])->group(function (): void {
@@ -10,6 +11,8 @@ Route::prefix('v1/monev/snp')->middleware(['auth:monev-snp', 'throttle:60,1,mone
     Route::get('/monitoring', [MonevSnpReadController::class, 'monitoring']);
     Route::get('/detail', [MonevSnpReadController::class, 'detail']);
     Route::post('/butir/{butir}/kompilasi', [MonevSnpController::class, 'store'])->whereNumber('butir');
+    Route::post('/butir/{butir}/kompilasi/gambar', [WorkflowImageController::class, 'monevSnpKompilasi'])
+        ->whereNumber('butir')->middleware('throttle:30,1,monev-snp-image:');
     Route::get('/lampiran/{type}/{id}/{document}', [MonevSnpController::class, 'source'])
         ->whereIn('type', ['surat', 'tanggapan', 'tindak-lanjut'])
         ->whereNumber('id')
