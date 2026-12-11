@@ -17,6 +17,8 @@ Route::prefix('v1/monev/snp')->middleware(['auth:monev-snp', 'throttle:60,1,mone
         ->whereIn('type', ['surat', 'tanggapan', 'tindak-lanjut'])
         ->whereNumber('id')
         ->whereIn('document', ['dokumen', 'dokumen_memo']);
+    Route::get('/kompilasi/{compilation}/gambar/{image}', [MonevSnpReadController::class, 'compilationImage'])
+        ->whereNumber(['compilation', 'image']);
     Route::get('/kompilasi/{id}/lampiran/bahan/{material}', [MonevSnpController::class, 'material'])
         ->whereNumber(['id', 'material']);
     Route::get('/kompilasi/{id}/lampiran/{document}', [MonevSnpController::class, 'compilation'])

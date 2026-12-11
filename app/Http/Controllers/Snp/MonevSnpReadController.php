@@ -8,7 +8,9 @@ use App\Services\MonevSnpReadService;
 use App\Services\SnpDashboard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class MonevSnpReadController extends Controller
 {
@@ -49,6 +51,19 @@ class MonevSnpReadController extends Controller
             'boleh_kompilasi' => $user->canCreateSnpKompilasi(),
             'status_labels' => $labels,
             'tahun' => $years,
+        ]);
+    }
+
+    public function compilationImage(Request $request, MonevSnpReadService $service, int $compilation, int $image): StreamedResponse
+    {
+        $reference = $service->compilationImage($this->reader($request), $compilation, $image);
+        $disk = Storage::disk('local');
+        abort_unless($disk->exists($reference['path']), 404);
+
+        return $disk->response($reference['path'], null, [
+            'Content-Type' => str_ends_with($reference['path'], '.png') ? 'image/png' : 'image/jpeg',
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
         ]);
     }
 

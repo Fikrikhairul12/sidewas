@@ -123,7 +123,7 @@ class MonevSnpReadService
             DB::raw("NULLIF(surat.dokumen_memo, '') IS NOT NULL AS ada_dokumen_memo"),
             'butir.id as butir_id', 'butir.id_butir_snp', 'butir.butir_snp',
             'tahap.id as tahap_id', 'tahap.tahap_proses', 'tahap.nomor_putaran', 'tahap.penugasan_unit',
-            'kompilasi.status as status_kompilasi', 'kompilasi.hasil_kompilasi',
+            'kompilasi.id as kompilasi_id', 'kompilasi.status as status_kompilasi', 'kompilasi.hasil_kompilasi',
             'kompilasi.deliverables as deliverables_kompilasi', 'kompilasi.salinan_konteks',
         ]);
 
@@ -225,6 +225,11 @@ class MonevSnpReadService
             }
 
             $row->butir_snp = $this->plainText($row->butir_snp);
+            $imageContent = $konteks['kompilasi']['isi'] ?? $row->hasil_kompilasi;
+            $images = SnpButirContent::isRich($imageContent) ? app(SnpButirContent::class)->images($imageContent) : [];
+            $row->gambar_kompilasi = collect($images)
+                ->map(fn (array $image, int $index): array => ['index' => $index, 'width' => $image['width']])
+                ->values();
             $row->hasil_kompilasi = $this->plainText($row->hasil_kompilasi);
             $row->deliverables_kompilasi = $this->plainText($row->deliverables_kompilasi);
 
@@ -232,6 +237,24 @@ class MonevSnpReadService
 
             return $row;
         });
+    }
+
+    public function compilationImage(User $user, int $compilation, int $index): array
+    {
+        $query = DB::connection('mysql_snp')->table('tb_kompilasi as kompilasi')
+            ->join('tb_butir_snp as butir', 'butir.id_butir_snp', '=', 'kompilasi.id_butir_snp')
+            ->join('tb_record as surat', 'surat.id_snp', '=', 'butir.id_snp')
+            ->where('kompilasi.id', $compilation);
+        $this->scopeButir($query, $user);
+        $row = $query->first(['surat.id as record_id', 'kompilasi.hasil_kompilasi', 'kompilasi.salinan_konteks']);
+        abort_unless($row, 404);
+
+        $context = json_decode($row->salinan_konteks ?? '', true);
+        $content = $context['kompilasi']['isi'] ?? $row->hasil_kompilasi;
+        $image = app(SnpButirContent::class)->images($content)[$index] ?? null;
+        abort_unless($image && $image['module'] === 'snp' && $image['record_id'] === (int) $row->record_id, 404);
+
+        return $image;
     }
 
     private function whereKompilasiPending(Builder $query): void
