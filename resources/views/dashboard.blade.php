@@ -3,15 +3,30 @@
         $number = fn (int $value): string => number_format($value, 0, ',', '.');
         $percent = fn (float $value): string => number_format($value, 1, ',', '.').'%';
         $loadedAt = $lastUpdatedAt ? \Illuminate\Support\Carbon::parse($lastUpdatedAt, 'Asia/Jakarta') : now('Asia/Jakarta');
+        $today = now('Asia/Jakarta')->locale('id');
     @endphp
 
     <div class="statistics-dashboard" lang="id" data-statistics-dashboard>
+        <header class="statistics-dashboard__surface statistics-dashboard__welcome" data-statistics-welcome>
+            <img class="statistics-dashboard__welcome-logo" src="{{ Vite::asset('resources/js/kunjungan/logo-sidewas.png') }}"
+                alt="SIDEWAS" width="612" height="242">
+            <div class="statistics-dashboard__welcome-copy" data-statistics-welcome-copy>
+                <p class="statistics-dashboard__welcome-label">SISTEM INFORMASI DEWAN PENGAWAS</p>
+                <h1>Selamat Datang</h1>
+                <p class="statistics-dashboard__welcome-description">Pantau perkembangan surat, tindak lanjut, dan aktivitas pengawasan dalam satu sistem yang terintegrasi.</p>
+                <p class="statistics-dashboard__welcome-date">
+                    @include('layouts.sidebar-icon', ['icon' => 'calendar', 'iconClass' => 'h-4 w-4'])
+                    <time datetime="{{ $today->toDateString() }}">{{ $today->translatedFormat('l, j F Y') }}</time>
+                </p>
+            </div>
+        </header>
+
         <header class="statistics-dashboard__heading" data-statistics-reveal>
             <div>
-                <h1>Statistik Pengawasan</h1>
-                <p class="statistics-dashboard__subtitle">Pantau perkembangan surat, tindak lanjut, dan aktivitas pengawasan dalam satu dashboard terintegrasi.</p>
+                <h2>Statistik Pengawasan</h2>
+                <p class="statistics-dashboard__subtitle">Ringkasan perkembangan aktivitas pengawasan.</p>
                 <p class="statistics-dashboard__timestamp">
-                    {{ $lastUpdatedAt ? 'Pembaruan surat dan butir terakhir' : 'Data dimuat' }}
+                    <span>{{ $lastUpdatedAt ? 'Pembaruan surat dan butir terakhir' : 'Data dimuat' }}</span>
                     <time datetime="{{ $loadedAt->toIso8601String() }}">{{ $loadedAt->locale('id')->translatedFormat('j F Y, H:i') }} WIB</time>
                 </p>
             </div>

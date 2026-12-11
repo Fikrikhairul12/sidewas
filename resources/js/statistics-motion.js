@@ -86,11 +86,11 @@ export function createDashboardMotion(dashboard, previous, revealChart) {
         requestFrame();
     }
 
-    function entrance(element, distance, duration, delay, opacity = 0) {
-        if (!element.animate) return;
+    function entrance(element, distance, duration, delay, { opacity = 0, axis = 'Y' } = {}) {
+        if (!element?.animate) return;
         const animation = element.animate([
-            { opacity, transform: `translateY(${distance}px)` },
-            { opacity: 1, transform: 'translateY(0)' },
+            { opacity, transform: `translate${axis}(${distance}px)` },
+            { opacity: 1, transform: `translate${axis}(0)` },
         ], { duration, delay, easing, fill: 'backwards' });
         entrances.add(animation);
         animation.onfinish = () => entrances.delete(animation);
@@ -164,17 +164,27 @@ export function createDashboardMotion(dashboard, previous, revealChart) {
             previous?.activities.get(row.dataset.statisticsActivity) !== activityContent.get(row.dataset.statisticsActivity));
         rows.forEach((row, index) => entrance(row, 6, 350, delay + index * 50));
         if (previous && group.contains(attention) && previous.attention !== attention.innerHTML) {
-            entrance(attention, 0, 200, 0, .72);
+            entrance(attention, 0, 200, 0, { opacity: .72 });
         }
         if (group.matches('[data-statistics-distribution]')) revealChart(group, delay);
     }
 
     if (!reducedMotion.matches) {
+        const welcome = dashboard.querySelector('[data-statistics-welcome]');
+        const showWelcome = !previous && welcome && inViewport(welcome);
+        if (showWelcome) {
+            entrance(welcome, 12, 480, 0);
+            welcome.querySelectorAll('[data-statistics-welcome-copy] > *').forEach((element, index) => {
+                entrance(element, 7, 440, 60 + index * 45);
+            });
+            entrance(welcome.querySelector('img'), 14, 480, 100, { axis: 'X' });
+        }
+
         const pending = new Map();
         let visible = 0;
         for (const group of groups) {
             if (inViewport(group)) {
-                reveal(group, previous ? 0 : Math.min(visible++, 4) * 75);
+                reveal(group, previous ? 0 : (showWelcome ? 200 : 0) + Math.min(visible++, 4) * 75);
             } else {
                 pending.set(group.querySelector(':scope > [data-statistics-trigger]') ?? group, group);
             }

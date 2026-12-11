@@ -118,6 +118,7 @@ test('dashboard displays both workflows and shares status counts between cards c
     setUpWorkflowTestDatabase();
     $this->travelTo(Carbon::parse('2026-12-10 09:30', 'Asia/Jakarta'));
     $actor = workflowUser('super_admin');
+    $actor->update(['email' => 'dashboard-test@bpjsketenagakerjaan.go.id']);
     $snp = workflowButir('snp');
     SnpButir::create(['id_snp' => $snp->id_snp, 'butir_snp' => 'Butir kedua untuk surat yang sama']);
     workflowButir('djsn');
@@ -133,13 +134,23 @@ test('dashboard displays both workflows and shares status counts between cards c
     seedDashboardMeeting('eksternal', '2026-03-21', '2026-12-28', ['terbit']);
     DB::connection('mysql_rawas')->table('tb_butir_pic')->insert(['id_butir_rawas' => $rawas.'.1', 'unit_kerja_id' => 1]);
 
-    $response = $this->actingAs($actor)->get(route('dashboard'))
+    $this->post(route('login'), ['email' => $actor->email, 'password' => 'password'])
+        ->assertRedirect(route('dashboard', absolute: false));
+
+    $response = $this->get(route('dashboard'))
         ->assertOk()
         ->assertSeeInOrder([
-            'Statistik Pengawasan', 'Filter statistik', 'Pengawasan SNP dan DJSN', 'Distribusi Status Surat',
+            'SISTEM INFORMASI DEWAN PENGAWAS', 'Selamat Datang',
+            'Pantau perkembangan surat, tindak lanjut, dan aktivitas pengawasan dalam satu sistem yang terintegrasi.',
+            'Kamis, 10 Desember 2026', 'Statistik Pengawasan', 'Ringkasan perkembangan aktivitas pengawasan.',
+            'Pembaruan surat dan butir terakhir', 'Perbarui', 'Filter statistik',
+            'Pengawasan SNP dan DJSN', 'Distribusi Status Surat',
             'Pengawasan Rawas, Ragab, dan Rapat Eksternal', 'Distribusi Status Butir',
             'Tindak Lanjut yang Perlu Perhatian', 'Aktivitas Terbaru',
         ])
+        ->assertSee('<h1>Selamat Datang</h1>', false)
+        ->assertSee('<h2>Statistik Pengawasan</h2>', false)
+        ->assertSee('<time datetime="2026-12-10">Kamis, 10 Desember 2026</time>', false)
         ->assertDontSee('aria-label="Alur pengawasan"', false)
         ->assertSee('aria-label="Jumlah surat menurut status dan modul"', false)
         ->assertSee('aria-label="Jumlah butir menurut status dan modul"', false)
@@ -149,7 +160,6 @@ test('dashboard displays both workflows and shares status counts between cards c
         ->assertSee('Aktivitas untuk rawas')
         ->assertSee('Aktivitas untuk ragab')
         ->assertSee('Aktivitas untuk eksternal')
-        ->assertSee('Pembaruan surat dan butir terakhir')
         ->assertSee('Lewat tenggat')
         ->assertSee('Mendekati tenggat')
         ->assertSee('Belum ada email PIC aktif untuk butir ini.')
@@ -270,9 +280,12 @@ test('dashboard exposes only modules covered by active permissions', function ()
         ->and($response->viewData('moduleStats')->keys()->all())->toBe(['rawas'])
         ->and($response->viewData('filterQuery'))->toBe([]);
 
+    $this->travelTo(Carbon::parse('2026-12-11 00:01', 'Asia/Jakarta'));
     $this->actingAs(workflowUser('viewer_kunjungan'))->get(route('dashboard'))
         ->assertOk()
+        ->assertSee('<time datetime="2026-12-11">Jumat, 11 Desember 2026</time>', false)
         ->assertSee('Belum ada modul yang dapat Anda akses.')
+        ->assertDontSee('data-statistics-action="refresh"', false)
         ->assertDontSee('Filter statistik');
 });
 

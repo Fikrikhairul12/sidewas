@@ -43,7 +43,101 @@
     outline-offset: 3px;
 }
 
-.statistics-dashboard__heading,
+.statistics-dashboard__surface {
+    min-width: 0;
+    border: 1px solid var(--statistics-line);
+    border-radius: 18px;
+    background: var(--statistics-panel);
+    box-shadow: var(--statistics-shadow);
+}
+
+.statistics-dashboard__welcome {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    grid-template-areas: 'logo' 'copy';
+    align-items: center;
+    overflow: hidden;
+    padding: 6px 16px 14px;
+    background: linear-gradient(112deg, #e7f2fc, #fbfdff 55%, #edf7ed);
+}
+
+.statistics-dashboard__welcome::before {
+    position: absolute;
+    z-index: -1;
+    top: 50%;
+    right: -88px;
+    width: clamp(230px, 38cqi, 470px);
+    aspect-ratio: 1;
+    translate: 0 -50%;
+    border: 1px solid rgb(30 109 143 / .12);
+    border-radius: 50%;
+    box-shadow: 0 0 0 24px rgb(30 109 143 / .045), 0 0 0 49px rgb(30 109 143 / .025);
+    content: '';
+    pointer-events: none;
+}
+
+.statistics-dashboard__welcome-copy { grid-area: copy; min-width: 0; }
+.statistics-dashboard__welcome-logo {
+    grid-area: logo;
+    display: block;
+    width: clamp(146px, 46cqi, 174px);
+    height: auto;
+    margin: 0 0 -4px -20px;
+}
+
+.statistics-dashboard__welcome-label {
+    margin-bottom: 4px;
+    color: var(--statistics-navy);
+    font-size: clamp(10px, 3cqi, 11px);
+    font-weight: 800;
+    letter-spacing: .08em;
+}
+.statistics-dashboard__welcome h1 {
+    font-size: 26px;
+    font-weight: 800;
+    letter-spacing: -.042em;
+    line-height: 1.18;
+}
+.statistics-dashboard__welcome-description {
+    max-width: 55ch;
+    margin-top: 6px;
+    color: var(--statistics-muted);
+    font-size: 13px;
+    text-wrap: balance;
+}
+.statistics-dashboard__welcome-date {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-top: 10px;
+    color: var(--statistics-navy);
+    font-size: 12px;
+    font-weight: 750;
+}
+.statistics-dashboard__welcome-date svg { flex: none; }
+
+@container statistics-dashboard (min-width: 36rem) {
+    .statistics-dashboard__welcome {
+        grid-template-areas: 'copy logo';
+        grid-template-columns: minmax(0, 1fr) auto;
+        min-height: 174px;
+        gap: clamp(16px, 3cqi, 36px);
+        padding: 20px clamp(22px, 3.2cqi, 40px);
+    }
+    .statistics-dashboard__welcome-logo { width: clamp(186px, 25cqi, 250px); margin: 0; }
+    .statistics-dashboard__welcome h1 { font-size: clamp(29px, 3.7cqi, 35px); }
+    .statistics-dashboard__welcome-description { font-size: 14px; }
+    .statistics-dashboard__welcome-date { margin-top: 12px; }
+}
+
+.statistics-dashboard__heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px 12px;
+}
+
 .statistics-dashboard__chart-heading,
 .statistics-dashboard__module-heading {
     display: flex;
@@ -53,26 +147,30 @@
     gap: 8px 16px;
 }
 
-.statistics-dashboard__heading { align-items: center; }
-.statistics-dashboard h1 {
-    font-size: clamp(28px, 3vw, 34px);
-    font-weight: 800;
-    letter-spacing: -.042em;
-    line-height: 1.2;
-}
 .statistics-dashboard :is(h2, h3) { font-weight: 800; letter-spacing: -.023em; }
 .statistics-dashboard h2 { font-size: clamp(17px, 2cqi, 20px); }
+.statistics-dashboard__heading h2 { font-size: clamp(21px, 2.5cqi, 24px); line-height: 1.28; }
 .statistics-dashboard h3 { font-size: 16px; }
 .statistics-dashboard__subtitle { margin-top: 6px; color: var(--statistics-muted); }
-.statistics-dashboard__timestamp { margin-top: 5px; color: var(--statistics-muted); font-size: 12px; }
+.statistics-dashboard__timestamp {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 6px;
+    margin-top: 5px;
+    color: var(--statistics-muted);
+    font-size: 12px;
+}
 .statistics-dashboard__timestamp time { font-weight: 650; }
 
-.statistics-dashboard__surface {
-    min-width: 0;
-    border: 1px solid var(--statistics-line);
-    border-radius: 18px;
-    background: var(--statistics-panel);
-    box-shadow: var(--statistics-shadow);
+@container statistics-dashboard (width < 34rem) {
+    .statistics-dashboard__heading { gap: 3px 12px; }
+    .statistics-dashboard__heading > div { display: contents; }
+    .statistics-dashboard__heading h2 { grid-area: 1 / 1; }
+    .statistics-dashboard__heading .statistics-dashboard__button { grid-area: 1 / 2; }
+    .statistics-dashboard__heading :is(.statistics-dashboard__subtitle, .statistics-dashboard__timestamp) {
+        grid-column: 1 / -1;
+        margin-top: 0;
+    }
 }
 
 .statistics-dashboard__button {

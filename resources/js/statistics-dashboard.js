@@ -3,7 +3,7 @@ import { createDashboardMotion, reducedMotion } from './statistics-motion';
 
 document.addEventListener('DOMContentLoaded', () => {
     let dashboard = document.querySelector('[data-statistics-dashboard]');
-    if (!dashboard?.querySelector('[data-statistics-results]')) return;
+    if (!dashboard) return;
 
     let pendingRequest;
     let charts;
@@ -77,8 +77,9 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    if (matchMedia('(max-width: 600px)').matches && !dashboard.querySelector('.statistics-dashboard__active-filters')) {
-        dashboard.querySelector('[data-statistics-filter-panel]').open = false;
+    const filters = dashboard.querySelector('[data-statistics-filter-panel]');
+    if (filters && matchMedia('(max-width: 600px)').matches && !dashboard.querySelector('.statistics-dashboard__active-filters')) {
+        filters.open = false;
     }
     mount();
 
@@ -87,6 +88,8 @@ document.addEventListener('DOMContentLoaded', () => {
         motion.stop();
         charts.finish();
     });
+
+    if (!dashboard.querySelector('[data-statistics-results]')) return;
 
     document.addEventListener('submit', event => {
         const form = event.target;

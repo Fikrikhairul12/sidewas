@@ -64,6 +64,24 @@ try {
     page.setDefaultTimeout(6500);
     page.on('pageerror', error => errors.push(error.message));
     await page.evaluateOnNewDocument(() => {
+        window.statisticsIntro = [];
+        const animate = Element.prototype.animate;
+        const introParts = Object.entries({
+            welcome: '[data-statistics-welcome]',
+            heading: '[data-statistics-welcome] h1',
+            description: '.statistics-dashboard__welcome-description',
+            logo: '.statistics-dashboard__welcome-logo',
+            statistics: '.statistics-dashboard__heading',
+            filter: '[data-statistics-filter-panel]',
+        });
+        Element.prototype.animate = function (frames, timing) {
+            const part = introParts.find(([, selector]) => this.matches(selector));
+            if (part) {
+                window.statisticsIntro.push({ part: part[0], delay: timing.delay, duration: timing.duration, ...frames[0] });
+            }
+            return animate.call(this, frames, timing);
+        };
+
         window.chartAnimationFrames = [];
         window.statisticsTooltip = '';
         window.statisticsCounts = {};
@@ -115,6 +133,15 @@ try {
     await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.statisticsStarts['surat:total']?.length === 1);
+    const intro = await page.evaluate(() => window.statisticsIntro);
+    assert.deepEqual(intro.map(({ part }) => part).sort(), ['description', 'filter', 'heading', 'logo', 'statistics', 'welcome']);
+    assert.ok(intro.every(({ duration, opacity }) => duration >= 400 && duration <= 600 && opacity === 0));
+    const { welcome, heading, description, logo, statistics, filter } = Object.fromEntries(intro.map(animation => [animation.part, animation]));
+    assert.match(welcome.transform, /translateY\(/);
+    assert.match(logo.transform, /translateX\(/);
+    assert.ok(welcome.delay < heading.delay && heading.delay < description.delay);
+    assert.ok(description.delay < statistics.delay && statistics.delay < filter.delay);
+
     const initial = await page.evaluate(() => window.statisticsStarts['surat:total'][0]);
     assert.equal(initial.value, '0');
     assert.ok(initial.ring);
@@ -214,6 +241,7 @@ try {
     await expectSettled(page);
     assert.equal(await text(page, 'surat:total'), '5');
     assert.equal(await text(page, 'surat:summary:percent'), '100,0%');
+    assert.equal(await page.evaluate(() => window.statisticsIntro.length), intro.length);
     const finalWidth = await page.$eval(total, el => el.getBoundingClientRect().width);
     assert.ok(filterStart.width >= finalWidth, 'Countdown must reserve enough room for the previous value');
     assert.equal(await page.$eval('[data-statistics-progress="snp"] progress', el => el.value), 100);
@@ -231,6 +259,7 @@ try {
     await expectSettled(page);
     assert.equal(await text(page, 'surat:total'), '5');
     assert.equal(await page.evaluate(() => window.statisticsCounts['surat:total']), beforeRefresh);
+    assert.equal(await page.evaluate(() => window.statisticsIntro.length), intro.length);
     failNext = true;
     await page.click('[data-statistics-action="reset"]');
     await page.waitForSelector('[data-statistics-error]:not([hidden])');
@@ -249,14 +278,37 @@ try {
     assert.equal(await text(page, 'butir:total'), '2');
     assert.equal(new URL(page.url()).searchParams.get('status_butir'), 'selesai_tuntas');
 
-    await page.setViewport({ width: 390, height: 800 });
+    await page.setViewport({ width: 320, height: 800 });
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
     assert.equal(await text(page, 'surat:total'), '16');
     assert.equal(await text(page, 'surat:summary:percent'), '31,3%');
     assert.equal(await page.$('[data-statistics-counting]'), null);
-    for (const width of [360, 390, 768, 1024, 1280, 1440]) {
+    assert.deepEqual(await page.evaluate(() => window.statisticsIntro), []);
+    await page.waitForFunction(() => document.querySelector('.statistics-dashboard__welcome-logo').naturalWidth === 612);
+    await page.evaluate(() => document.fonts.ready.then(() => {}));
+    for (const width of [320, 360, 390, 768, 1024, 1280, 1440]) {
         await page.setViewport({ width, height: 800 });
-        assert.ok(await page.$eval('html', el => el.scrollWidth <= el.clientWidth + 1), `Overflow at ${width}px`);
+        await page.waitForFunction(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1, { timeout: 2000 }).catch(error => {
+            throw new Error(`Overflow at ${width}px`, { cause: error });
+        });
+        const layout = await page.$eval('[data-statistics-welcome]', welcome => ({
+            banner: welcome.getBoundingClientRect().toJSON(),
+            logo: welcome.querySelector('img').getBoundingClientRect().toJSON(),
+            copy: welcome.querySelector('[data-statistics-welcome-copy]').getBoundingClientRect().toJSON(),
+            headingTop: welcome.querySelector('h1').getBoundingClientRect().top,
+        }));
+        if (width <= 390) {
+            assert.ok(layout.logo.bottom <= layout.headingTop, `Logo must be above the heading at ${width}px`);
+        } else {
+            assert.ok(layout.logo.left >= layout.copy.right, `Logo must be to the right of the text at ${width}px`);
+            const logoCenter = layout.logo.top + layout.logo.height / 2;
+            const copyCenter = layout.copy.top + layout.copy.height / 2;
+            assert.ok(Math.abs(logoCenter - copyCenter) <= 1, `Logo and text must be vertically aligned at ${width}px`);
+        }
+        if (width >= 1024) {
+            assert.ok(layout.logo.width >= 220 && layout.logo.width <= 260, `Logo width at ${width}px`);
+            assert.ok(layout.banner.height >= 160 && layout.banner.height <= 190, `Banner height at ${width}px`);
+        }
     }
 
     await page.setJavaScriptEnabled(false);
@@ -264,6 +316,7 @@ try {
     assert.equal(await text(page, 'surat:total'), '16');
     assert.equal(await text(page, 'surat:summary:percent'), '31,3%');
     assert.equal(await page.$eval('#tabel-surat', el => el.hidden), false);
+    assert.equal(await page.$eval('.statistics-dashboard__welcome time', el => el.textContent), 'Kamis, 10 Desember 2026');
     assert.deepEqual(errors, []);
 } finally {
     await browser?.close();

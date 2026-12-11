@@ -35,6 +35,10 @@
         @case('clock')
             <circle cx="12" cy="12" r="8" /><path d="M12 8v4l3 2" />
             @break
+        @case('calendar')
+            <rect x="3.5" y="5.5" width="17" height="15" rx="2.5" />
+            <path d="M8 3.5v4m8-4v4M3.5 10h17" />
+            @break
         @case('check')
             <circle cx="12" cy="12" r="8" /><path d="m8.8 12 2.1 2.1 4.4-4.4" />
             @break
