@@ -128,6 +128,16 @@ class MonevSnpReadTest extends TestCase
                 return false;
             }
 
+            public function canAccessSnpReview(): bool
+            {
+                return false;
+            }
+
+            public function canAccessSnpKompilasi(): bool
+            {
+                return false;
+            }
+
             public function unitKerjaIds(): array
             {
                 return [1];
@@ -143,8 +153,10 @@ class MonevSnpReadTest extends TestCase
         $this->assertSame(1, $service->countSnpCompilationsDueSoon($user));
         $db->table('tb_surat_tahap')->where('id', 11)->update(['jatuh_tempo' => now('Asia/Jakarta')->addDays(14)->toDateString()]);
         $this->assertSame(1, $service->countSnpCompilationsDueSoon($user));
+        $this->assertSame([11], $service->paginateKompilasiSnp($user, ['status' => 'jatuh_tempo_14_hari'])->pluck('tahap_id')->all());
         $db->table('tb_surat_tahap')->where('id', 11)->update(['jatuh_tempo' => now('Asia/Jakarta')->addDays(15)->toDateString()]);
         $this->assertSame(0, $service->countSnpCompilationsDueSoon($user));
+        $this->assertSame(0, $service->paginateKompilasiSnp($user, ['status' => 'jatuh_tempo_14_hari'])->total());
         $db->table('tb_surat_tahap')->where('id', 11)->update(['jatuh_tempo' => $today]);
         $this->assertSame([11, 10], $service->paginateKompilasiSnp($user)->pluck('tahap_id')->all());
         $this->assertSame([10], $service->paginateKompilasiSnp($user, ['status' => 'review_dewas'])->pluck('tahap_id')->all());

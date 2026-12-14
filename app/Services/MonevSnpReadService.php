@@ -60,15 +60,23 @@ class MonevSnpReadService
 
     public function countSnpCompilationsDueSoon(User $user): int
     {
-        $today = now('Asia/Jakarta')->startOfDay();
         $perButir = $this->usesSnpButirStages();
         $query = $this->snpCompilationQuery($perButir);
         $this->scopeButir($query, $user);
         $this->whereActiveSnpStage($query, $perButir);
 
-        return $query
+        $this->whereDueSoon($query, $this->isianUnitSnp());
+
+        return $query->distinct()->count('surat.id');
+    }
+
+    private function whereDueSoon(Builder $query, Builder $isian): void
+    {
+        $today = now('Asia/Jakarta')->startOfDay();
+
+        $query
             ->whereExists(fn (Builder $source) => $source->selectRaw('1')
-                ->fromSub($this->isianUnitSnp(), 'isian')
+                ->fromSub($isian, 'isian')
                 ->whereColumn('isian.tahap_id', 'tahap.id')
                 ->whereColumn('isian.butir_key', 'butir.id_butir_snp')
                 ->whereColumn('isian.tahap_proses', 'tahap.tahap_proses'))
@@ -76,9 +84,7 @@ class MonevSnpReadService
             ->whereNotNull('tahap.tanggal_ditetapkan_at')
             ->where('tahap.jatuh_tempo', '>=', $today->toDateString())
             ->where('tahap.jatuh_tempo', '<', $today->copy()->addDays(15)->toDateString())
-            ->where($this->whereKompilasiPending(...))
-            ->distinct()
-            ->count('surat.id');
+            ->where($this->whereKompilasiPending(...));
     }
 
     private function scopeButir(Builder $query, User $user): void
@@ -155,7 +161,7 @@ class MonevSnpReadService
             });
 
             $initialIds = array_keys($compileStages, null, true);
-            if ($initialIds !== [] && ! in_array($filters['status'] ?? null, ['review_dewas', 'tl_direksi', 'tuntas'], true)) {
+            if ($initialIds !== [] && ! in_array($filters['status'] ?? null, ['review_dewas', 'tl_direksi', 'tuntas', 'jatuh_tempo_14_hari'], true)) {
                 $initial = $this->snpCompilationQuery($perButir, initial: true)->whereIn('butir.id', $initialIds)
                     ->select($query->columns)->selectRaw("'tanggapan_awal' AS initial_process");
                 $this->filterSnpCompilations($initial, $isian, $filters, $perButir);
@@ -364,9 +370,10 @@ class MonevSnpReadService
                 ->selectRaw('1')->from('tb_butir_pic as pic')
                 ->whereColumn('pic.id_butir_snp', 'butir.id_butir_snp')
                 ->where('pic.jenis_pic', 'komite')->where('pic.komite_id', $filters['komite'])))
-            ->when(isset($filters['status']), function (Builder $query) use ($filters, $perButir): void {
+            ->when(isset($filters['status']), function (Builder $query) use ($filters, $perButir, $isian): void {
                 match ($filters['status']) {
                     'belum_dikompilasi' => $query->where($this->whereKompilasiPending(...)),
+                    'jatuh_tempo_14_hari' => $this->whereDueSoon($query, $isian),
                     'review_dewas' => $query->where('kompilasi.status', 'dalam_proses_reviu_dewas'),
                     'tl_direksi' => $query->where('tahap.tahap_proses', 'tindak_lanjut')
                         ->where($this->whereKompilasiPending(...)),

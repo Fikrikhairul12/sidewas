@@ -33,6 +33,7 @@ class MonevSnpReadController extends Controller
         $labels = [
             'review_dewas' => 'Reviu Dewas', 'tl_direksi' => 'TL Direksi',
             'tuntas' => 'Tuntas', 'belum_dikompilasi' => 'Belum Dikompilasi',
+            'jatuh_tempo_14_hari' => 'Jatuh Tempo 14 Hari',
         ];
         $filters = array_filter($request->validate([
             'direktorat' => ['nullable', 'integer', 'min:1'],
