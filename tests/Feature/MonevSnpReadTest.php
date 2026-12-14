@@ -95,6 +95,11 @@ class MonevSnpReadTest extends TestCase
         DB::connection('mysql')->statement('CREATE TABLE tb_unit_kerja (id INTEGER, nama_unit TEXT, kode_unit TEXT)');
 
         foreach ([
+            'ALTER TABLE tb_tanggapan ADD COLUMN dokumen TEXT',
+            'ALTER TABLE tb_tindak_lanjut ADD COLUMN dokumen TEXT',
+            'ALTER TABLE tb_kompilasi ADD COLUMN dokumen TEXT',
+            'ALTER TABLE tb_kompilasi ADD COLUMN created_by INTEGER',
+            'ALTER TABLE tb_kompilasi ADD COLUMN komite_id INTEGER',
             'ALTER TABLE tb_record ADD COLUMN nomor_surat TEXT',
             'ALTER TABLE tb_record ADD COLUMN tanggal_surat TEXT',
             'ALTER TABLE tb_record ADD COLUMN perihal_surat TEXT',

@@ -8,6 +8,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 class MonevSnpReadService
 {
@@ -124,7 +125,8 @@ class MonevSnpReadService
             'butir.id as butir_id', 'butir.id_butir_snp', 'butir.butir_snp',
             'tahap.id as tahap_id', 'tahap.tahap_proses', 'tahap.nomor_putaran', 'tahap.penugasan_unit',
             'kompilasi.id as kompilasi_id', 'kompilasi.status as status_kompilasi', 'kompilasi.hasil_kompilasi',
-            'kompilasi.deliverables as deliverables_kompilasi', 'kompilasi.salinan_konteks',
+            'kompilasi.deliverables as deliverables_kompilasi', 'kompilasi.salinan_konteks', 'kompilasi.dokumen as dokumen_kompilasi',
+            'kompilasi.created_by as pembuat_kompilasi', 'kompilasi.komite_id as komite_kompilasi',
         ]);
 
         $compileStages = [];
@@ -188,7 +190,14 @@ class MonevSnpReadService
             ->get(['id_butir_snp', 'unit_kerja_id'])
             ->groupBy('id_butir_snp');
 
-        return $daftarKompilasi->through(function (object $row) use ($isianByTahap, $unitSbd, $picByButir, $compileStages): object {
+        $unitIds = $user->canCreateSnpKompilasi() ? array_map('intval', $user->unitKerjaIds()) : [];
+        $butirDenganAksesLampiran = $connection->table('tb_butir_pic')
+            ->whereIn('id_butir_snp', $daftarKompilasi->pluck('id_butir_snp')->unique()->all())
+            ->whereIn('unit_kerja_id', $unitIds)->distinct()->pluck('id_butir_snp')->flip();
+        $committeeIds = $user->canAccessSnpReview() ? array_map('intval', $user->komiteIds()) : [];
+        $canAccessCompilation = $user->canAccessSnpKompilasi();
+
+        return $daftarKompilasi->through(function (object $row) use ($user, $isianByTahap, $unitSbd, $picByButir, $compileStages, $butirDenganAksesLampiran, $committeeIds, $canAccessCompilation): object {
             $row->tahap_proses ??= $row->initial_process ?? null;
             $row->boleh_kompilasi = array_key_exists($row->butir_id, $compileStages)
                 && (string) $compileStages[$row->butir_id] === (string) $row->tahap_id;
@@ -220,6 +229,9 @@ class MonevSnpReadService
                 $unitLokal = $unitSbd->get($unit->unit_kerja_id);
                 $unit->nama = $master['name'] ?? $master['nama'] ?? $unitLokal?->nama_unit ?? 'Unit kerja #'.$unit->unit_kerja_id;
                 $unit->kode = $master['code'] ?? $master['kode'] ?? $unitLokal?->kode_unit;
+                $unit->ada_dokumen = $butirDenganAksesLampiran->has($row->id_butir_snp)
+                    && filled($unit->dokumen) && Storage::disk('public')->exists($unit->dokumen);
+                unset($unit->dokumen);
                 $unit->isi = $this->plainText($unit->isi);
                 $unit->deliverables = $this->plainText($unit->deliverables);
             }
@@ -233,7 +245,12 @@ class MonevSnpReadService
             $row->hasil_kompilasi = $this->plainText($row->hasil_kompilasi);
             $row->deliverables_kompilasi = $this->plainText($row->deliverables_kompilasi);
 
-            unset($row->salinan_konteks, $row->penugasan_unit);
+            $mayDownloadCompilation = ($canAccessCompilation && (int) $row->pembuat_kompilasi === (int) $user->getKey())
+                || in_array((int) $row->komite_kompilasi, $committeeIds, true);
+            $disk = $row->salinan_konteks === null ? 'public' : 'local';
+            $document = $disk === 'public' ? $row->dokumen_kompilasi : data_get($konteks, 'kompilasi.dokumen.path');
+            $row->ada_dokumen_kompilasi = $mayDownloadCompilation && filled($document) && Storage::disk($disk)->exists($document);
+            unset($row->salinan_konteks, $row->penugasan_unit, $row->dokumen_kompilasi, $row->pembuat_kompilasi, $row->komite_kompilasi);
 
             return $row;
         });
@@ -390,14 +407,14 @@ class MonevSnpReadService
             ->where('isian.tabel_sumber', 'tb_tanggapan')
             ->whereColumn('sumber.id_butir_snp', 'isian.butir_key')
             ->whereNull('sumber.submitted_after_close_at')
-            ->selectRaw("isian.tahap_id, isian.butir_key, isian.unit_kerja_id, 'tanggapan_awal' as tahap_proses, sumber.tanggapan as isi, sumber.deliverables, null as jatuh_tempo");
+            ->selectRaw("isian.tahap_id, isian.butir_key, isian.unit_kerja_id, isian.sumber_id, sumber.dokumen, 'tanggapan_awal' as tahap_proses, sumber.tanggapan as isi, sumber.deliverables, null as jatuh_tempo");
 
         return $tanggapan->unionAll($connection->table('tb_isian_unit_tahap as isian')
             ->join('tb_tindak_lanjut as sumber', 'sumber.id', '=', 'isian.sumber_id')
             ->where('isian.tabel_sumber', 'tb_tindak_lanjut')
             ->whereColumn('sumber.id_butir_snp', 'isian.butir_key')
             ->whereNull('sumber.submitted_after_close_at')
-            ->selectRaw("isian.tahap_id, isian.butir_key, isian.unit_kerja_id, 'tindak_lanjut' as tahap_proses, sumber.tindak_lanjut as isi, sumber.deliverables, sumber.jth_tempo as jatuh_tempo"));
+            ->selectRaw("isian.tahap_id, isian.butir_key, isian.unit_kerja_id, isian.sumber_id, sumber.dokumen, 'tindak_lanjut' as tahap_proses, sumber.tindak_lanjut as isi, sumber.deliverables, sumber.jth_tempo as jatuh_tempo"));
     }
 
     private function plainText(?string $value): string
