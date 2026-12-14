@@ -41,4 +41,11 @@ return [
         'redirect' => env('GOOGLE_REDIRECT_URI'),
     ],
 
+    'monev_sbd' => [
+        'login_url' => env('MONEV_SBD_LOGIN_URL'),
+        'sso_start' => env('MONEV_SBD_SSO_START'),
+        'sso_callback' => env('MONEV_SBD_SSO_CALLBACK'),
+        'sso_secret' => env('MONEV_SSO_SECRET'),
+    ],
+
 ];

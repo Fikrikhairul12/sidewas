@@ -40,6 +40,7 @@ use App\Http\Controllers\ReviuPutaranController;
 use App\Http\Controllers\Snp\ArsipSnpController;
 use App\Http\Controllers\Snp\DashboardSnpController;
 use App\Http\Controllers\Snp\KompilasiSnpController;
+use App\Http\Controllers\Snp\MonevSsoController;
 use App\Http\Controllers\Snp\PerekamanSnpController;
 use App\Http\Controllers\Snp\ReportSnpController;
 use App\Http\Controllers\Snp\ReviuSnpController;
@@ -47,7 +48,29 @@ use App\Http\Controllers\Snp\SnpButirImageController;
 use App\Http\Controllers\Snp\TanggapanSnpController;
 use App\Http\Controllers\Snp\TindakLanjutSnpController;
 use App\Http\Controllers\WorkflowImageController;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use Illuminate\View\View;
+
+Route::get('/workspace/monev/authorize', [MonevSsoController::class, 'authorizeLogin'])
+    ->middleware(['auth', 'verified', 'throttle:20,1'])->name('workspace.monev.authorize');
+
+Route::get('/workspace/apps', function (Request $request): View {
+    abort_unless($request->user()->canManageMonevSnpToken(), 403);
+
+    $loginUrl = config('services.monev_sbd.login_url') ?: (app()->isLocal() ? 'http://localhost:8000/login' : null);
+    abort_unless($loginUrl, 404);
+
+    if (config('services.monev_sbd.sso_callback') && config('services.monev_sbd.sso_secret')) {
+        $loginUrl = config('services.monev_sbd.sso_start') ?: $loginUrl;
+
+        if ($request->getHost() === 'localhost' && config('services.monev_sbd.sso_start')) {
+            $loginUrl .= '?sidewas_host=localhost';
+        }
+    }
+
+    return view('workspace-apps', ['monevLoginUrl' => $loginUrl]);
+})->middleware(['auth', 'verified'])->name('workspace.apps');
 
 Route::get('/', [DashboardController::class, 'index'])
     ->middleware(['auth', 'verified'])

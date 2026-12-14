@@ -19,6 +19,8 @@
     $groups = [
         'Ringkasan' => [
             $link('Statistik', 'dashboard', 'dashboard', true, 'statistics'),
+            $link('Aplikasi Workspace', 'workspace.apps', 'workspace.apps',
+                (app()->isLocal() || filled(config('services.monev_sbd.login_url'))) && ($user?->canManageMonevSnpToken() ?? false)),
         ],
         'Pengawasan' => [
             $link('SNP Dewas', $snpEntry ?? 'snp.dashboard', 'snp.*', $snpEntry !== null),
