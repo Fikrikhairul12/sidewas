@@ -1,4 +1,5 @@
 @php
+    $isWorkspaceApps = request()->routeIs('workspace.apps');
     $isStatistics = request()->routeIs('dashboard');
     $isSnp = request()->routeIs('snp.*');
     $isSnpDashboard = request()->routeIs('snp.dashboard', 'snp.dashboard.detail');
@@ -12,7 +13,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
-    <title>{{ $isStatistics ? 'Statistik Pengawasan | SIDEWAS' : (request()->routeIs('snp.dashboard.detail') ? 'Detil TL SNP | SIDEWAS' : ($isSnpDashboard ? 'Dashboard SNP Dewas | SIDEWAS' : ($isSnpArchive ? 'Arsip SNP | SIDEWAS' : config('app.name', 'Laravel')))) }}</title>
+    <title>{{ $isWorkspaceApps ? 'Aplikasi Workspace | SIDEWAS' : ($isStatistics ? 'Statistik Pengawasan | SIDEWAS' : (request()->routeIs('snp.dashboard.detail') ? 'Detil TL SNP | SIDEWAS' : ($isSnpDashboard ? 'Dashboard SNP Dewas | SIDEWAS' : ($isSnpArchive ? 'Arsip SNP | SIDEWAS' : config('app.name', 'Laravel'))))) }}</title>
     <link rel="icon" href="{{ asset('storage/images/icon-sidewas.png') }}">
 
     <!-- Fonts -->
@@ -60,10 +61,22 @@
             <header class="sticky top-0 z-30 border-b border-gray-200 bg-white">
                 <div class="flex h-20 items-center justify-between gap-3 px-4 sm:px-8">
                     <button type="button" data-workspace-toggle @if ($isStatistics) data-statistics-workspace-action @endif aria-controls="workspace-dialog" aria-haspopup="dialog" aria-expanded="false" aria-label="Buka Workspace"
-                        class="inline-flex shrink-0 items-center gap-2 rounded-md bg-sidewas-blue px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700">
+                        @class([
+                            'inline-flex shrink-0 items-center rounded-md transition',
+                            'gap-2 bg-sidewas-blue px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-700' => ! $isWorkspaceApps,
+                            'gap-2 p-2 text-xl font-extrabold text-[#101b4e] hover:bg-blue-50 sm:gap-4 sm:text-2xl' => $isWorkspaceApps,
+                        ])>
                         <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
                         </svg>
+                        @if ($isWorkspaceApps)
+                            <span class="grid h-8 w-8 grid-cols-2 grid-rows-2 gap-0.5 sm:ml-2 sm:h-10 sm:w-10" aria-hidden="true">
+                                <span class="rounded bg-sky-500"></span>
+                                <span class="rounded bg-teal-400"></span>
+                                <span class="rounded bg-blue-700"></span>
+                                <span class="rounded bg-sky-400"></span>
+                            </span>
+                        @endif
                         Workspace
                     </button>
 
@@ -132,7 +145,7 @@
             @endisset
 
             {{-- Page Content --}}
-            <main @class(['flex-1', 'workspace-container snp-dashboard' => $isSnpDashboard, 'workspace-container py-6 sm:py-8' => $isSnpArchive, 'statistics-workspace p-4 sm:p-6 xl:px-8' => $isStatistics, 'p-8' => ! $isSnpDashboard && ! $isSnpArchive && ! $isStatistics])>
+            <main @class(['flex-1', 'workspace-container snp-dashboard' => $isSnpDashboard, 'workspace-container py-6 sm:py-8' => $isSnpArchive, 'statistics-workspace p-4 sm:p-6 xl:px-8' => $isStatistics, 'bg-[#e9f2fc] px-5 py-8 sm:px-10 lg:px-16 lg:py-12 xl:px-[7.5vw]' => $isWorkspaceApps, 'p-8' => ! $isSnpDashboard && ! $isSnpArchive && ! $isStatistics && ! $isWorkspaceApps])>
                 {{ $slot }}
             </main>
 
