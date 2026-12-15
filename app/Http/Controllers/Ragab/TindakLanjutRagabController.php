@@ -270,6 +270,11 @@ class TindakLanjutRagabController extends Controller
 
     public function store(Request $request)
     {
+        $fromMonev = $request->routeIs('api.monev.ragab.tindak-lanjut');
+        if ($fromMonev) {
+            abort_unless($request->user()?->canManageMonevSnpToken() && $request->user()->canAccessRagabTindakLanjut(), 403);
+        }
+
         $validated = $request->validate([
             'butir_id' => ['required', 'integer', 'exists:mysql_ragab.tb_butir_ragab,id'],
             'unit_kerja_id' => ['required', 'integer'],
@@ -295,6 +300,12 @@ class TindakLanjutRagabController extends Controller
         $picUnitKerjaIds = $butir->picUnitKerjaIds();
 
         if (!in_array((int) $validated['unit_kerja_id'], $picUnitKerjaIds, true)) {
+            if ($fromMonev) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'unit_kerja_id' => 'PIC Unit yang dipilih tidak terdaftar pada butir RAGAB ini.',
+                ]);
+            }
+
             return back()->with('error', 'PIC Unit yang dipilih tidak terdaftar pada butir RAGAB ini.');
         }
 
@@ -347,6 +358,10 @@ class TindakLanjutRagabController extends Controller
                 'user_agent' => $request->userAgent(),
             ]);
         });
+
+        if ($fromMonev) {
+            return response()->json(['message' => 'Tindak lanjut RAGAB berhasil disimpan.'], 201);
+        }
 
         return redirect()
             ->route('ragab.tindak-lanjut.index')
