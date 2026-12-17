@@ -132,7 +132,10 @@ class MonevSnpReadService
             'tahap.id as tahap_id', 'tahap.tahap_proses', 'tahap.nomor_putaran', 'tahap.penugasan_unit',
             'kompilasi.id as kompilasi_id', 'kompilasi.status as status_kompilasi', 'kompilasi.hasil_kompilasi',
             'kompilasi.deliverables as deliverables_kompilasi', 'kompilasi.salinan_konteks', 'kompilasi.dokumen as dokumen_kompilasi',
-            'kompilasi.created_by as pembuat_kompilasi', 'kompilasi.komite_id as komite_kompilasi',
+            'kompilasi.created_by as pembuat_kompilasi',
+            $connection->getSchemaBuilder()->hasColumn('tb_kompilasi', 'komite_id')
+                ? 'kompilasi.komite_id as komite_kompilasi'
+                : DB::raw('NULL AS komite_kompilasi'),
         ]);
 
         $compileStages = [];
@@ -252,7 +255,7 @@ class MonevSnpReadService
             $row->deliverables_kompilasi = $this->plainText($row->deliverables_kompilasi);
 
             $mayDownloadCompilation = ($canAccessCompilation && (int) $row->pembuat_kompilasi === (int) $user->getKey())
-                || in_array((int) $row->komite_kompilasi, $committeeIds, true);
+                || ($row->komite_kompilasi !== null && in_array((int) $row->komite_kompilasi, $committeeIds, true));
             $disk = $row->salinan_konteks === null ? 'public' : 'local';
             $document = $disk === 'public' ? $row->dokumen_kompilasi : data_get($konteks, 'kompilasi.dokumen.path');
             $row->ada_dokumen_kompilasi = $mayDownloadCompilation && filled($document) && Storage::disk($disk)->exists($document);
