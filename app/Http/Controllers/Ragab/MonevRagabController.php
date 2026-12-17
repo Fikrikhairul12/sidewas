@@ -64,10 +64,13 @@ class MonevRagabController extends Controller
         $writableUnits = $this->canManageRagab($user) ? $item->picUnitKerjaIds() : $user->unitKerjaIds();
 
         return response()->json([
-            'butir' => $this->item($item, $content),
+            'butir' => $this->item($item, $content) + [
+                'keputusan_html' => preg_replace('/<img\\b[^>]*>/i', '', $content->html($item->keputusan_ragab)),
+            ],
             'pic' => $units->map(fn ($pic) => [
                 'id' => $pic->unit_kerja_id,
                 'nama' => $pic->unitKerja->nama_unit,
+                'kode' => $pic->unitKerja->kode_unit,
                 'boleh_mengisi' => $canWrite && in_array((int) $pic->unit_kerja_id, $writableUnits, true),
             ]),
             'tindak_lanjut' => $item->tindakLanjuts->sortByDesc('id')->values()->map(fn ($entry) => [
