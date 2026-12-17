@@ -7,6 +7,7 @@ use App\Models\RagabButir;
 use App\Models\User;
 use App\Services\SnpButirContent;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -102,7 +103,12 @@ class MonevRagabController extends Controller
         };
         abort_unless($this->documentExists($path), 404);
 
-        return Storage::disk('public')->download($path, headers: ['X-Content-Type-Options' => 'nosniff']);
+        $disk = Storage::disk('public');
+        if (! ($disk instanceof FilesystemAdapter)) {
+            abort(503, 'Penyimpanan lampiran Ragab belum tersedia.');
+        }
+
+        return $disk->download($path, headers: ['X-Content-Type-Options' => 'nosniff']);
     }
 
     private function visible(User $user): Builder
