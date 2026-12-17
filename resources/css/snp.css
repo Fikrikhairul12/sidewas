@@ -1,4 +1,3 @@
-@import './workspace-masthead.css';
 @import './snp-arsip.css';
 @import './snp-surat-list.css';
 @import './snp-workflow.css';
@@ -7,51 +6,18 @@
 @import './snp-kompilasi.css';
 
 .snp-workspace {
-    --ink: #0f2a45;
-    --navy: #155a96;
-    --muted: #5b6b7f;
-    --brand: #1f6cb0;
-    --line: rgb(31 108 176 / .12);
-    --line-soft: #e6eef6;
-    --wash: #f1f6fb;
-    --panel: #fff;
-    --gradient: linear-gradient(116deg, #156a9f, #0d7580);
-    --shadow: 0 14px 40px rgb(31 108 176 / .08);
-    --gutter: clamp(16px, 3.8vw, 54px);
-    --motion-ease: cubic-bezier(.2, .8, .2, 1);
-    --workspace-font: 'Plus Jakarta Sans', 'Figtree', system-ui, sans-serif;
-
-    container: workspace-pane / inline-size;
     background:
         radial-gradient(ellipse at 12% 39%, rgb(90 185 169 / .13), transparent 54%),
         radial-gradient(ellipse at 95% 26%, rgb(74 155 210 / .14), transparent 49%),
         linear-gradient(135deg, #edf3fb, #edf7f6 61%, #f2f7eb);
 }
 
-.snp-workspace .workspace-header {
-    color: var(--ink);
-    font: 14px/1.55 var(--workspace-font);
-}
-
-.snp-workspace .workspace-masthead { column-gap: 7px; }
-
-.snp-workspace .workspace-emblem {
-    /* Trim the transparent sides of the shared logo. */
-    width: clamp(78px, 8.2vw, 112px);
-    aspect-ratio: 458 / 242;
-    object-fit: cover;
-}
+.snp-workspace .workspace-navbar { padding-inline: 3px; }
 .snp-workspace .workspace-navbar a { padding-inline: 9px; font-size: 12.5px; }
 @container workspace-pane (min-width: 750px) {
     .snp-workspace .workspace-navbar ul:has(li:nth-child(9)) a { padding-inline: 4px; }
 }
-.snp-workspace .workspace-menu-button { padding-inline: 12px; }
-.snp-workspace .workspace-account-name { max-width: 85px; }
 .snp-workspace:has(.snp-section-nav) .workspace-header { position: relative; }
-
-.snp-workspace .dashboard-header,
-.snp-workspace .dashboard-header .workspace-nav-indicator { animation: none; }
-.snp-workspace .dashboard-header .workspace-menu-button::after { content: none; }
 
 @container workspace-pane (max-width: 1350px) {
     .snp-workspace .workspace-masthead {
@@ -62,11 +28,7 @@
     }
 }
 
-@media (max-width: 500px) {
-    .snp-workspace .workspace-emblem { width: clamp(56px, 17vw, 68px); }
-}
-
-.snp-workspace :is(.workspace-header, .snp-section-nav, .snp-dashboard) :focus-visible {
+.snp-workspace :is(.snp-section-nav, .snp-dashboard) :focus-visible {
     outline: 2px solid var(--brand);
     outline-offset: 3px;
 }

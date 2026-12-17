@@ -153,6 +153,13 @@ test('workspace has one SNP entry and the module navbar honors existing permissi
         ->toBe(['Dashboard', 'Detil TL SNP', 'Perekaman', 'Tanggapan', 'Reviu', 'Cetak Laporan']);
     $this->get(route('snp.kompilasi.index'))->assertForbidden();
 
+    $statistics = $this->get(route('dashboard', ['jenis_rapat' => 'snp']))->assertOk();
+    $document->loadHTML($statistics->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+    $xpath = new DOMXPath($document);
+    expect($xpath->evaluate('count(//nav[@aria-label="Navigasi SNP Dewas"])'))->toBe(0.0)
+        ->and($xpath->evaluate('count(//dialog[@id="workspace-dialog"]//a[@aria-label="Statistik" and @aria-current="location"])'))->toBe(1.0)
+        ->and($xpath->evaluate('count(//dialog[@id="workspace-dialog"]//*[self::a or self::summary][@aria-label="Ragab" or @aria-label="Manajemen Unit Kerja"])'))->toBe(0.0);
+
     config(['sidewas.reviu_putaran_enabled' => false]);
     $this->get(route('snp.perekaman'))->assertOk()
         ->assertSee('aria-label="Navigasi SNP Dewas"', false)
@@ -167,13 +174,21 @@ test('SNP dashboard prepares charts and keeps navigation aligned while scrolling
     $butir = workflowButir('snp');
     $butir->updateQuietly(['status' => 'terbit']);
     $butir->record->updateQuietly(['cluster_id' => $areaId, 'status' => 'terbit']);
-    $user = workflowUser('super_admin')->forceFill(['name' => 'Nama Pengguna yang Panjang di SIDEWAS']);
+    $user = workflowUser('super_admin')->forceFill([
+        'name' => 'Nama Pengguna yang Panjang di SIDEWAS',
+        'email' => 'nama.pengguna@sidewas.test',
+    ]);
     $dashboard = $this->actingAs($user)->get(route('snp.dashboard'))->assertOk()
         ->assertSee('id="snp-committee-chart"', false)
         ->assertSee('id="snp-year-chart"', false);
 
+    $statistics = $this->get(route('dashboard', ['jenis_rapat' => 'snp']))->assertOk();
+
     $process = new Process(['node', base_path('tests/Unit/SnpNavbar.browser.mjs')], base_path());
-    $process->setInput($dashboard->getContent());
+    $process->setInput(json_encode([
+        '/snp/dashboard' => $dashboard->getContent(),
+        '/' => $statistics->getContent(),
+    ], JSON_THROW_ON_ERROR));
     $process->setTimeout(60)->run();
     expect($process->isSuccessful())->toBeTrue($process->getOutput().$process->getErrorOutput());
 });

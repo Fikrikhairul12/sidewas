@@ -1,0 +1,69 @@
+@import './workspace-masthead.css';
+
+.workspace-navbar-layout {
+    --ink: #0f2a45;
+    --navy: #155a96;
+    --muted: #5b6b7f;
+    --brand: #1f6cb0;
+    --line: rgb(31 108 176 / .12);
+    --line-soft: #e6eef6;
+    --wash: #f1f6fb;
+    --panel: #fff;
+    --gradient: linear-gradient(116deg, #156a9f, #0d7580);
+    --shadow: 0 14px 40px rgb(31 108 176 / .08);
+    --gutter: clamp(16px, 3.8cqi, 54px);
+    --motion-ease: cubic-bezier(.2, .8, .2, 1);
+    --workspace-font: 'Plus Jakarta Sans', 'Figtree', system-ui, sans-serif;
+
+    container: workspace-pane / inline-size;
+}
+
+.workspace-navbar-layout .workspace-header {
+    color: var(--ink);
+    font: 14px/1.55 var(--workspace-font);
+}
+
+.workspace-navbar-layout .workspace-masthead { column-gap: 7px; }
+
+.workspace-navbar-layout .workspace-emblem {
+    /* Trim the transparent sides of the shared logo. */
+    width: clamp(78px, 8.2cqi, 112px);
+    aspect-ratio: 458 / 242;
+    object-fit: cover;
+}
+
+.workspace-navbar-layout .workspace-masthead--standalone {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'brand actions';
+    padding-block: 0;
+}
+
+.workspace-masthead--standalone .workspace-brand { justify-self: start; }
+
+.workspace-navbar-layout .workspace-menu-button { padding-inline: 12px; }
+.workspace-navbar-layout .workspace-account-name { max-width: 85px; }
+
+.workspace-account-email {
+    padding: 7px 12px;
+    border-bottom: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+.workspace-navbar-layout .dashboard-header,
+.workspace-navbar-layout .dashboard-header .workspace-nav-indicator { animation: none; }
+.workspace-navbar-layout .dashboard-header .workspace-menu-button::after { content: none; }
+
+@media (max-width: 500px) {
+    .workspace-navbar-layout .workspace-emblem { width: clamp(56px, 17cqi, 68px); }
+}
+
+@media (max-width: 440px) {
+    .workspace-masthead--standalone .workspace-name { display: none; }
+}
+
+.workspace-navbar-layout .workspace-header :focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 3px;
+}

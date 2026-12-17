@@ -16,7 +16,7 @@
     "src": "node_modules/leaflet/dist/images/marker-icon.png"
   },
   "resources/css/app.css": {
-    "file": "assets/app-DSGPgsgU.css",
+    "file": "assets/app-BIB0RwwX.css",
     "src": "resources/css/app.css",
     "isEntry": true,
     "name": "app",
@@ -34,12 +34,21 @@
     ]
   },
   "resources/css/snp.css": {
-    "file": "assets/snp-Cl5X8YqZ.css",
+    "file": "assets/snp-B6SvQ-Q9.css",
     "src": "resources/css/snp.css",
     "isEntry": true,
     "name": "snp",
     "names": [
       "snp.css"
+    ]
+  },
+  "resources/css/workspace-navbar.css": {
+    "file": "assets/workspace-navbar-CfHCZLh1.css",
+    "src": "resources/css/workspace-navbar.css",
+    "isEntry": true,
+    "name": "workspace-navbar",
+    "names": [
+      "workspace-navbar.css"
     ]
   },
   "resources/fonts/kunjungan/plus-jakarta-sans-latin.woff2": {

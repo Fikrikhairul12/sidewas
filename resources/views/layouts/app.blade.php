@@ -22,6 +22,9 @@
 
     <!-- Scripts -->
     @vite(['resources/css/app.css', 'resources/js/app.js'])
+    @if ($isSnp || $isStatistics)
+        @vite('resources/css/workspace-navbar.css')
+    @endif
     @if ($isSnp)
         @vite('resources/css/snp.css')
     @endif
@@ -30,6 +33,9 @@
 <body class="font-sans antialiased">
     @php
         $headerUser = Auth::user();
+        $headerName = $isStatistics && $headerUser?->email
+            ? Str::before($headerUser->email, '@')
+            : $headerUser?->name;
         $snpLinks = $isSnp ? \App\View\SnpNavigation::links($headerUser) : null;
         $headerAvatar = $headerUser?->avatar;
         $headerAvatarUrl = null;
@@ -52,15 +58,32 @@
         @include('layouts.sidebar')
 
         {{-- Main Content --}}
-        <div @class(['sidewas-workspace-main flex min-h-screen flex-col', 'snp-workspace' => $isSnp])>
+        <div @class([
+            'sidewas-workspace-main flex min-h-screen flex-col',
+            'workspace-navbar-layout' => $isSnp || $isStatistics,
+            'snp-workspace' => $isSnp,
+        ])>
 
             {{-- Top Header --}}
-            @if ($isSnp)
-                @include('layouts.snp.navbar')
+            @if ($isSnp || $isStatistics)
+                <x-workspace-navbar
+                    :title="$isSnp ? 'SNP Dewas' : 'Statistik Pengawasan'"
+                    :home-url="route($snpLinks[0]['route'] ?? 'dashboard')"
+                    :user="$headerUser"
+                    :account-name="$headerName"
+                    :account-email="$isStatistics ? $headerUser?->email : null"
+                    :avatar-url="$isSnp ? $headerAvatarUrl : null"
+                >
+                    @if ($isSnp)
+                        <x-slot:navigation>
+                            @include('layouts.snp.navbar', ['links' => $snpLinks])
+                        </x-slot:navigation>
+                    @endif
+                </x-workspace-navbar>
             @else
             <header class="sticky top-0 z-30 border-b border-gray-200 bg-white">
                 <div class="flex h-20 items-center justify-between gap-3 px-4 sm:px-8">
-                    <button type="button" data-workspace-toggle @if ($isStatistics) data-statistics-workspace-action @endif aria-controls="workspace-dialog" aria-haspopup="dialog" aria-expanded="false" aria-label="Buka Workspace"
+                    <button type="button" data-workspace-toggle aria-controls="workspace-dialog" aria-haspopup="dialog" aria-expanded="false" aria-label="Buka Workspace"
                         @class([
                             'inline-flex shrink-0 items-center rounded-md transition',
                             'gap-2 bg-sidewas-blue px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-700' => ! $isWorkspaceApps,

@@ -3,10 +3,14 @@ import { existsSync, readFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import puppeteer from 'puppeteer';
 
-let dashboard = '';
-for await (const chunk of process.stdin) dashboard += chunk;
+let input = '';
+for await (const chunk of process.stdin) input += chunk;
+const pages = JSON.parse(input);
 
-const url = 'http://127.0.0.1/snp/dashboard';
+const snpUrl = 'http://127.0.0.1/snp/dashboard';
+const statisticsUrl = 'http://127.0.0.1/';
+const widths = [1536, 1440, 1366, 1280, 820, 500, 390, 320];
+const previewDirectory = process.env.SIDEWAS_NAVBAR_PREVIEW_DIR;
 const contentTypes = { '.css': 'text/css', '.js': 'application/javascript', '.png': 'image/png', '.woff2': 'font/woff2' };
 const executablePath = [
     process.env.PUPPETEER_EXECUTABLE_PATH,
@@ -14,6 +18,103 @@ const executablePath = [
     'C:/Program Files/Google/Chrome/Application/chrome.exe',
     'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
 ].find(path => path && existsSync(path));
+
+function readHeader() {
+    const element = selector => document.querySelector(selector);
+    const bounds = selector => element(selector).getBoundingClientRect();
+    const masthead = bounds('.workspace-masthead');
+    const header = bounds('.workspace-header');
+    const actions = bounds('.workspace-header-actions');
+    const sharedProperties = {
+        '.workspace-header': ['backgroundImage', 'borderBottomWidth', 'boxShadow', 'fontFamily'],
+        '.workspace-masthead': ['minHeight', 'columnGap'],
+        '.workspace-emblem': ['width', 'height'],
+        '.workspace-name': ['color', 'fontSize', 'fontWeight'],
+        '.workspace-menu-button': ['minHeight', 'borderRadius', 'paddingInlineStart', 'backgroundImage', 'boxShadow'],
+        '.workspace-avatar': ['height', 'width', 'backgroundColor', 'color'],
+        '.workspace-account-menu': ['width', 'borderRadius', 'backgroundColor', 'boxShadow'],
+    };
+
+    return {
+        styles: Object.fromEntries(Object.entries(sharedProperties).map(([selector, properties]) => {
+            const style = getComputedStyle(element(selector));
+            return [selector, properties.map(property => style[property])];
+        })),
+        insets: [masthead.left - header.left, header.right - masthead.right],
+        height: header.height,
+        title: element('.workspace-name').textContent.trim(),
+        titleVisible: getComputedStyle(element('.workspace-name')).display !== 'none',
+        username: element('.workspace-account-name').textContent.trim(),
+        usernameVisible: getComputedStyle(element('.workspace-account-name')).display !== 'none',
+        initial: element('.workspace-avatar').textContent.trim(),
+        fits: bounds('.workspace-brand').right <= actions.left && actions.right <= masthead.right
+            && bounds('.workspace-menu-button').right <= bounds('.workspace-account-button').left
+            && element('.workspace-header').scrollWidth === element('.workspace-header').clientWidth,
+    };
+}
+
+async function captureHeader(page, name, width) {
+    if (!previewDirectory || ![1536, 390].includes(width)) return;
+    const header = await page.waitForSelector('.workspace-header', { visible: true });
+    await header.screenshot({ path: join(previewDirectory, name + '-' + width + '.png') });
+}
+
+async function waitForWorkspace(page) {
+    await page.waitForFunction(() => {
+        const drawer = document.querySelector('#workspace-dialog');
+        return drawer?.open && Math.abs(drawer.getBoundingClientRect().left) < 1;
+    });
+}
+
+async function checkStatisticsNavigation(page, width) {
+    const account = '.workspace-account-button';
+    const menu = '#workspace-account-menu';
+    const workspace = '.workspace-menu-button';
+    const dialog = '#workspace-dialog';
+
+    await page.click(account);
+    await page.waitForSelector(menu, { visible: true });
+    assert.equal(await page.$eval(account, button => button.getAttribute('aria-expanded')), 'true');
+    assert.equal(await page.$eval(menu + ' .workspace-account-email', email => email.textContent.trim()), 'nama.pengguna@sidewas.test');
+    assert.equal(await page.$eval(menu + ' a', link => new URL(link.href).pathname), '/profile');
+    assert.deepEqual(await page.$eval(menu + ' form', form => [
+        new URL(form.action).pathname, form.method, Boolean(form.querySelector('input[name="_token"]')?.value),
+    ]), ['/logout', 'post', true]);
+    await page.focus(menu + ' a');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector(menu, { hidden: true });
+    assert.ok(await page.$eval(account, button => document.activeElement === button && button.getAttribute('aria-expanded') === 'false'));
+    await page.click(account);
+    const emptyHeaderPoint = await page.evaluate(() => {
+        const brand = document.querySelector('.workspace-brand').getBoundingClientRect();
+        const actions = document.querySelector('.workspace-header-actions').getBoundingClientRect();
+        return { x: (brand.right + actions.left) / 2, y: (actions.top + actions.bottom) / 2 };
+    });
+    await page.mouse.click(emptyHeaderPoint.x, emptyHeaderPoint.y);
+    await page.waitForSelector(menu, { hidden: true });
+    assert.equal(await page.$eval(account, button => button.getAttribute('aria-expanded')), 'false');
+
+    await page.click(workspace);
+    await waitForWorkspace(page);
+    assert.equal(await page.$eval(workspace, button => button.getAttribute('aria-expanded')), 'true');
+    await page.waitForSelector(dialog + ' a[aria-label="Statistik"][aria-current="location"]', { visible: true });
+
+    const submenu = dialog + ' summary[aria-label="Ragab"]';
+    const expanded = dialog + ' details[open] summary[aria-label="Ragab"]';
+    await page.click(submenu);
+    await page.waitForSelector(expanded);
+    await page.click(submenu);
+    await page.waitForSelector(expanded, { hidden: true });
+
+    await page.click(dialog + ' [data-workspace-close]');
+    await page.waitForSelector(dialog, { hidden: true });
+    assert.ok(await page.$eval(workspace, button => document.activeElement === button && button.getAttribute('aria-expanded') === 'false'));
+
+    await page.click(workspace);
+    await waitForWorkspace(page);
+    await page.mouse.click(width - 28, 300);
+    await page.waitForSelector(dialog, { hidden: true });
+}
 
 const browser = await puppeteer.launch({ headless: true, executablePath, ignoreDefaultArgs: ['--hide-scrollbars'] });
 try {
@@ -26,14 +127,15 @@ try {
     });
     await page.setRequestInterception(true);
     page.on('request', request => {
-        if (request.url() === url) {
+        const path = new URL(request.url()).pathname;
+        if (request.isNavigationRequest() && Object.hasOwn(pages, path)) {
             return request.respond({
                 contentType: 'text/html; charset=utf-8',
-                body: dashboard.replace(/https?:\/\/[^/"\s]+\/build\//g, '/build/'),
+                body: pages[path].replace(/https?:\/\/[^/"\s]+\/build\//g, '/build/'),
             });
         }
 
-        const asset = /^\/build\/assets\/([\w.-]+)$/.exec(new URL(request.url()).pathname)?.[1];
+        const asset = /^\/build\/assets\/([\w.-]+)$/.exec(path)?.[1];
         const contentType = asset && contentTypes[extname(asset)];
         if (contentType) {
             const file = join('public/build/assets', asset);
@@ -45,7 +147,7 @@ try {
 
     await page.setViewport({ width: 1536, height: 900 });
     await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
-    await page.goto(url, { waitUntil: 'load' });
+    await page.goto(snpUrl, { waitUntil: 'load' });
     await page.evaluate(() => document.fonts.ready);
     await page.waitForSelector('#snp-committee-chart[style][width]');
     await page.waitForSelector('#snp-year-chart[style][width]');
@@ -84,7 +186,8 @@ try {
     await page.waitForFunction(() => document.querySelector('[data-snp-section-nav] a[aria-current="location"]').hash === '#pic');
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
 
-    for (const width of [1536, 1440, 1366, 1280, 820, 390, 320]) {
+    const snpHeaders = new Map();
+    for (const width of widths) {
         await page.setViewport({ width, height: 900 });
         await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
         const layout = await page.evaluate(() => {
@@ -118,6 +221,8 @@ try {
         if (width >= 1440) assert.equal(layout.separateRow, false);
         if (width <= 1280) assert.equal(layout.separateRow, true);
         if (width >= 820) assert.equal(layout.navOverflow, 0, 'All SNP navigation links should fit at ' + width);
+        snpHeaders.set(width, await page.evaluate(readHeader));
+        await captureHeader(page, 'snp-dewas', width);
     }
 
     await page.focus('.workspace-navbar li:last-child a');
@@ -134,6 +239,45 @@ try {
         const close = document.querySelector('.sidewas-sidebar-close').getBoundingClientRect();
         return logo.width > 160 && logo.right <= close.left;
     }));
+
+    await page.goto(statisticsUrl, { waitUntil: 'load' });
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of widths) {
+        await page.setViewport({ width, height: 900 });
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        const header = await page.evaluate(readHeader);
+        const reference = snpHeaders.get(width);
+        assert.deepEqual(header.styles, reference.styles, 'Shared navbar styles at ' + width);
+        assert.deepEqual(header.insets, reference.insets, 'Shared navbar insets at ' + width);
+        if (width >= 1440) assert.equal(header.height, reference.height, 'Shared desktop navbar height');
+        assert.ok(header.fits, 'Statistics navbar must fit at ' + width);
+        assert.equal(header.title, 'Statistik Pengawasan');
+        assert.equal(header.username, 'nama.pengguna');
+        assert.equal(header.initial, 'N');
+        assert.equal(header.titleVisible, width > 440);
+        assert.equal(header.usernameVisible, width > 780);
+        assert.equal(await page.$('.workspace-header nav'), null);
+        await captureHeader(page, 'statistik-pengawasan', width);
+        if ([1536, 390].includes(width)) await checkStatisticsNavigation(page, width);
+    }
+
+    await page.click('.workspace-menu-button');
+    await waitForWorkspace(page);
+    await Promise.all([
+        page.waitForNavigation({ waitUntil: 'load' }),
+        page.click('#workspace-dialog a[aria-label="SNP Dewas"]'),
+    ]);
+    assert.equal(new URL(page.url()).pathname, '/snp/dashboard');
+    await page.waitForSelector('.workspace-navbar a[aria-current="page"]');
+    await page.click('.workspace-menu-button');
+    await waitForWorkspace(page);
+    await page.waitForSelector('#workspace-dialog a[aria-label="SNP Dewas"][aria-current="location"]', { visible: true });
+    await Promise.all([
+        page.waitForNavigation({ waitUntil: 'load' }),
+        page.click('#workspace-dialog a[aria-label="Statistik"]'),
+    ]);
+    assert.equal(new URL(page.url()).pathname, '/');
+    assert.equal(await page.$eval('.workspace-name', title => title.textContent.trim()), 'Statistik Pengawasan');
 } finally {
     await browser.close();
 }

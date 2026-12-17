@@ -9,6 +9,7 @@ export default defineConfig({
                 'resources/js/app.js',
                 'resources/css/kunjungan.css',
                 'resources/js/kunjungan.js',
+                'resources/css/workspace-navbar.css',
                 'resources/css/snp.css',
             ],
             refresh: true,
