@@ -33,6 +33,15 @@
       "kunjungan.css"
     ]
   },
+  "resources/css/produk-hukum.css": {
+    "file": "assets/produk-hukum-B6TQCyd8.css",
+    "src": "resources/css/produk-hukum.css",
+    "isEntry": true,
+    "name": "produk-hukum",
+    "names": [
+      "produk-hukum.css"
+    ]
+  },
   "resources/css/snp.css": {
     "file": "assets/snp-B6SvQ-Q9.css",
     "src": "resources/css/snp.css",
@@ -56,7 +65,7 @@
     "src": "resources/fonts/kunjungan/plus-jakarta-sans-latin.woff2"
   },
   "resources/js/app.js": {
-    "file": "assets/app-B_pCexSs.js",
+    "file": "assets/app-DT1toEAk.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,
@@ -89,7 +98,7 @@
     "src": "resources/js/kunjungan/monev-map-data.json"
   },
   "resources/js/snp-butir-editor.js": {
-    "file": "assets/snp-butir-editor-DnLAGaZe.js",
+    "file": "assets/snp-butir-editor-DjDcgtMY.js",
     "name": "snp-butir-editor",
     "src": "resources/js/snp-butir-editor.js",
     "isDynamicEntry": true,

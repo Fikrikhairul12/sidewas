@@ -11,6 +11,7 @@ export default defineConfig({
                 'resources/js/kunjungan.js',
                 'resources/css/workspace-navbar.css',
                 'resources/css/snp.css',
+                'resources/css/produk-hukum.css',
             ],
             refresh: true,
         }),

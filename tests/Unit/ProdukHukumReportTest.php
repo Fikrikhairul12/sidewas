@@ -194,7 +194,7 @@ test('pdf download renders multiple landscape pages with full long titles and co
 });
 
 test('report dialog is available to viewers and browser interaction preserves manual choices', function () {
-    $response = $this->get(route('produk-hukum.index'))->assertOk()->assertSee('Download Rekap')->assertSee('Pilih peraturan sendiri');
+    $response = $this->get(route('produk-hukum.index'))->assertOk()->assertSee('Unduh Rekap')->assertSee('Pilih peraturan sendiri');
     $manifestPath = public_path('build/manifest.json');
     if (! is_file($manifestPath)) {
         $this->markTestSkipped('Build frontend assets before running the browser test.');

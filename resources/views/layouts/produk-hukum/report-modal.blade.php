@@ -11,7 +11,7 @@
         <form @submit.prevent="download()" class="flex flex-col" style="max-height: 90dvh;">
             <div class="flex shrink-0 items-start justify-between gap-4 border-b border-slate-100 px-5 py-4 sm:px-6">
                 <div>
-                    <h2 id="produk-hukum-report-title" class="text-xl font-bold">Download Rekap Produk Hukum</h2>
+                    <h2 id="produk-hukum-report-title" class="text-xl font-bold">Unduh Rekap Produk Hukum</h2>
                     <p class="mt-1 text-sm text-slate-500">Pilih cakupan rekap, lalu unduh PDF untuk dicetak atau Excel untuk diolah.</p>
                 </div>
                 <button type="button" @click="close()" aria-label="Tutup rekap" class="rounded-lg p-2 text-slate-500 hover:bg-slate-100">&#10005;</button>

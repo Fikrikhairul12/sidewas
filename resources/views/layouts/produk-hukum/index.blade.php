@@ -4,6 +4,12 @@
         $canCreateProdukHukum = $authUser?->canCreateProdukHukum() ?? false;
         $canDeleteProdukHukum = $authUser?->canDeleteProdukHukum() ?? false;
         $canViewRahasiaProdukHukum = $authUser?->canViewRahasiaProdukHukum() ?? false;
+        $collectionTotal = array_sum($statusStatistics);
+        $filterCount = count(array_filter(request()->only([
+            'keyword', 'bidang_pengaturan', 'jenis_bentuk_peraturan', 'tahun_peraturan', 'status_peraturan',
+        ]), fn ($value) => is_scalar($value) && filled($value)));
+        $filterPanelOpen = $filterCount > (request()->filled('keyword') ? 1 : 0) || $errors->filters->any();
+        $number = fn (int $value): string => number_format($value, 0, ',', '.');
         $jenisSingkatan = $jenisOptions->mapWithKeys(fn ($jenis) => [$jenis->nama => $jenis->singkatan ?: '']);
     @endphp
 
@@ -25,207 +31,183 @@
                     || option.label.toLowerCase().includes(keyword));
         },
     }"
-        class="space-y-6">
-        <div class="rounded-2xl border border-blue-100 bg-white p-6 shadow-sm">
-            <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                <div>
-                    <p class="text-sm font-semibold uppercase tracking-wide" style="color: #2377b9;">
-                        Produk Hukum
-                    </p>
-
-                    <h1 class="mt-2 text-3xl font-bold text-slate-800">
-                        Daftar Produk Hukum
-                    </h1>
-
-                    <p class="mt-2 text-sm text-slate-500">
-                        Halaman ini berisi daftar dokumen produk hukum, lampiran, status peraturan, dan relasinya.
-                    </p>
-                </div>
-
-                <div class="flex flex-wrap gap-3">
-                    <button type="button" @click="$dispatch('open-modal', 'produk-hukum-report')"
-                        class="rounded-xl border border-sidewas-blue px-5 py-3 text-sm font-bold text-sidewas-blue shadow-sm hover:bg-blue-50">
-                        Download Rekap
-                    </button>
-                    @if ($canCreateProdukHukum)
-                        <button type="button" @click="openCreateModal = true"
-                            class="rounded-xl px-5 py-3 text-sm font-bold text-white shadow-sm hover:opacity-90"
-                            style="background-color: #2377b9;">
-                            Tambah Produk Hukum
-                        </button>
-                    @endif
-                </div>
+        class="workspace-container produk-hukum">
+        <header class="produk-hukum-heading">
+            <div>
+                <h1>Produk Hukum</h1>
+                <p>Cari dan kelola dokumen peraturan.</p>
             </div>
-        </div>
+            <div class="produk-hukum-heading-actions">
+                <button type="button" @click="$dispatch('open-modal', 'produk-hukum-report')"
+                    class="statistics-dashboard__button" aria-haspopup="dialog">
+                    @include('layouts.sidebar-icon', ['icon' => 'download', 'iconClass' => 'h-4 w-4'])
+                    Unduh Rekap
+                </button>
+                @if ($canCreateProdukHukum)
+                    <button type="button" @click="openCreateModal = true" aria-haspopup="dialog"
+                        class="statistics-dashboard__button statistics-dashboard__button--primary">
+                        @include('layouts.sidebar-icon', ['icon' => 'plus', 'iconClass' => 'h-4 w-4'])
+                        Tambah Produk Hukum
+                    </button>
+                @endif
+            </div>
+        </header>
 
         @if (session('success'))
-            <div class="rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-semibold text-green-700">
+            <p class="produk-hukum-notice produk-hukum-notice--success" role="status">
+                @include('layouts.sidebar-icon', ['icon' => 'check', 'iconClass' => 'h-5 w-5'])
                 {{ session('success') }}
-            </div>
+            </p>
         @endif
-
         @if (session('error'))
-            <div class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
+            <p class="produk-hukum-notice produk-hukum-notice--error" role="alert">
+                @include('layouts.sidebar-icon', ['icon' => 'inactive', 'iconClass' => 'h-5 w-5'])
                 {{ session('error') }}
-            </div>
+            </p>
         @endif
 
-        <section aria-labelledby="statistik-peraturan-title" class="space-y-3">
-            <div>
-                <h2 id="statistik-peraturan-title" class="text-lg font-bold text-slate-800">Statistik Peraturan</h2>
-                <p class="mt-1 text-sm text-slate-500">Total seluruh produk hukum, sebelum filter diterapkan.</p>
+        <section aria-labelledby="statistik-peraturan-title" class="produk-hukum-summary" data-produk-hukum-summary>
+            <div class="produk-hukum-section-heading">
+                <h2 id="statistik-peraturan-title">Statistik Peraturan</h2>
+                <p>Seluruh koleksi sebelum filter diterapkan.</p>
             </div>
-            <dl class="grid gap-4 sm:grid-cols-3">
-                @foreach ($statusOptions as $status => $label)
+            <dl class="statistics-dashboard__metrics produk-hukum-summary-cards" data-statistics-reveal>
+                @foreach (['total' => 'Total Produk Hukum', ...$statusOptions] as $status => $label)
                     @php
-                        $borderColor = match ($status) {
-                            'berlaku' => 'border-green-100',
-                            'tidak_berlaku' => 'border-yellow-100',
-                            default => 'border-slate-200',
+                        $totalCard = $status === 'total';
+                        $count = $totalCard ? $collectionTotal : $statusStatistics[$status];
+                        $icon = match ($status) {
+                            'total' => 'archive',
+                            'berlaku' => 'check',
+                            'tidak_berlaku' => 'inactive',
+                            default => 'document',
                         };
                     @endphp
-                    <div class="rounded-2xl border bg-white p-5 shadow-sm {{ $borderColor }}">
-                        <div class="flex items-center justify-between gap-4">
-                            <div>
-                                <dt class="text-sm font-medium text-slate-500">{{ $label }}</dt>
-                                <dd class="mt-2 text-3xl font-bold tabular-nums {{ $status === 'draft' ? 'text-slate-700' : 'text-slate-800' }}"
-                                    @if ($status === 'berlaku') style="color: #6bb17e;" @endif>{{ number_format($statusStatistics[$status], 0, ',', '.') }}</dd>
-                            </div>
-                            @if ($status === 'berlaku')
-                                <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-white" style="background-color: #6bb17e;" aria-hidden="true">
-                                    <svg class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" />
-                                    </svg>
-                                </div>
-                            @elseif ($status === 'tidak_berlaku')
-                                <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-slate-700" style="background-color: #c8e079;" aria-hidden="true">
-                                    <svg class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                                        <circle cx="12" cy="12" r="9" />
-                                        <path stroke-linecap="round" stroke-linejoin="round" d="m6 6 12 12" />
-                                    </svg>
-                                </div>
-                            @else
-                                <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600" aria-hidden="true">
-                                    <svg class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487 18.55 2.8a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Z" />
-                                        <path stroke-linecap="round" stroke-linejoin="round" d="M18 14v4.75A2.25 2.25 0 0 1 15.75 21H5.25A2.25 2.25 0 0 1 3 18.75V8.25A2.25 2.25 0 0 1 5.25 6H10" />
-                                    </svg>
-                                </div>
-                            @endif
+                    <div @class([
+                        'statistics-dashboard__surface produk-hukum-summary-card',
+                        'statistics-dashboard__hero' => $totalCard,
+                        'statistics-dashboard__metric' => ! $totalCard,
+                    ]) data-summary-status="{{ $status }}">
+                        <div class="produk-hukum-summary-copy">
+                            <dt>{{ $label }}</dt>
+                            <dd class="statistics-dashboard__number produk-hukum-summary-value"
+                                data-statistics-number="{{ $status }}" data-statistics-value="{{ $count }}"
+                                data-statistics-label="{{ $number($count) }}" data-statistics-precision="0">
+                                <span aria-hidden="true" data-statistics-number-text>{{ $number($count) }}</span>
+                                <span class="sr-only">{{ $number($count) }}</span>
+                            </dd>
                         </div>
+                        <span class="statistics-dashboard__metric-icon produk-hukum-summary-icon">
+                            @include('layouts.sidebar-icon', ['icon' => $icon, 'iconClass' => 'h-5 w-5'])
+                        </span>
                     </div>
                 @endforeach
             </dl>
         </section>
 
-        <div class="rounded-2xl border border-blue-100 bg-white p-6 shadow-sm">
-            @if ($errors->filters->any())
-                <p class="mb-4 text-sm text-red-700" role="alert">{{ $errors->filters->first() }}</p>
-            @endif
-            <form method="GET" action="{{ route('produk-hukum.index') }}">
-                <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-                    <div>
-                        <label class="mb-2 block text-sm font-semibold text-slate-700">Keyword</label>
-                        <input type="text" name="keyword" value="{{ request('keyword') }}"
-                            placeholder="Cari judul, nomor, subjek..."
-                            class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
+        <section class="statistics-dashboard__surface produk-hukum-repository" aria-labelledby="produk-hukum-results-title">
+            <div class="produk-hukum-repository-top">
+                <div class="produk-hukum-repository-heading">
+                    <div class="produk-hukum-panel-heading">
+                        <span class="statistics-dashboard__icon">
+                            @include('layouts.sidebar-icon', ['icon' => 'archive', 'iconClass' => 'h-5 w-5'])
+                        </span>
+                        <h2 id="produk-hukum-results-title">Daftar Peraturan</h2>
                     </div>
-
-                    <div>
-                        <label class="mb-2 block text-sm font-semibold text-slate-700">Bidang</label>
-                        <select name="bidang_pengaturan"
-                            class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
-                            <option value="">Semua Bidang</option>
-                            @foreach ($bidangOptions as $bidang)
-                                <option value="{{ $bidang }}" @selected(request('bidang_pengaturan') === $bidang)>{{ $bidang }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    <div>
-                        <label class="mb-2 block text-sm font-semibold text-slate-700">Jenis</label>
-                        <select name="jenis_bentuk_peraturan"
-                            class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
-                            <option value="">Semua Jenis</option>
-                            @foreach ($jenisOptions as $jenis)
-                                @php
-                                    $jenisLabel = $jenis->singkatan
-                                        ? $jenis->nama . ' (' . $jenis->singkatan . ')'
-                                        : $jenis->nama;
-                                @endphp
-                                <option value="{{ $jenis->nama }}" @selected(request('jenis_bentuk_peraturan') === $jenis->nama)>{{ $jenisLabel }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    <div>
-                        <label class="mb-2 block text-sm font-semibold text-slate-700">Tahun</label>
-                        <select name="tahun_peraturan"
-                            class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
-                            <option value="">Semua Tahun</option>
-                            @foreach ($tahunOptions as $tahun)
-                                <option value="{{ $tahun }}" @selected((string) request('tahun_peraturan') === (string) $tahun)>{{ $tahun }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div>
-                        <label for="filter-status-peraturan" class="mb-2 block text-sm font-semibold text-slate-700">Status Peraturan</label>
-                        <select id="filter-status-peraturan" name="status_peraturan"
-                            class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
-                            <option value="">Semua Status</option>
-                            @foreach ($statusOptions as $status => $label)
-                                <option value="{{ $status }}" @selected(request('status_peraturan') === $status)>{{ $label }}</option>
-                            @endforeach
-                        </select>
-                    </div>
+                    <p class="produk-hukum-result-count">
+                        <strong>{{ $number($produkHukums->total()) }}</strong> {{ $filterCount ? 'hasil' : 'dokumen' }}
+                    </p>
                 </div>
 
-                <div class="mt-5 flex justify-end gap-3">
-                    <a href="{{ route('produk-hukum.index') }}"
-                        class="rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-                        Reset
-                    </a>
+                @if ($errors->filters->any())
+                    <p class="produk-hukum-notice produk-hukum-notice--error" role="alert">{{ $errors->filters->first() }}</p>
+                @endif
 
-                    <button type="submit"
-                        class="rounded-xl px-5 py-3 text-sm font-bold text-white shadow-sm hover:opacity-90"
-                        style="background-color: #2377b9;">
-                        Terapkan Filter
-                    </button>
-                </div>
-            </form>
-        </div>
+                <form method="GET" action="{{ route('produk-hukum.index') }}" class="produk-hukum-toolbar" aria-label="Cari dan filter peraturan">
+                    <div class="produk-hukum-search">
+                        <label class="sr-only" for="produk-hukum-keyword">Cari peraturan</label>
+                        @include('layouts.sidebar-icon', ['icon' => 'search', 'iconClass' => 'produk-hukum-search-icon'])
+                        <input id="produk-hukum-keyword" type="search" name="keyword" value="{{ request('keyword') }}"
+                            placeholder="Cari judul, nomor, atau subjek peraturan...">
+                    </div>
 
-        <div class="overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-sm">
-            <div class="border-b border-blue-50 px-6 py-5">
-                <h2 class="text-lg font-bold text-slate-800">List Produk Hukum</h2>
-                <p class="mt-1 text-sm text-slate-500">
-                    Dokumen rahasia membutuhkan approval sebelum detail lengkap dan file dapat dibuka.
-                </p>
+                    <details open class="statistics-dashboard__filter-card produk-hukum-filters"
+                        x-init="if (!@js($filterPanelOpen) && matchMedia('(max-width: 640px)').matches) $el.open = false">
+                        <summary>
+                            @include('layouts.sidebar-icon', ['icon' => 'filter', 'iconClass' => 'h-4 w-4'])
+                            <span>Filter</span>
+                            @if ($filterCount)
+                                <span class="statistics-dashboard__active-filters">{{ $filterCount }} aktif</span>
+                            @endif
+                            @include('layouts.sidebar-icon', ['icon' => 'chevron', 'iconClass' => 'statistics-dashboard__filter-chevron h-4 w-4'])
+                        </summary>
+                        <div class="statistics-dashboard__filters produk-hukum-filter-grid">
+                            <label>
+                                Bidang
+                                <select name="bidang_pengaturan">
+                                    <option value="">Semua Bidang</option>
+                                    @foreach ($bidangOptions as $bidang)
+                                        <option value="{{ $bidang }}" @selected(request('bidang_pengaturan') === $bidang)>{{ $bidang }}</option>
+                                    @endforeach
+                                </select>
+                            </label>
+                            <label>
+                                Jenis
+                                <select name="jenis_bentuk_peraturan">
+                                    <option value="">Semua Jenis</option>
+                                    @foreach ($jenisOptions as $jenis)
+                                        <option value="{{ $jenis->nama }}" @selected(request('jenis_bentuk_peraturan') === $jenis->nama)>
+                                            {{ $jenis->singkatan ? $jenis->nama . ' (' . $jenis->singkatan . ')' : $jenis->nama }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                            </label>
+                            <label>
+                                Tahun
+                                <select name="tahun_peraturan">
+                                    <option value="">Semua Tahun</option>
+                                    @foreach ($tahunOptions as $tahun)
+                                        <option value="{{ $tahun }}" @selected((string) request('tahun_peraturan') === (string) $tahun)>{{ $tahun }}</option>
+                                    @endforeach
+                                </select>
+                            </label>
+                            <label for="filter-status-peraturan">
+                                Status Peraturan
+                                <select id="filter-status-peraturan" name="status_peraturan">
+                                    <option value="">Semua Status</option>
+                                    @foreach ($statusOptions as $status => $label)
+                                        <option value="{{ $status }}" @selected(request('status_peraturan') === $status)>{{ $label }}</option>
+                                    @endforeach
+                                </select>
+                            </label>
+                        </div>
+                    </details>
+
+                    <div class="produk-hukum-filter-actions">
+                        <a href="{{ route('produk-hukum.index') }}" class="statistics-dashboard__button">Reset</a>
+                        <button type="submit" class="statistics-dashboard__button statistics-dashboard__button--primary">Terapkan</button>
+                    </div>
+                </form>
             </div>
 
             @include('layouts.produk-hukum.table')
-        </div>
+        </section>
 
         @include('layouts.produk-hukum.report-modal')
 
         @if ($canCreateProdukHukum)
-            <div x-show="openCreateModal" x-transition.opacity
-                class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/60 px-4 py-8"
-                style="display: none;">
-                <div @click.outside="openCreateModal = false" x-transition
-                    class="w-full max-w-6xl overflow-hidden rounded-2xl bg-white shadow-2xl">
+            <dialog id="produk-hukum-create" class="produk-hukum-create-dialog" aria-labelledby="produk-hukum-create-title"
+                x-effect="if (openCreateModal && !$el.open) $el.showModal(); else if (!openCreateModal && $el.open) $el.close()"
+                @close="openCreateModal = false" @click.self="openCreateModal = false">
+                <div>
                     <div class="flex items-start justify-between border-b border-slate-100 px-6 py-5">
                         <div>
-                            <p class="text-sm font-semibold uppercase tracking-wide" style="color: #2377b9;">Form Produk Hukum</p>
-                            <h2 class="mt-1 text-2xl font-bold text-slate-800">Tambah Produk Hukum</h2>
-                            <p class="mt-1 text-sm text-slate-500">Isi data sesuai kolom database Produk Hukum.</p>
+                            <h2 id="produk-hukum-create-title" class="text-2xl font-bold text-slate-800">Tambah Produk Hukum</h2>
                         </div>
 
-                        <button type="button" @click="openCreateModal = false"
+                        <button type="button" autofocus @click="openCreateModal = false" aria-label="Tutup formulir"
                             class="rounded-xl p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
-                            <svg class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
-                            </svg>
+                            @include('layouts.sidebar-icon', ['icon' => 'close', 'iconClass' => 'h-5 w-5'])
                         </button>
                     </div>
 
@@ -233,7 +215,7 @@
                         @csrf
 
                         @if ($errors->any())
-                            <div class="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                            <div role="alert" class="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
                                 <p class="font-semibold">Data belum bisa disimpan.</p>
                                 <ul class="mt-2 list-disc pl-5">
                                     @foreach ($errors->all() as $error)
@@ -326,7 +308,7 @@
                                 <label class="mb-2 block text-sm font-semibold text-slate-700">Status Peraturan</label>
                                 <select name="status_peraturan" required
                                     class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
-                                    <option value="draft" @selected(old('status_peraturan') === 'draft')>Draft</option>
+                                    <option value="draft" @selected(old('status_peraturan') === 'draft')>Draf</option>
                                     <option value="berlaku" @selected(old('status_peraturan', 'berlaku') === 'berlaku')>Berlaku</option>
                                     <option value="tidak_berlaku" @selected(old('status_peraturan') === 'tidak_berlaku')>Tidak Berlaku</option>
                                 </select>
@@ -449,19 +431,18 @@
 
                         <div class="mt-8 flex justify-end gap-3 border-t border-slate-100 pt-5">
                             <button type="button" @click="openCreateModal = false"
-                                class="rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                                class="statistics-dashboard__button">
                                 Batal
                             </button>
 
                             <button type="submit"
-                                class="rounded-xl px-5 py-3 text-sm font-bold text-white shadow-sm hover:opacity-90"
-                                style="background-color: #2377b9;">
+                                class="statistics-dashboard__button statistics-dashboard__button--primary">
                                 Simpan Produk Hukum
                             </button>
                         </div>
                     </form>
                 </div>
-            </div>
+            </dialog>
         @endif
     </div>
 </x-app-layout>
