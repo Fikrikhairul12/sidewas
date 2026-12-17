@@ -58,7 +58,10 @@ async function waitForLayout(page) {
 
 async function capture(page, name, width) {
     if (previewDirectory && [1440, 768, 390].includes(width)) {
-        await page.screenshot({ path: join(previewDirectory, name + '-' + width + '.png') });
+        await page.screenshot({
+            path: join(previewDirectory, name + '-' + width + '.png'),
+            fullPage: name === 'produk-hukum-detail',
+        });
     }
 }
 
@@ -203,14 +206,29 @@ try {
         await waitForLayout(page);
         const geometry = await page.evaluate(() => {
             const bounds = selector => document.querySelector(selector).getBoundingClientRect().toJSON();
+            const flatRows = selector => Array.from(document.querySelectorAll(selector), (row, index) => {
+                const style = getComputedStyle(row);
+                return style.backgroundColor === 'rgba(0, 0, 0, 0)' && style.backgroundImage === 'none'
+                    && style.borderRadius === '0px' && style.borderTopWidth === (index === 0 ? '0px' : '1px')
+                    && style.borderRightWidth === '0px' && style.borderBottomWidth === '0px' && style.borderLeftWidth === '0px';
+            });
             return {
                 overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
                 documents: bounds('.produk-hukum-documents'),
                 reading: bounds('.produk-hukum-reading'),
                 regulation: bounds('.produk-hukum-regulation'),
+                metadataColumns: Array.from(document.querySelectorAll('.produk-hukum-metadata-group dl'),
+                    group => getComputedStyle(group).gridTemplateColumns.split(' ').length),
+                metadataGroups: flatRows('.produk-hukum-metadata-group'),
+                fileRows: flatRows('.produk-hukum-file'),
+                relatedRows: flatRows('.produk-hukum-relation'),
             };
         });
         assert.ok(geometry.overflow <= 1, 'Detail overflow at ' + width + ': ' + JSON.stringify(geometry));
+        assert.deepEqual(geometry.metadataColumns, [2, 2, 2]);
+        assert.deepEqual(geometry.metadataGroups, [true, true, true], 'Metadata groups should use only dividers');
+        assert.deepEqual(geometry.fileRows, [true, true, true, true], 'Attachments should use only row dividers');
+        assert.deepEqual(geometry.relatedRows, [true, true], 'Related regulations should use only row dividers');
         if (width >= 1024) {
             assert.ok(geometry.documents.left >= geometry.reading.right);
             assert.ok(geometry.reading.width > geometry.documents.width * 1.8);
