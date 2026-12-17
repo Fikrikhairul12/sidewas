@@ -5,6 +5,20 @@ document.addEventListener('DOMContentLoaded', () => {
     let dashboard = document.querySelector('[data-statistics-dashboard]');
     if (!dashboard) return;
 
+    const navigation = window.performance.getEntriesByType('navigation')[0];
+    if (navigation?.type === 'reload' && !window.location.hash) {
+        const { scrollRestoration } = window.history;
+        window.history.scrollRestoration = 'manual';
+        window.scrollTo({ top: 0, behavior: 'instant' });
+
+        window.addEventListener('pageshow', () => {
+            // Restore the browser's scroll policy after this reload completes.
+            requestAnimationFrame(() => {
+                window.history.scrollRestoration = scrollRestoration;
+            });
+        }, { once: true });
+    }
+
     let pendingRequest;
     let charts;
     let motion;

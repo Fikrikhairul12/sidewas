@@ -57,6 +57,16 @@ async function expectSettled(page) {
         !document.querySelector('[data-statistics-counting], [data-statistics-progress-active], [data-statistics-results][aria-busy="true"]'));
 }
 
+async function expectReloadAtTop(page) {
+    const scrollRestoration = await page.evaluate(() => window.history.scrollRestoration);
+    await page.evaluate(() => window.scrollTo({ top: 48, behavior: 'instant' }));
+    assert.equal(await page.evaluate(() => window.scrollY), 48);
+    await page.reload({ waitUntil: 'load' });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await page.evaluate(() => window.scrollY), 0, 'Browser reload should return Statistik Pengawasan to the top');
+    assert.equal(await page.evaluate(() => window.history.scrollRestoration), scrollRestoration);
+}
+
 try {
     browser = await puppeteer.launch({ headless: true, executablePath });
     const page = await browser.newPage();
@@ -250,7 +260,7 @@ try {
     await page.$eval('#grafik-surat', el => el.scrollIntoView({ block: 'end' }));
     await page.waitForFunction(() => window.chartAnimationFrames.some(frame => frame.value === '5' && frame.opacity < .1 && frame.width > 40));
     await page.waitForFunction(() => window.chartAnimationFrames.at(-1)?.opacity === 1);
-    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.evaluate(() => window.scrollTo({ top: 96, behavior: 'instant' }));
     const beforeRefresh = await page.evaluate(() => window.statisticsCounts['surat:total']);
     assert.equal(beforeRefresh, 2);
     pauseNext = 250;
@@ -258,6 +268,7 @@ try {
     assert.equal(await page.$eval('[data-statistics-action="refresh"]', el => el.getAttribute('aria-busy')), 'true');
     await expectSettled(page);
     assert.equal(await text(page, 'surat:total'), '5');
+    assert.equal(await page.evaluate(() => window.scrollY), 96, 'Updating data in place should preserve the scroll position');
     assert.equal(await page.evaluate(() => window.statisticsCounts['surat:total']), beforeRefresh);
     assert.equal(await page.evaluate(() => window.statisticsIntro.length), intro.length);
     failNext = true;
@@ -278,6 +289,13 @@ try {
     assert.equal(await text(page, 'butir:total'), '2');
     assert.equal(new URL(page.url()).searchParams.get('status_butir'), 'selesai_tuntas');
 
+    await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
+    await expectReloadAtTop(page);
+    await expectSettled(page);
+    assert.equal(await page.evaluate(() => window.scrollY), 0);
+    assert.equal(await page.$eval('[name="status_butir"]', select => select.value), 'selesai_tuntas');
+
+    await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
     await page.setViewport({ width: 320, height: 800 });
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
     assert.equal(await text(page, 'surat:total'), '16');
@@ -286,6 +304,7 @@ try {
     assert.deepEqual(await page.evaluate(() => window.statisticsIntro), []);
     await page.waitForFunction(() => document.querySelector('.statistics-dashboard__welcome-logo').naturalWidth === 612);
     await page.evaluate(() => document.fonts.ready.then(() => {}));
+    await expectReloadAtTop(page);
     for (const width of [320, 360, 390, 768, 1024, 1280, 1440]) {
         await page.setViewport({ width, height: 800 });
         await page.waitForFunction(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1, { timeout: 2000 }).catch(error => {
