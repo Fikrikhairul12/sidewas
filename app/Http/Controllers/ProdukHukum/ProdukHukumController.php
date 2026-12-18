@@ -165,7 +165,12 @@ class ProdukHukumController extends Controller
 
         $produkHukum->load(['files', 'relasis.produkHukumTerkait', 'creator', 'updater']);
 
-        return view('layouts.produk-hukum.show', compact('produkHukum'));
+        $canViewRahasiaProdukHukum = $user->canViewRahasiaProdukHukum();
+        $approvedAccessIds = $canViewRahasiaProdukHukum || $produkHukum->relasis->isEmpty()
+            ? []
+            : $this->approvedRahasiaProdukHukumIds($user);
+
+        return view('layouts.produk-hukum.show', compact('produkHukum', 'canViewRahasiaProdukHukum', 'approvedAccessIds'));
     }
 
     public function store(Request $request)

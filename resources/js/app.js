@@ -3,6 +3,7 @@ import './script';
 import './report-navigation';
 import './dashboard-chart';
 import './statistics-dashboard';
+import './produk-hukum';
 import './snp-dashboard';
 
 import Alpine from 'alpinejs';

@@ -4,6 +4,18 @@
     $isSnp = request()->routeIs('snp.*');
     $isSnpDashboard = request()->routeIs('snp.dashboard', 'snp.dashboard.detail');
     $isSnpArchive = request()->routeIs('snp.arsip.*');
+    $isProdukHukum = request()->routeIs('produk-hukum.*');
+    $useCompactAccount = $isStatistics || $isProdukHukum;
+    $useWorkspaceNavbar = $isSnp || $useCompactAccount;
+    $pageTitle = match (true) {
+        $isWorkspaceApps => 'Aplikasi Workspace | SIDEWAS',
+        $isStatistics => 'Statistik Pengawasan | SIDEWAS',
+        $isProdukHukum => 'Produk Hukum | SIDEWAS',
+        request()->routeIs('snp.dashboard.detail') => 'Detil TL SNP | SIDEWAS',
+        $isSnpDashboard => 'Dashboard SNP Dewas | SIDEWAS',
+        $isSnpArchive => 'Arsip SNP | SIDEWAS',
+        default => config('app.name', 'Laravel'),
+    };
 @endphp
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
@@ -13,7 +25,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
-    <title>{{ $isWorkspaceApps ? 'Aplikasi Workspace | SIDEWAS' : ($isStatistics ? 'Statistik Pengawasan | SIDEWAS' : (request()->routeIs('snp.dashboard.detail') ? 'Detil TL SNP | SIDEWAS' : ($isSnpDashboard ? 'Dashboard SNP Dewas | SIDEWAS' : ($isSnpArchive ? 'Arsip SNP | SIDEWAS' : config('app.name', 'Laravel'))))) }}</title>
+    <title>{{ $pageTitle }}</title>
     <link rel="icon" href="{{ asset('storage/images/icon-sidewas.png') }}">
 
     <!-- Fonts -->
@@ -22,18 +34,21 @@
 
     <!-- Scripts -->
     @vite(['resources/css/app.css', 'resources/js/app.js'])
-    @if ($isSnp || $isStatistics)
+    @if ($useWorkspaceNavbar)
         @vite('resources/css/workspace-navbar.css')
     @endif
     @if ($isSnp)
         @vite('resources/css/snp.css')
+    @endif
+    @if ($isProdukHukum)
+        @vite('resources/css/produk-hukum.css')
     @endif
 </head>
 
 <body class="font-sans antialiased">
     @php
         $headerUser = Auth::user();
-        $headerName = $isStatistics && $headerUser?->email
+        $headerName = $useCompactAccount && $headerUser?->email
             ? Str::before($headerUser->email, '@')
             : $headerUser?->name;
         $snpLinks = $isSnp ? \App\View\SnpNavigation::links($headerUser) : null;
@@ -60,18 +75,19 @@
         {{-- Main Content --}}
         <div @class([
             'sidewas-workspace-main flex min-h-screen flex-col',
-            'workspace-navbar-layout' => $isSnp || $isStatistics,
+            'workspace-navbar-layout' => $useWorkspaceNavbar,
+            'produk-hukum-layout' => $isProdukHukum,
             'snp-workspace' => $isSnp,
         ])>
 
             {{-- Top Header --}}
-            @if ($isSnp || $isStatistics)
+            @if ($useWorkspaceNavbar)
                 <x-workspace-navbar
-                    :title="$isSnp ? 'SNP Dewas' : 'Statistik Pengawasan'"
-                    :home-url="route($snpLinks[0]['route'] ?? 'dashboard')"
+                    :title="$isSnp ? 'SNP Dewas' : ($isProdukHukum ? 'Produk Hukum' : 'Statistik Pengawasan')"
+                    :home-url="route($isProdukHukum ? 'produk-hukum.index' : ($snpLinks[0]['route'] ?? 'dashboard'))"
                     :user="$headerUser"
                     :account-name="$headerName"
-                    :account-email="$isStatistics ? $headerUser?->email : null"
+                    :account-email="$useCompactAccount ? $headerUser?->email : null"
                     :avatar-url="$isSnp ? $headerAvatarUrl : null"
                 >
                     @if ($isSnp)
@@ -168,7 +184,15 @@
             @endisset
 
             {{-- Page Content --}}
-            <main @class(['flex-1', 'workspace-container snp-dashboard' => $isSnpDashboard, 'workspace-container py-6 sm:py-8' => $isSnpArchive, 'statistics-workspace p-4 sm:p-6 xl:px-8' => $isStatistics, 'bg-[#e9f2fc] px-5 py-8 sm:px-10 lg:px-16 lg:py-12 xl:px-[7.5vw]' => $isWorkspaceApps, 'p-8' => ! $isSnpDashboard && ! $isSnpArchive && ! $isStatistics && ! $isWorkspaceApps])>
+            <main @class([
+                'flex-1',
+                'workspace-container snp-dashboard' => $isSnpDashboard,
+                'workspace-container py-6 sm:py-8' => $isSnpArchive,
+                'statistics-workspace p-4 sm:p-6 xl:px-8' => $isStatistics,
+                'statistics-workspace produk-hukum-workspace' => $isProdukHukum,
+                'bg-[#e9f2fc] px-5 py-8 sm:px-10 lg:px-16 lg:py-12 xl:px-[7.5vw]' => $isWorkspaceApps,
+                'p-8' => ! $isSnpDashboard && ! $isSnpArchive && ! $isStatistics && ! $isWorkspaceApps && ! $isProdukHukum,
+            ])>
                 {{ $slot }}
             </main>
 

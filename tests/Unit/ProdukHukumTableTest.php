@@ -40,7 +40,7 @@ test('produk hukum table renders metadata in aligned columns and keeps detail na
 
     $view->assertSee($this->produk->judul)
         ->assertSee('PH-2026-0001')
-        ->assertSee('2 file')
+        ->assertSee('2 lampiran')
         ->assertSee('Bidang: Tata Kelola dan Administrasi')
         ->assertSee('href="'.route('produk-hukum.show', $this->produk).'"', false)
         ->assertDontSee($this->produk->abstrak);
@@ -51,13 +51,15 @@ test('produk hukum table renders metadata in aligned columns and keeps detail na
     $headers = $xpath->query('//thead/tr/th');
 
     expect(array_map(fn (DOMNode $header): string => trim($header->textContent), iterator_to_array($headers)))
-        ->toBe(['No.', 'Produk Hukum', 'Nomor', 'Tahun', 'Jenis / Bidang', 'Sifat', 'Status', 'Aksi']);
+        ->toBe(['No.', 'Produk Hukum', 'Nomor Peraturan', 'Tahun', 'Jenis / Bidang', 'Sifat Dokumen', 'Status Peraturan', 'Aksi']);
 
     $cells = $xpath->query('//tbody/tr/*');
+    $cellValue = fn (int $index): string => trim($xpath->evaluate('string(./text()[normalize-space()])', $cells->item($index)));
     expect($cells->length)->toBe(8)
-        ->and(trim($cells->item(0)->textContent))->toBe('1')
-        ->and(trim($cells->item(2)->textContent))->toBe('DUMMY/01/2026')
-        ->and(trim($cells->item(3)->textContent))->toBe('2026');
+        ->and($cellValue(0))->toBe('1')
+        ->and($cellValue(2))->toBe('DUMMY/01/2026')
+        ->and($cellValue(3))->toBe('2026')
+        ->and($xpath->query('//th[@scope="row"]//a')->item(0)->getAttribute('href'))->toBe(route('produk-hukum.show', $this->produk));
 });
 
 test('produk hukum table preserves document access states', function (
@@ -83,7 +85,8 @@ test('produk hukum table preserves document access states', function (
         $view->assertSee($detailLink, false)->assertDontSee($accessForm, false);
     } else {
         $view->assertDontSee($detailLink, false)
-            ->assertSee('Detail lengkap dokumen ini bersifat rahasia.');
+            ->assertDontSee('2 lampiran')
+            ->assertSee('Detail memerlukan persetujuan akses.');
 
         if ($expectedAction === 'Ajukan Akses') {
             $view->assertSee($accessForm, false)
@@ -111,6 +114,7 @@ test('produk hukum table preserves delete permissions and pending requests', fun
 
     if ($canDelete && $pendingIds === []) {
         $view->assertSee($deleteForm, false)
+            ->assertSee('<details class="produk-hukum-row-menu"', false)
             ->assertSee('Hapus')
             ->assertSee('method="POST"', false)
             ->assertSee('name="_method" value="DELETE"', false)
@@ -149,7 +153,7 @@ test('produk hukum table keeps page numbering and filter query strings', functio
     $document->loadHTML('<?xml encoding="UTF-8">'.(string) $view, LIBXML_NOERROR | LIBXML_NOWARNING);
     $xpath = new DOMXPath($document);
 
-    expect(trim($xpath->query('//tbody/tr/td')->item(0)->textContent))->toBe('9');
+    expect(trim($xpath->evaluate('string(//tbody/tr/td[1]/text()[normalize-space()])')))->toBe('9');
 });
 
 test('produk hukum table handles empty results without offering record actions', function () {
@@ -158,8 +162,8 @@ test('produk hukum table handles empty results without offering record actions',
         'canDeleteProdukHukum' => true,
     ]));
 
-    $view->assertSee('Belum ada Produk Hukum.')
-        ->assertSee('colspan="8"', false)
+    $view->assertSee('Belum ada produk hukum')
+        ->assertSee('0 dokumen ditampilkan.')
         ->assertDontSee('<form', false)
         ->assertDontSee('href=', false);
 });
