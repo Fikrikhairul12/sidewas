@@ -7,6 +7,7 @@ use App\Models\SnpRecord;
 use App\Models\User;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -76,7 +77,11 @@ class MonevSnpReadService
         $records = SnpRecord::query()
             ->when(! $all, fn ($query) => $query->whereHas('butirSnp', $scope))
             ->withCount(['butirSnp as jumlah_butir' => $scope])
-            ->when($includeItems, fn ($query) => $query->with(['butirSnp' => $scope]))
+            ->with(['butirSnp' => $scope])
+            ->when($includeItems, fn ($query) => $query->with([
+                'butirSnp.butirPics.unitKerja', 'butirSnp.butirPics.komite',
+                'butirSnp.tanggapan', 'butirSnp.tindakLanjuts', 'butirSnp.kompilasis', 'butirSnp.reviews',
+            ]))
             ->orderByDesc('tanggal_surat')->orderByDesc('id')
             ->get();
 
@@ -93,13 +98,62 @@ class MonevSnpReadService
                     'ada_dokumen' => filled($record->dokumen),
                     'ada_dokumen_memo' => filled($record->dokumen_memo),
                 ];
-                if ($includeItems) {
-                    $letter['butir'] = $record->butirSnp->map(fn ($butir) => [
+                $letter['butir'] = $record->butirSnp->map(function ($butir) use ($record, $includeItems, $states): array {
+                    $state = $states->get($butir->id);
+                    $item = [
+                        'butir_id' => $butir->id,
                         'id_butir_snp' => $butir->id_butir_snp,
                         'butir_snp' => $this->plainText($butir->butir_snp),
-                        'status_butir' => $states->get($butir->id)['state'] ?? $butir->status,
-                    ])->values();
-                }
+                        'status_butir' => $state['state'] ?? $butir->status,
+                    ];
+                    if (! $includeItems) {
+                        return $item;
+                    }
+
+                    $pics = $butir->butirPics;
+                    $unitNames = $pics->whereIn('jenis_pic', ['utama', 'pendukung'])->map(
+                        fn ($pic) => trim(($pic->unitKerja?->kode_unit ?? '').' '.$pic->unitKerja?->nama_unit)
+                    )->filter()->unique()->implode("\n");
+                    $committees = $pics->where('jenis_pic', 'komite')->map(
+                        fn ($pic) => $pic->komite?->nama_komite
+                    )->filter()->unique()->implode("\n");
+
+                    $labels = [
+                        'Tanggapan Awal' => [$butir->tanggapan, 'tanggapan'],
+                        'Tindak Lanjut' => [$butir->tindakLanjuts, 'tindak_lanjut'],
+                        'Kompilasi' => [$butir->kompilasis, 'hasil_kompilasi'],
+                    ];
+                    $progress = [];
+                    $deliverables = [];
+                    foreach ($labels as $label => [$entries, $field]) {
+                        foreach ($entries->sortBy('id') as $entry) {
+                            $round = $entry->putaran_tl ? ' · Putaran '.$entry->putaran_tl : '';
+                            $text = $this->plainText($entry->{$field});
+                            if (filled($text)) {
+                                $progress[] = $label.$round.":\n".$text;
+                            }
+                            $result = $this->plainText($entry->deliverables);
+                            if (filled($result)) {
+                                $deliverables[] = $label.$round.":\n".$result;
+                            }
+                        }
+                    }
+                    $reviews = $butir->reviews->sortBy('id')->map(function ($review): string {
+                        $heading = trim(($review->tanggal_reviu?->format('d/m/Y') ?? '').' '.str_replace('_', ' ', $review->status ?? ''));
+
+                        return trim($heading."\n".$this->plainText($review->hasil_review));
+                    })->filter();
+                    $deadline = $state['deadline'] ?? $record->jth_tempo;
+
+                    return $item + [
+                        'hasil_reviu' => $reviews->implode("\n\n"),
+                        'komite_pic' => $committees,
+                        'unit_kerja_tl' => $unitNames,
+                        'progress_tl' => implode("\n\n", $progress),
+                        'batas_waktu' => $deadline ? Carbon::parse($deadline)->format('d/m/Y') : '',
+                        'deliverables' => implode("\n\n", $deliverables),
+                    ];
+                })->values();
 
                 return $letter;
             })->values(),
