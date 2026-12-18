@@ -34,12 +34,13 @@ test('produk hukum detail uses a dedicated page with format aware file actions',
         ->toContain(':disabled="fileMode !== \'link\'"')
         ->not->toContain('openDetailModal');
 
-    expect($tableView)->toContain("route('produk-hukum.show', \$produk)");
+    expect($tableView)->toContain("route('produk-hukum.show', ['produkHukum' => \$produk] + \$catalogQuery)");
 
     expect($showView)
         ->toContain('Ringkasan Peraturan')
         ->toContain('Metadata Peraturan')
-        ->toContain('Status Dokumen')
+        ->toContain('Dokumen dan Lampiran')
+        ->not->toContain('Status Dokumen')
         ->toContain('Hubungan Peraturan')
         ->toContain('Buka Tautan')
         ->toContain("route('produk-hukum.file.preview', \$file)")
