@@ -112,10 +112,10 @@ class MonevSnpReadService
 
                     $pics = $butir->butirPics;
                     $unitNames = $pics->whereIn('jenis_pic', ['utama', 'pendukung'])->map(
-                        fn ($pic) => trim(($pic->unitKerja?->kode_unit ?? '').' '.$pic->unitKerja?->nama_unit)
+                        fn ($pic) => $pic->unitKerja?->kode_unit
                     )->filter()->unique()->implode("\n");
                     $committees = $pics->where('jenis_pic', 'komite')->map(
-                        fn ($pic) => $pic->komite?->nama_komite
+                        fn ($pic) => $pic->komite?->kode_komite
                     )->filter()->unique()->implode("\n");
 
                     $labels = [
