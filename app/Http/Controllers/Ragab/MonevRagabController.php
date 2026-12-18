@@ -7,6 +7,7 @@ use App\Models\RagabButir;
 use App\Models\User;
 use App\Services\SnpButirContent;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -64,10 +65,13 @@ class MonevRagabController extends Controller
         $writableUnits = $this->canManageRagab($user) ? $item->picUnitKerjaIds() : $user->unitKerjaIds();
 
         return response()->json([
-            'butir' => $this->item($item, $content),
+            'butir' => $this->item($item, $content) + [
+                'keputusan_html' => preg_replace('/<img\\b[^>]*>/i', '', $content->html($item->keputusan_ragab)),
+            ],
             'pic' => $units->map(fn ($pic) => [
                 'id' => $pic->unit_kerja_id,
                 'nama' => $pic->unitKerja->nama_unit,
+                'kode' => $pic->unitKerja->kode_unit,
                 'boleh_mengisi' => $canWrite && in_array((int) $pic->unit_kerja_id, $writableUnits, true),
             ]),
             'tindak_lanjut' => $item->tindakLanjuts->sortByDesc('id')->values()->map(fn ($entry) => [
@@ -99,7 +103,12 @@ class MonevRagabController extends Controller
         };
         abort_unless($this->documentExists($path), 404);
 
-        return Storage::disk('public')->download($path, headers: ['X-Content-Type-Options' => 'nosniff']);
+        $disk = Storage::disk('public');
+        if (! ($disk instanceof FilesystemAdapter)) {
+            abort(503, 'Penyimpanan lampiran Ragab belum tersedia.');
+        }
+
+        return $disk->download($path, headers: ['X-Content-Type-Options' => 'nosniff']);
     }
 
     private function visible(User $user): Builder
