@@ -24,6 +24,7 @@ Route::prefix('v1/monev/ragab')->middleware(['auth:monev-snp', 'throttle:60,1,mo
 Route::prefix('v1/monev/snp')->middleware(['auth:monev-snp', 'throttle:60,1,monev-snp:', 'cache.headers:private;no_store'])->group(function (): void {
     Route::get('/akun', [MonevSnpController::class, 'account']);
     Route::get('/monitoring', [MonevSnpReadController::class, 'monitoring']);
+    Route::get('/report', [MonevSnpReadController::class, 'report']);
     Route::get('/detail', [MonevSnpReadController::class, 'detail']);
     Route::post('/butir/{butir}/kompilasi', [MonevSnpController::class, 'store'])->whereNumber('butir');
     Route::post('/butir/{butir}/kompilasi/gambar', [WorkflowImageController::class, 'monevSnpKompilasi'])
