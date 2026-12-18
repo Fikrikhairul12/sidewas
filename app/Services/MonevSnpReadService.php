@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\SnpButir;
+use App\Models\SnpRecord;
 use App\Models\User;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -55,6 +56,53 @@ class MonevSnpReadService
             ],
             'status_labels' => SnpDashboard::LABELS,
             'butir' => new LengthAwarePaginator($rows, $filtered->count(), 15, $page, ['path' => request()->url(), 'query' => request()->query()]),
+        ];
+    }
+
+    public function report(User $user, SnpDashboard $dashboard, bool $includeItems): array
+    {
+        $canReadWorkflow = DB::connection('mysql_snp')->getSchemaBuilder()->hasColumn('tb_record', 'periode_dewas');
+        $states = $includeItems && $canReadWorkflow ? $dashboard->snapshot(null)['entries']->pluck('items')->collapse()->keyBy('butir.id') : collect();
+        $all = $user->canCreateSnpKompilasi();
+        $units = array_map('intval', $user->unitKerjaIds());
+        $committees = array_map('intval', $user->komiteIds());
+        $scope = function ($query) use ($all, $units, $committees): void {
+            if (! $all) {
+                $query->whereHas('butirPics', fn ($pics) => $pics->where(fn ($assignment) => $assignment
+                    ->whereIn('unit_kerja_id', $units)->orWhereIn('komite_id', $committees)));
+            }
+        };
+
+        $records = SnpRecord::query()
+            ->when(! $all, fn ($query) => $query->whereHas('butirSnp', $scope))
+            ->withCount(['butirSnp as jumlah_butir' => $scope])
+            ->when($includeItems, fn ($query) => $query->with(['butirSnp' => $scope]))
+            ->orderByDesc('tanggal_surat')->orderByDesc('id')
+            ->get();
+
+        return [
+            'status_labels' => SnpDashboard::LABELS + ['draft' => 'Draft', 'terbit' => 'Terbit', 'dalam_proses' => 'Dalam Proses', 'diusulkan_tuntas' => 'Diusulkan Tuntas', 'selesai_tuntas' => 'Selesai Tuntas'],
+            'surat' => $records->map(function ($record) use ($includeItems, $states): array {
+                $letter = [
+                    'record_id' => $record->id,
+                    'id_snp' => $record->id_snp,
+                    'nomor_surat' => $record->nomor_surat,
+                    'tanggal_surat' => $record->tanggal_surat?->toDateString(),
+                    'perihal_surat' => $record->perihal_surat,
+                    'jumlah_butir' => $record->jumlah_butir,
+                    'ada_dokumen' => filled($record->dokumen),
+                    'ada_dokumen_memo' => filled($record->dokumen_memo),
+                ];
+                if ($includeItems) {
+                    $letter['butir'] = $record->butirSnp->map(fn ($butir) => [
+                        'id_butir_snp' => $butir->id_butir_snp,
+                        'butir_snp' => $this->plainText($butir->butir_snp),
+                        'status_butir' => $states->get($butir->id)['state'] ?? $butir->status,
+                    ])->values();
+                }
+
+                return $letter;
+            })->values(),
         ];
     }
 

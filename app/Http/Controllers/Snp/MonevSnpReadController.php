@@ -25,6 +25,13 @@ class MonevSnpReadController extends Controller
         return response()->json($service->monitoring($user, $dashboard, $filters['status'] ?? null, (int) ($filters['page'] ?? 1)));
     }
 
+    public function report(Request $request, MonevSnpReadService $service, SnpDashboard $dashboard): JsonResponse
+    {
+        $request->validate(['include_items' => ['nullable', 'boolean']]);
+
+        return response()->json($service->report($this->reader($request), $dashboard, $request->boolean('include_items')));
+    }
+
     public function detail(Request $request, MonevSnpReadService $service): JsonResponse
     {
         $user = $this->reader($request);
