@@ -55,10 +55,10 @@ class SnpDashboard
     }
 
     /** @return array{entries: Collection, units: Collection, committeeLabels: array<int, string>} */
-    public function snapshot(?string $period, bool $includeDetail = false): array
+    public function snapshot(?string $period, bool $includeDetail = false, ?int $year = null): array
     {
         $perButir = SnpButirWorkflow::enabled();
-        $entries = $this->records($period, $includeDetail, $perButir)->keyBy('id')->map(function (SnpRecord $record) use ($includeDetail, $perButir): array {
+        $entries = $this->records($period, $includeDetail, $perButir, $year)->keyBy('id')->map(function (SnpRecord $record) use ($includeDetail, $perButir): array {
             $letterYear = $record->tanggal_surat?->year ?? 0;
             $legacyRound = $record->putaran->first()?->id;
             $initialStages = ($record->getRelations()['tahapanProses'] ?? collect())->pluck('id')->all();
@@ -154,7 +154,7 @@ class SnpDashboard
     }
 
     /** @return Collection<int, SnpRecord> */
-    private function records(?string $period, bool $includeDetail, bool $perButir): Collection
+    private function records(?string $period, bool $includeDetail, bool $perButir, ?int $year): Collection
     {
         $query = SnpRecord::query();
         $hasStages = $query->getModel()->getConnection()->getSchemaBuilder()->hasColumn('tb_record', 'tahap_aktif_id');
@@ -165,6 +165,7 @@ class SnpDashboard
             ->when($includeDetail, fn ($query) => $query->addSelect('jth_tempo')->with('subCluster:id,nama_sub_cluster'))
             ->where('status', '!=', SuratStatus::Draft->value)
             ->when($period !== null, fn ($query) => $query->where('periode_dewas', $period))
+            ->when($year !== null, fn ($query) => $query->whereYear('tanggal_surat', $year))
             ->when($hasStages, fn ($query) => $query->addSelect('tahap_aktif_id')
                 ->with(['tahapanProses' => fn ($stages) => $stages->select('id', 'record_id')->where('tahap_proses', TahapProses::TanggapanAwal->value)]))
             ->when($includeDetail && $hasStages, fn ($query) => $query->with('tahapAktif:id,jatuh_tempo'))

@@ -339,6 +339,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/snp/report', [ReportSnpController::class, 'index'])
         ->name('snp.report.index');
 
+    Route::get('/snp/report/monitoring', [ReportSnpController::class, 'unduhMonitoring'])
+        ->name('snp.report.monitoring');
+
     Route::get('/snp/report/kompilasi/{kompilasi}/dokumen/{filename}', [ReportDocumentController::class, 'show'])
         ->defaults('module', 'snp')->whereNumber('kompilasi')->name('snp.report.dokumen');
 

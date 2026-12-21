@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Snp;
 
+use App\Exports\SnpMonitoringExport;
 use App\Exports\SnpReportExport;
 use App\Http\Controllers\Controller;
 use App\Models\Direktorat;
@@ -12,6 +13,7 @@ use App\Models\UnitKerja;
 use App\Models\User;
 use App\Services\ButirReportPdfAlignment;
 use App\Services\SnpArchiveReport;
+use App\Services\SnpMonitoringData;
 use App\Services\SnpPerekamanList;
 use App\Services\SnpReportColumns;
 use App\Services\SnpReportPdfLabels;
@@ -28,6 +30,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ReportSnpController extends Controller
 {
@@ -40,7 +43,7 @@ class ReportSnpController extends Controller
 
     public function __construct(private SnpPerekamanList $list, private SnpArchiveReport $archiveReport) {}
 
-    public function index(Request $request): View
+    public function index(Request $request, SnpMonitoringData $monitoring): View
     {
         $user = User::find(Auth::id());
 
@@ -69,7 +72,21 @@ class ReportSnpController extends Controller
 
         return view('layouts.snp.report.index', compact(
             'records', 'direktorats', 'unitKerjas', 'komites', 'statusSuratOptions', 'archiveChoices', 'filters'
-        ));
+        ) + ['monitoringYears' => $monitoring->years()]);
+    }
+
+    public function unduhMonitoring(Request $request, SnpMonitoringExport $export): StreamedResponse
+    {
+        abort_unless($request->user()?->canAccessSnpReport(), 403);
+        $selection = $request->validate(['tahun' => ['nullable', 'integer', 'between:1000,9999']]);
+        $year = isset($selection['tahun']) ? (int) $selection['tahun'] : null;
+        $writer = $export->writer($year);
+        $filename = 'monitoring-snp-'.($year ?? 'semua-tahun').'.xlsx';
+
+        return response()->streamDownload(fn () => $writer->save('php://output'), $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Cache-Control' => 'private, no-store',
+        ]);
     }
 
     private function filteredRecords(Request $request): Builder

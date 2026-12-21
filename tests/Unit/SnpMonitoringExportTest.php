@@ -1,0 +1,167 @@
+<?php
+
+use App\Models\SnpArsip;
+use App\Models\SnpRecord;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+use PhpOffice\PhpSpreadsheet\Cell\Cell;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder;
+use PhpOffice\PhpSpreadsheet\Reader\Xlsx;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use Tests\TestCase;
+
+uses(TestCase::class);
+
+require_once __DIR__.'/WorkflowTestSetup.php';
+
+beforeEach(function (): void {
+    $this->withoutVite();
+    setUpWorkflowTestDatabase();
+    $this->actingAs(workflowUser('viewer_snp'));
+});
+
+function readMonitoringExport(TestResponse $response, string $filename): Spreadsheet
+{
+    $response->assertOk()->assertDownload($filename)
+        ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    $path = tempnam(sys_get_temp_dir(), 'snp-monitoring-');
+    $binder = Cell::getValueBinder();
+    Cell::setValueBinder(new DefaultValueBinder);
+
+    try {
+        file_put_contents($path, $response->streamedContent());
+
+        return (new Xlsx)->load($path);
+    } finally {
+        Cell::setValueBinder($binder);
+        unlink($path);
+    }
+}
+
+function monitoringReportFixtures(): void
+{
+    (require database_path('migrations/2026_12_03_094640_create_snp_archive_tables.php'))->up();
+    DB::table('tb_unit_kerja')->where('id', 1)->update(['kode_unit' => 'SDM']);
+    DB::table('tb_unit_kerja')->insert(['id' => 2, 'direktorat_id' => 1, 'kode_unit' => 'OP', 'nama_unit' => 'Operasional']);
+    DB::table('tb_komite')->where('id', 1)->update(['kode_komite' => 'KPKB']);
+
+    $letter = SnpRecord::create([
+        'nomor_surat' => 'SURAT-2026', 'tanggal_surat' => '2026-11-20', 'perihal_surat' => 'Evaluasi pelaksanaan program',
+        'jth_tempo' => '2026-12-21', 'dokumen' => 'snp/surat.pdf', 'dokumen_memo' => 'snp/memo.pdf',
+    ]);
+    $first = $letter->butirSnp()->create(['butir_snp' => 'Tetapkan rencana tindak lanjut.']);
+    $lead = $first->butirPics()->create(['jenis_pic' => 'utama', 'unit_kerja_id' => 1]);
+    $first->butirPics()->create(['jenis_pic' => 'pendukung', 'unit_kerja_id' => 2]);
+    $first->butirPics()->create(['jenis_pic' => 'komite', 'komite_id' => 1]);
+    $first->tanggapanUnit()->create([
+        'tanggapan' => 'Direksi menyusun rencana.', 'butir_pic_id' => $lead->id, 'unit_kerja_id' => 1,
+        'deliverables' => 'Rencana kegiatan', 'nomor_surat_direksi' => 'DIR/12/2026',
+        'tanggal_surat_direksi' => '2026-11-25', 'dokumen' => 'snp/tanggapan.pdf',
+    ]);
+    $first->reviews()->create(['hasil_review' => 'Rencana perlu dilengkapi.', 'status' => 'tindak_lanjut_belum_sesuai']);
+    $second = $letter->butirSnp()->create(['butir_snp' => 'Pantau pelaksanaan program.']);
+    $second->butirPics()->create(['jenis_pic' => 'utama', 'unit_kerja_id' => 2]);
+    $second->butirPics()->create(['jenis_pic' => 'komite', 'komite_id' => 1]);
+
+    SnpRecord::create(['nomor_surat' => 'SURAT-DRAFT-2021', 'tanggal_surat' => '2021-06-30', 'perihal_surat' => 'Surat dalam draft']);
+    SnpRecord::create(['nomor_surat' => 'SURAT-TANPA-TANGGAL', 'perihal_surat' => 'Tanggal belum dicatat']);
+    $key = Str::uuid()->toString();
+    SnpArsip::factory()->create([
+        'nomor_surat' => 'ARSIP-2024', 'perihal_surat' => 'Evaluasi pengawasan periode sebelumnya', 'tanggal_surat' => '2024-03-22',
+        'butir' => [['key' => $key, 'butir_snp' => 'Butir dari arsip.', 'unit_kerja_utama_id' => 1]],
+        'putaran' => [[
+            'key' => Str::uuid()->toString(), 'butir_key' => $key, 'nomor_putaran' => 0, 'batas' => '2024-04-05',
+            'riwayat' => [$key => ['reviu' => ['status' => 'tindak_lanjut_sesuai', 'hasil_review' => 'Riwayat reviu lengkap.']]],
+        ]],
+    ]);
+}
+
+test('Cetak Laporan offers monitoring for all years and available surat years independently of the report filters', function (): void {
+    monitoringReportFixtures();
+    $response = $this->get(route('snp.report.index', ['keyword' => 'tidak akan cocok']))->assertOk()
+        ->assertSee('Unduh Monitoring')->assertSee('Semua tahun')
+        ->assertSee(route('snp.report.monitoring'));
+    expect($response->viewData('monitoringYears'))->toBe([2026, 2024, 2021]);
+});
+
+test('monitoring download exports the two template sheets and all the butir in the selected year', function (): void {
+    monitoringReportFixtures();
+    $book = readMonitoringExport(
+        $this->get(route('snp.report.monitoring', ['tahun' => 2026, 'page' => 9, 'keyword' => 'tidak akan cocok'])),
+        'monitoring-snp-2026.xlsx'
+    );
+    expect($book->getSheetNames())->toBe(['Monitoring', 'SNP Detil']);
+    $monitoring = $book->getSheet(0);
+    $detail = $book->getSheet(1);
+
+    expect($monitoring->rangeToArray('A1:M1')[0])->toBe([
+        'No', 'Tahun', 'Surat Dewan Pengawas', 'Butir', 'Detail SNP', 'Komite PIC', 'Unit Kerja TL',
+        'Memo ke Unit Kerja (by SBD)', 'Memo Reminder ke Unit Kerja (by SDW)', 'Surat Direktur Utama (SBD)',
+        'Memo Reminder ke Komite (by SDW)', 'Tindak Lanjut Dewan Pengawas (SDW)', 'Status',
+    ])->and($detail->rangeToArray('A1:O1')[0])->toBe([
+        'NO', 'NOMOR SURAT', 'TANGGAL & PERIHAL SURAT', 'ID BUTIR SNP', 'ISI BUTIR SNP', 'KOMITE',
+        'PIC UNIT KERJA UTAMA', 'PIC UNIT KERJA PENDUKUNG', 'TANGGAPAN DIREKSI', 'Timeline',
+        'DELIVERABLE', 'DOKUMEN PENDUKUNG', 'REVIU DEWAS', 'TGL. JATUH TEMPO', 'STATUS',
+    ])->and($monitoring->getHighestDataRow())->toBe(3)
+        ->and($monitoring->getHighestDataColumn())->toBe('M')
+        ->and($detail->getHighestDataRow())->toBe(3)
+        ->and($detail->getHighestDataColumn())->toBe('O')
+        ->and($monitoring->getFreezePane())->toBe('G2')
+        ->and($detail->getFreezePane())->toBe('F2')
+        ->and($monitoring->getStyle('A1')->getFill()->getStartColor()->getRGB())->toBe('FFF2CC')
+        ->and($detail->getStyle('A1')->getFill()->getStartColor()->getRGB())->toBe('FFE599')
+        ->and($monitoring->getMergeCells())->toHaveKey('C2:C3')
+        ->and($detail->getMergeCells())->toHaveKey('A2:A3')
+        ->and($monitoring->getCell('B2')->getValue())->toBe(2026)
+        ->and($monitoring->getCell('D2')->getValue())->toBe('01')
+        ->and($monitoring->getCell('H2')->getValue())->toBe('memo.pdf')
+        ->and((string) $monitoring->getCell('I2')->getValue())->toBe('')
+        ->and($monitoring->getCell('J2')->getValue())->toContain('DIR/12/2026')
+        ->and($detail->getCell('F2')->getValue())->toBe('KPKB')
+        ->and($detail->getCell('G2')->getValue())->toBe('SDM')
+        ->and($detail->getCell('H2')->getValue())->toBe('OP')
+        ->and($detail->getCell('I2')->getValue())->toContain('Direksi menyusun rencana.')
+        ->and($detail->getCell('K2')->getValue())->toBe('Rencana kegiatan')
+        ->and($detail->getCell('L2')->getValue())->toContain('surat.pdf', 'tanggapan.pdf')
+        ->and($detail->getCell('M2')->getValue())->toContain('Rencana perlu dilengkapi.')
+        ->and($detail->getCell('N2')->getFormattedValue())->toBe('21/12/2026')
+        ->and($detail->getCell('N2')->getDataType())->toBe(DataType::TYPE_NUMERIC)
+        ->and($detail->getCell('G3')->getValue())->toBe('OP')
+        ->and((string) $detail->getCell('I3')->getValue())->toBe('')
+        ->and($detail->getCell('O3')->getValue())->toBe('Belum Ditanggapi');
+});
+
+test('monitoring all years includes draft, undated, and archived letters', function (): void {
+    monitoringReportFixtures();
+    $book = readMonitoringExport($this->get(route('snp.report.monitoring', ['tahun' => ''])), 'monitoring-snp-semua-tahun.xlsx');
+    $monitoring = $book->getSheetByName('Monitoring');
+    $detail = $book->getSheetByName('SNP Detil');
+    expect($monitoring->getHighestDataRow())->toBe(6)
+        ->and(collect($monitoring->rangeToArray('C2:C6'))->flatten()->filter()->all())
+        ->toEqual([0 => 'SURAT-2026', 2 => 'ARSIP-2024', 3 => 'SURAT-DRAFT-2021', 4 => 'SURAT-TANPA-TANGGAL'])
+        ->and($detail->getCell('M4')->getValue())->toContain('Riwayat reviu lengkap.')
+        ->and($detail->getCell('N4')->getFormattedValue())->toBe('05/04/2024')
+        ->and($detail->getCell('O4')->getValue())->toBe('Selesai')
+        ->and((string) $monitoring->getCell('B6')->getValue())->toBe('');
+});
+
+test('monitoring stores report text as text and keeps long fields in the two report sheets', function (): void {
+    $letter = SnpRecord::create(['nomor_surat' => 'SURAT-LONG', 'tanggal_surat' => '2026-04-05']);
+    $body = '=1+1 '.str_repeat('Isi butir panjang. ', 1900);
+    $letter->butirSnp()->create(['butir_snp' => $body]);
+    $book = readMonitoringExport($this->get(route('snp.report.monitoring')), 'monitoring-snp-semua-tahun.xlsx');
+    expect($book->getSheetNames())->toBe(['Monitoring', 'SNP Detil']);
+    foreach ($book->getAllSheets() as $sheet) {
+        expect($sheet->getCell('E2')->getDataType())->toBe(DataType::TYPE_STRING)
+            ->and(collect($sheet->rangeToArray('E2:E4'))->flatten()->implode(''))->toBe($body);
+    }
+});
+
+test('monitoring export validates the year and uses SNP report permissions', function (): void {
+    $this->getJson(route('snp.report.monitoring', ['tahun' => 'sembarang']))->assertUnprocessable()
+        ->assertJsonValidationErrors('tahun');
+    $this->actingAs(User::factory()->create())->get(route('snp.report.monitoring'))->assertForbidden();
+});

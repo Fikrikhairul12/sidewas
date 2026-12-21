@@ -5,18 +5,37 @@
 
 <x-app-layout>
     <div class="space-y-6" data-report-index data-report-module="snp">
-        <div class="rounded-2xl border border-blue-100 bg-white p-6 shadow-sm">
-            <p class="text-sm font-semibold uppercase tracking-wide" style="color: #2377b9;">
-                SNP Dewas
-            </p>
+        <div class="flex flex-col gap-4 rounded-2xl border border-blue-100 bg-white p-6 shadow-sm lg:flex-row lg:items-end lg:justify-between">
+            <div>
+                <p class="text-sm font-semibold uppercase tracking-wide" style="color: #2377b9;">
+                    SNP Dewas
+                </p>
 
-            <h1 class="mt-2 text-3xl font-bold text-slate-800">
-                Cetak Report SNP
-            </h1>
+                <h1 class="mt-2 text-3xl font-bold text-slate-800">
+                    Cetak Report SNP
+                </h1>
 
-            <p class="mt-2 text-sm text-slate-500">
-                Pilih satu atau lebih surat SNP, tinjau isi report, lalu download PDF.
-            </p>
+                <p class="mt-2 text-sm text-slate-500">
+                    Pilih satu atau lebih surat SNP, tinjau isi report, lalu download PDF.
+                </p>
+            </div>
+            <form method="GET" action="{{ route('snp.report.monitoring') }}" class="flex shrink-0 flex-wrap items-end gap-2">
+                <div>
+                    <label for="snp-monitoring-year" class="mb-1.5 block text-sm font-medium text-slate-700">Tahun surat</label>
+                    <select id="snp-monitoring-year" name="tahun"
+                        class="min-h-10 rounded-xl border-slate-300 text-sm focus:border-blue-500 focus:ring-blue-500">
+                        <option value="">Semua tahun</option>
+                        @foreach ($monitoringYears ?? [] as $year)
+                            <option value="{{ $year }}">{{ $year }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <button type="submit"
+                    class="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 text-sm font-semibold text-white transition hover:bg-blue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700">
+                    @include('layouts.sidebar-icon', ['icon' => 'download', 'iconClass' => 'h-4 w-4 shrink-0'])
+                    Unduh Monitoring
+                </button>
+            </form>
         </div>
 
         @if ($errors->any())
