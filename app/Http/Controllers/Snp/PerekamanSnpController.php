@@ -187,6 +187,7 @@ class PerekamanSnpController extends Controller
 
         $arsipTersedia = $list->arsipTersedia();
         $records = $list->paginate($recordsQuery, $request, $arsipTersedia);
+        $records->appends('per_page', $records->perPage());
         $archiveDetails = $list->detailArsip($records->getCollection()->whereInstanceOf(SnpArsip::class));
 
         $clusters = SnpCluster::with('subClusters')

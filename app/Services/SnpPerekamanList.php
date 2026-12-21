@@ -30,14 +30,16 @@ class SnpPerekamanList
         return $arsip->getConnection()->getSchemaBuilder()->hasTable($arsip->getTable());
     }
 
-    public function paginate(Builder $records, Request $request, bool $arsipTersedia): LengthAwarePaginator
+    public function paginate(Builder $records, Request $request, bool $arsipTersedia, ?int $perPage = null): LengthAwarePaginator
     {
-        $requestedSize = filter_var($request->query('per_page'), FILTER_VALIDATE_INT);
-        $perPage = in_array($requestedSize, self::PAGE_SIZES, true) ? $requestedSize : self::DEFAULT_PAGE_SIZE;
+        if ($perPage === null) {
+            $requestedSize = filter_var($request->query('per_page'), FILTER_VALIDATE_INT);
+            $perPage = in_array($requestedSize, self::PAGE_SIZES, true) ? $requestedSize : self::DEFAULT_PAGE_SIZE;
+        }
 
         $archiveQuery = $this->filteredArchives($request, $arsipTersedia);
         if ($archiveQuery === null) {
-            return $records->latest()->orderByDesc('id')->paginate($perPage)->withQueryString()->appends('per_page', $perPage);
+            return $records->latest()->orderByDesc('id')->paginate($perPage)->withQueryString();
         }
 
         $activeRows = (clone $records)->toBase()->select('tb_record.id', 'tb_record.created_at')->selectRaw('0 as arsip');
@@ -45,7 +47,7 @@ class SnpPerekamanList
         $page = $records->getModel()->getConnection()->query()
             ->fromSub($activeRows->unionAll($archiveRows), 'perekaman')
             ->orderByDesc('created_at')->orderByDesc('id')->orderBy('arsip')
-            ->paginate($perPage)->withQueryString()->appends('per_page', $perPage);
+            ->paginate($perPage)->withQueryString();
 
         $ids = $page->getCollection()->groupBy('arsip');
         $active = $records->whereKey($ids->get(0, collect())->pluck('id')->all())->get()->keyBy('id');

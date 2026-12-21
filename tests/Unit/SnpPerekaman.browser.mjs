@@ -119,7 +119,8 @@ try {
     assert.match(await page.$eval(first + ' .snp-perekaman-card__items', items => items.textContent), /Operasional Layanan/);
     assert.equal(await page.$$eval(first + ' .snp-perekaman-card__previews > li', items => items.length), 3);
     assert.equal(await page.$$eval(first + ' .snp-perekaman-card__documents a', links => links.length), 2);
-    await page.click(first + ' [data-surat-tenggat] details > summary');
+    await page.focus(first + ' [data-surat-tenggat] details > summary');
+    await page.keyboard.press('Enter');
     await page.waitForSelector(first + ' [data-surat-tenggat] details[open]');
     await page.evaluate(() => window.scrollTo(0, 0));
     await capture('perekaman-expanded', first);

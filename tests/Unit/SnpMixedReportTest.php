@@ -126,9 +126,16 @@ test('all custom letters include the entire filter result and each letter appear
     }
     $filters = ['keyword' => 'Cakupan'];
     $page = $this->get(route('snp.report.index', $filters))->assertOk();
-    expect($page->viewData('records')->total())->toBe(13)
-        ->and($page->viewData('records')->count())->toBe(10);
+    $records = $page->viewData('records');
+    expect($records->total())->toBe(13)
+        ->and($records->count())->toBe(10)
+        ->and($records->nextPageUrl())->toContain('keyword=Cakupan')->not->toContain('per_page=');
     $page->assertSee('Pilih semua surat SNP (13)');
+
+    $secondPage = $this->get(route('snp.report.index', $filters + ['page' => 2, 'per_page' => 5]))->assertOk()->viewData('records');
+    expect($secondPage->perPage())->toBe(10)
+        ->and($secondPage->count())->toBe(3)
+        ->and($secondPage->total())->toBe(13);
 
     $payload = [
         'all_records' => '1',
