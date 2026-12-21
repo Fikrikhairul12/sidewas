@@ -11,6 +11,7 @@ use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder;
 use PhpOffice\PhpSpreadsheet\Reader\Xlsx;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use Tests\TestCase;
 
 uses(TestCase::class);
@@ -115,6 +116,10 @@ test('monitoring download exports the two template sheets and all the butir in t
         ->and($detail->getStyle('A1')->getFill()->getStartColor()->getRGB())->toBe('FFE599')
         ->and($monitoring->getMergeCells())->toHaveKey('C2:C3')
         ->and($detail->getMergeCells())->toHaveKey('A2:A3')
+        ->and($monitoring->getStyle('A2')->getAlignment()->getVertical())->toBe(Alignment::VERTICAL_TOP)
+        ->and($monitoring->getStyle('A2')->getAlignment()->getHorizontal())->toBe(Alignment::HORIZONTAL_CENTER)
+        ->and($detail->getStyle('A2')->getAlignment()->getVertical())->toBe(Alignment::VERTICAL_TOP)
+        ->and($detail->getStyle('A2')->getAlignment()->getHorizontal())->toBe(Alignment::HORIZONTAL_CENTER)
         ->and($monitoring->getCell('B2')->getValue())->toBe(2026)
         ->and($monitoring->getCell('D2')->getValue())->toBe('01')
         ->and($monitoring->getCell('H2')->getValue())->toBe('memo.pdf')
@@ -128,6 +133,7 @@ test('monitoring download exports the two template sheets and all the butir in t
         ->and($detail->getCell('L2')->getValue())->toContain('surat.pdf', 'tanggapan.pdf')
         ->and($detail->getCell('M2')->getValue())->toContain('Rencana perlu dilengkapi.')
         ->and($detail->getCell('N2')->getFormattedValue())->toBe('21/12/2026')
+        ->and($detail->getStyle('N2')->getNumberFormat()->getFormatCode())->toBe('dd/mm/yyyy')
         ->and($detail->getCell('N2')->getDataType())->toBe(DataType::TYPE_NUMERIC)
         ->and($detail->getCell('G3')->getValue())->toBe('OP')
         ->and((string) $detail->getCell('I3')->getValue())->toBe('')

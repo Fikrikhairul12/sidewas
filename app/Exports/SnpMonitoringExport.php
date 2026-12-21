@@ -190,9 +190,11 @@ class SnpMonitoringExport
             foreach ($mergeColumns as $column) {
                 $range = $column.$first.':'.$column.$last;
                 $sheet->mergeCells($range);
-                $sheet->getStyle($range)->getAlignment()->setVertical(Alignment::VERTICAL_CENTER);
+                $sheet->getStyle($range)->getAlignment()
+                    ->setVertical($column === 'A' ? Alignment::VERTICAL_TOP : Alignment::VERTICAL_CENTER);
             }
         }
+        $sheet->getStyle('A'.$first)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
         $sheet->getStyle('A'.$first.':'.$endColumn.$last)->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB($fill);
         $sheet->getStyle('A'.$last.':'.$endColumn.$last)->getBorders()->getBottom()
             ->setBorderStyle(Border::BORDER_THIN)->getColor()->setRGB('AAB9C6');
