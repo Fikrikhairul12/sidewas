@@ -35,7 +35,7 @@
             @endisset
 
             <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                <x-filter-keterlambatan module="snp" />
+                <x-filter-keterlambatan module="snp" :id="$embedded ? 'filter-snp-keterlambatan' : null" />
                 {{-- Status --}}
                 <div>
                     <label @if ($embedded) for="filter-snp-status" @endif class="mb-2 block text-sm font-medium text-slate-700">Status</label>
@@ -44,7 +44,7 @@
                         <option value="">Semua Status</option>
 
                         @foreach ($statusOptions ?? [] as $value => $label)
-                            <option value="{{ $value }}" @selected(request('status') === $value)>
+                            <option value="{{ $value }}" @selected(request('status') === $value || (($legacyStatusAlias ?? false) && $value === 'proses' && request('status') === 'dalam_proses'))>
                                 {{ $label }}
                             </option>
                         @endforeach
@@ -117,6 +117,9 @@
                 <div>
                     <label @if ($embedded) for="filter-snp-cluster" @endif class="mb-2 block text-sm font-medium text-slate-700">Cluster</label>
                     <select @if ($embedded) id="filter-snp-cluster" @endif name="cluster_id" x-model="selectedClusterId"
+                        @if ($dependentSubClusters ?? false)
+                            @change="if ($refs.subCluster.selectedOptions[0]?.dataset.cluster !== $event.target.value) $refs.subCluster.value = ''"
+                        @endif
                         class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
                         <option value="">Semua Cluster</option>
                         @foreach ($clusters as $cluster)
@@ -131,12 +134,16 @@
                 <div>
                     <label @if ($embedded) for="filter-snp-subcluster" @endif class="mb-2 block text-sm font-medium text-slate-700">Sub Cluster</label>
                     <select @if ($embedded) id="filter-snp-subcluster" @endif name="sub_cluster_id"
+                        @if ($dependentSubClusters ?? false) x-ref="subCluster" @endif
                         class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
                         <option value="">Semua Sub Cluster</option>
 
                         @foreach ($clusters as $cluster)
                             @foreach ($cluster->subClusters as $subCluster)
                                 <option value="{{ $subCluster->id }}" data-cluster="{{ $cluster->id }}"
+                                    @if ($dependentSubClusters ?? false)
+                                        :hidden="selectedClusterId && selectedClusterId !== $el.dataset.cluster && !$el.selected"
+                                    @endif
                                     @selected(request('sub_cluster_id') == $subCluster->id)>
                                     {{ $subCluster->nama_sub_cluster }}
                                 </option>

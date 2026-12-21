@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Enums\ReviuStatus;
-use App\Enums\SuratStatus;
 use App\Models\Komite;
 use App\Models\SnpArsip;
 use App\Models\SnpRecord;
@@ -18,6 +17,10 @@ use Illuminate\Support\Str;
 
 class SnpPerekamanList
 {
+    public const PAGE_SIZES = [5, 10, 25, 50];
+
+    private const DEFAULT_PAGE_SIZE = 10;
+
     public function __construct(private SnpButirContent $content) {}
 
     public function arsipTersedia(): bool
@@ -27,11 +30,14 @@ class SnpPerekamanList
         return $arsip->getConnection()->getSchemaBuilder()->hasTable($arsip->getTable());
     }
 
-    public function paginate(Builder $records, Request $request, bool $arsipTersedia, int $perPage = 2): LengthAwarePaginator
+    public function paginate(Builder $records, Request $request, bool $arsipTersedia): LengthAwarePaginator
     {
+        $requestedSize = filter_var($request->query('per_page'), FILTER_VALIDATE_INT);
+        $perPage = in_array($requestedSize, self::PAGE_SIZES, true) ? $requestedSize : self::DEFAULT_PAGE_SIZE;
+
         $archiveQuery = $this->filteredArchives($request, $arsipTersedia);
         if ($archiveQuery === null) {
-            return $records->latest()->orderByDesc('id')->paginate($perPage)->withQueryString();
+            return $records->latest()->orderByDesc('id')->paginate($perPage)->withQueryString()->appends('per_page', $perPage);
         }
 
         $activeRows = (clone $records)->toBase()->select('tb_record.id', 'tb_record.created_at')->selectRaw('0 as arsip');
@@ -39,7 +45,7 @@ class SnpPerekamanList
         $page = $records->getModel()->getConnection()->query()
             ->fromSub($activeRows->unionAll($archiveRows), 'perekaman')
             ->orderByDesc('created_at')->orderByDesc('id')->orderBy('arsip')
-            ->paginate($perPage)->withQueryString();
+            ->paginate($perPage)->withQueryString()->appends('per_page', $perPage);
 
         $ids = $page->getCollection()->groupBy('arsip');
         $active = $records->whereKey($ids->get(0, collect())->pluck('id')->all())->get()->keyBy('id');
@@ -76,26 +82,15 @@ class SnpPerekamanList
             $start = $initial['mulai'] ?? null;
             $due = $initial['batas'] ?? null;
 
-            return [$arsip->id => [
-                'id_snp' => filled($arsip->nomor_surat) ? SnpRecord::generateIdSnp($arsip->nomor_surat) : 'Arsip tanpa nomor',
-                'status_label' => SnpButirWorkflow::statusLabel($status),
-                'status_color' => SuratStatus::colorFor($status),
-                'status_text_color' => SuratStatus::textColorFor($status),
-                'arsip_tag' => SnpArsip::TAG,
-                'closed_count' => collect($arsip->butir)->filter(fn (array $butir): bool => SnpButirWorkflow::terminal($arsip->keputusanButir($butir['key'], $rounds->all())))->count(),
-                'dates' => ($start || $due) ? [
-                    'label' => 'Tanggapan Awal',
-                    'mulai' => $start ? Carbon::parse($start)->format('d/m/Y') : null,
-                    'batas' => $due ? Carbon::parse($due)->format('d/m/Y') : '-',
-                    'verified' => true,
-                ] : null,
-                'cluster' => $arsip->cluster?->nama_cluster,
-                'sub_cluster' => $arsip->subCluster?->nama_sub_cluster,
-                'butirs' => collect($arsip->butir)->values()->map(fn (array $butir, int $index): array => [
+            $items = collect($arsip->butir)->values()->map(function (array $butir, int $index) use ($arsip, $rounds, $units, $committees): array {
+                $decision = $arsip->keputusanButir($butir['key'], $rounds->all());
+
+                return [
                     'id' => $butir['key'],
                     'id_butir_snp' => 'Butir '.($index + 1),
                     'butir_snp' => $butir['butir_snp'] ?? null,
-                    'status_label' => ReviuStatus::tryFrom($arsip->keputusanButir($butir['key'], $rounds->all()) ?? '')?->label() ?? 'Dalam proses',
+                    'closed' => SnpButirWorkflow::terminal($decision),
+                    'status_label' => ReviuStatus::tryFrom($decision ?? '')?->label() ?? 'Dalam proses',
                     'putaran' => $rounds->where('butir_key', $butir['key'])->map(fn (array $round): array => [
                         'key' => $round['key'],
                         'label' => match (true) {
@@ -103,6 +98,7 @@ class SnpPerekamanList
                             $round['nomor_putaran'] === null => 'Tindak Lanjut',
                             default => 'Tindak Lanjut '.$round['nomor_putaran'],
                         },
+                        'mulai' => empty($round['mulai']) ? null : Carbon::parse($round['mulai'])->format('d/m/Y'),
                         'batas' => empty($round['batas']) ? null : Carbon::parse($round['batas'])->format('d/m/Y'),
                         'keputusan' => ReviuStatus::tryFrom($round['riwayat'][$butir['key']]['reviu']['status'] ?? '')?->label(),
                     ])->values()->all(),
@@ -111,7 +107,24 @@ class SnpPerekamanList
                     'pic_pendukung' => collect($butir['unit_kerja_pendukung_id'] ?? [])
                         ->map(fn ($id) => $units->get($id))->filter()->values()->all(),
                     'komite' => $committees->get($butir['komite_id'] ?? '', '-'),
-                ])->all(),
+                ];
+            });
+
+            return [$arsip->id => [
+                'id_snp' => filled($arsip->nomor_surat) ? SnpRecord::generateIdSnp($arsip->nomor_surat) : 'Arsip tanpa nomor',
+                'status' => $status,
+                'status_label' => SnpButirWorkflow::statusLabel($status),
+                'arsip_tag' => SnpArsip::TAG,
+                'closed_count' => $items->where('closed', true)->count(),
+                'dates' => ($start || $due) ? [
+                    'label' => 'Tanggapan Awal',
+                    'mulai' => $start ? Carbon::parse($start)->format('d/m/Y') : null,
+                    'batas' => $due ? Carbon::parse($due)->format('d/m/Y') : '-',
+                    'verified' => true,
+                ] : null,
+                'cluster' => $arsip->cluster?->nama_cluster,
+                'sub_cluster' => $arsip->subCluster?->nama_sub_cluster,
+                'butirs' => $items->all(),
             ]];
         })->all();
     }

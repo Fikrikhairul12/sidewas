@@ -260,10 +260,17 @@ class SuratTanggalService
         $label = $stage === null ? ($record->isWorkflowClosed() && $scoped ? 'Semua butir selesai' : 'Belum ada tahap')
             : app(ReviuTahapService::class)->label($stage, $butir);
 
+        $today = today('Asia/Jakarta');
+        $daysRemaining = $deadline !== null && $stage?->archived_at === null && ! $record->isWorkflowClosed()
+            && $deadline->greaterThanOrEqualTo($today)
+            ? (int) $today->diffInDays($deadline->copy()->startOfDay())
+            : null;
+
         return [
             'label' => $recordSummary && $butir !== null ? $label.' · '.$butir->id_butir_snp : $label,
             'mulai' => $stage?->mulai_at === null ? null : $stage->mulai_at->setTimezone('Asia/Jakarta')->format('d/m/Y H:i').' WIB',
             'batas' => $deadline === null ? null : $deadline->format('d/m/Y').' 23.59 WIB', 'verified' => $deadline !== null,
+            'days_remaining' => $daysRemaining,
             'late' => $late, 'historis' => $record->jth_tempo?->format('d/m/Y'),
             'history' => $history->values()->map(fn ($entry): array => [
                 'jenis' => str_replace('_', ' ', $entry->jenis), 'lama' => $entry->tanggal_lama?->format('d/m/Y') ?? '-',

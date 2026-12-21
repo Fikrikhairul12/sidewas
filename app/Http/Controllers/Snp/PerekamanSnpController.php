@@ -204,13 +204,13 @@ class PerekamanSnpController extends Controller
         $komites = Komite::orderBy('nama_komite')->get();
 
         $statistik = $statusService->statistics('snp');
-        if ($arsipTersedia) {
-            $statistik['total'] += SnpArsip::query()->count();
-        }
+        $archiveCount = $arsipTersedia ? SnpArsip::query()->count() : 0;
+        $statistik['total'] += $archiveCount;
 
         return view('layouts.snp.perekaman', compact(
             'records',
             'archiveDetails',
+            'archiveCount',
             'clusters',
             'direktorats',
             'unitKerjas',

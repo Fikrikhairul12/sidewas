@@ -51,6 +51,27 @@ window.perekamanSnpModal = function (clusters = [], direktorats = [], oldEditor 
         clusters: clusters,
         direktorats: direktorats,
 
+        init() {
+            const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+            if (reducedMotion.matches) return;
+
+            const metrics = [...this.$el.querySelectorAll('[data-snp-summary-value]')]
+                .map(element => ({ element, target: Number(element.dataset.snpSummaryValue) }))
+                .filter(({ target }) => target > 0);
+            if (!metrics.length) return;
+
+            const format = new Intl.NumberFormat('id-ID');
+            const started = performance.now();
+            function countUp(time) {
+                const progress = reducedMotion.matches ? 1 : Math.min((time - started) / 400, 1);
+                for (const { element, target } of metrics) {
+                    element.textContent = format.format(Math.round(target * (1 - (1 - progress) ** 3)));
+                }
+                if (progress < 1) requestAnimationFrame(countUp);
+            }
+            requestAnimationFrame(countUp);
+        },
+
         openButirModalFor(record) {
             this.selectedRecord = record;
             this.newButirContent = String(oldEditor.editor_record_id) === String(record.id) && !oldEditor.butir_id

@@ -13,6 +13,7 @@
         $isProdukHukum => 'Produk Hukum | SIDEWAS',
         request()->routeIs('snp.dashboard.detail') => 'Detil TL SNP | SIDEWAS',
         $isSnpDashboard => 'Dashboard SNP Dewas | SIDEWAS',
+        request()->routeIs('snp.perekaman') => 'Perekaman SNP Dewas | SIDEWAS',
         $isSnpArchive => 'Arsip SNP | SIDEWAS',
         default => config('app.name', 'Laravel'),
     };

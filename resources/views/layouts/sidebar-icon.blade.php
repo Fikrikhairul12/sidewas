@@ -58,6 +58,9 @@
         @case('download')
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4m4-5 5 5 5-5m-5 5V3" />
             @break
+        @case('pencil')
+            <path d="m4 16 11-11a2.8 2.8 0 0 1 4 4L8 20l-4 1 1-5ZM13.5 6.5l4 4" />
+            @break
         @case('plus')
             <path d="M12 5v14M5 12h14" />
             @break

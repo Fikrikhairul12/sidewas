@@ -1,682 +1,72 @@
 <x-app-layout>
-    <div x-data="perekamanSnpModal(@js($clusters), @js($direktorats), @js(collect(old())->only(['editor_record_id', 'butir_id', 'butir_snp'])->all()))" class="space-y-6">
-        {{-- Page Header --}}
-        <div class="rounded-2xl border border-blue-100 bg-white p-6 shadow-sm">
-            <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                <div>
-                    <p class="text-sm font-semibold uppercase tracking-wide" style="color: #2377b9;">
-                        SNP Dewas
-                    </p>
+    @php
+        $user = request()->user();
+        $canCreate = $user->canCreateSnpPerekaman();
+        $canDelete = $user->canRequestDeleteSnpPerekaman();
+        $canEditArchive = $user->canManageSnpArchive();
+        $usesButirWorkflow = \App\Services\SnpButirWorkflow::enabled();
+        $usesStages = \App\Services\IsianUnitTahapService::enabled('snp');
+        $perekamanUrl = route('snp.perekaman');
+    @endphp
+    <div x-data="perekamanSnpModal(@js($clusters), @js($direktorats), @js(collect(old())->only(['editor_record_id', 'butir_id', 'butir_snp'])->all()))"
+        class="snp-workflow snp-workflow--letters snp-perekaman" lang="id">
 
-                    <h1 class="mt-2 text-3xl font-bold text-slate-800">
-                        Perekaman SNP Dewas
-                    </h1>
+        <header class="snp-workflow-heading snp-perekaman-heading">
+            <h1>Perekaman SNP Dewas</h1>
+            @if ($canCreate)
+                <button type="button" class="snp-workflow-button snp-workflow-button--primary" @click="openCreateModal = true">
+                    @include('layouts.sidebar-icon', ['icon' => 'plus'])
+                    Tambah Perekaman
+                </button>
+            @endif
+        </header>
 
-                    <p class="mt-2 text-sm text-slate-500">
-                        Halaman ini berisi riwayat perekaman Saran Nasihat Pertimbangan Dewan Pengawas.
-                    </p>
-                </div>
-
-                <div class="flex flex-wrap gap-3">
-                    @if (auth()->user()->canCreateSnpPerekaman())
-                        <button type="button" @click="openCreateModal = true"
-                            class="inline-flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:opacity-90"
-                            style="background-color: #2377b9;">
-                            <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8"
-                                viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-                            </svg>
-                            Tambah Perekaman
-                        </button>
-                    @endif
-
-                </div>
-            </div>
-        </div>
         @if (session('success'))
-            <div class="rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-semibold text-green-700">
-                {{ session('success') }}
+            <p role="status" class="snp-workflow-notice snp-workflow-notice--success" data-snp-workflow-success>{{ session('success') }}</p>
+        @endif
+        @if (session('error') || $errors->any())
+            <div role="alert" class="snp-workflow-notice snp-workflow-notice--error" data-snp-workflow-errors>
+                @if (session('error'))<p>{{ session('error') }}</p>@endif
+                @foreach ($errors->all() as $error)
+                    <p>{{ $error }}</p>
+                @endforeach
             </div>
         @endif
 
-        <x-surat-status-summary :statistics="$statistik" :status-options="\App\Services\SnpButirWorkflow::enabled() ? $statusSuratOptions : null" />
+        @include('layouts.snp.partials.perekaman-summary')
 
-        {{-- Filter --}}
-        <div x-data="{ openFilter: false }" class="rounded-2xl border border-blue-100 bg-white shadow-sm">
-            <button type="button" @click="openFilter = !openFilter"
-                class="flex w-full items-center justify-between px-6 py-4 text-left">
-                <div class="flex items-center gap-3">
-                    <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50"
-                        style="color: #2377b9;">
-                        <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8"
-                            viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 4.5h18M6 12h12M10 19.5h4" />
-                        </svg>
-                    </div>
+        <x-snp-surat-list :paginator="$records" :action="$perekamanUrl" :page-sizes="\App\Services\SnpPerekamanList::PAGE_SIZES"
+            :enhanced="true" :show-range="true" :show-loading-rows="true" empty-message="Belum ada data perekaman SNP.">
+            <x-slot:filters>
+                @include('layouts.snp.partials.filter-lanjutan', [
+                    'action' => $perekamanUrl,
+                    'pageSize' => $records->perPage(),
+                    'externalSearch' => true,
+                    'embedded' => true,
+                    'statusOptions' => $statusSuratOptions,
+                    'legacyStatusAlias' => true,
+                    'dependentSubClusters' => true,
+                ])
+            </x-slot:filters>
+            <x-slot:active-filter-chips>
+                @include('layouts.snp.partials.perekaman-filter-chips')
+            </x-slot:active-filter-chips>
 
-                    <div>
-                        <p class="font-semibold text-slate-800">Filter Lanjutan</p>
-                        <p class="text-sm text-slate-500">
-                            Isi minimal satu filter untuk mencari data perekaman SNP.
-                        </p>
-                    </div>
-                </div>
+            <section class="space-y-3" aria-label="Daftar perekaman SNP">
+                @foreach ($records as $record)
+                    @include('layouts.snp.partials.perekaman-card')
+                @endforeach
+            </section>
+        </x-snp-surat-list>
 
-                <svg class="h-5 w-5 text-slate-500 transition-transform" :class="{ 'rotate-180': openFilter }"
-                    fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="m19 9-7 7-7-7" />
-                </svg>
-            </button>
-
-            <div x-show="openFilter" x-transition class="border-t border-blue-50 px-6 py-5" style="display: none;">
-
-                <form method="GET" action="{{ route('snp.perekaman') }}">
-                    <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                        {{-- Status --}}
-                        <div>
-                            <label class="mb-2 block text-sm font-medium text-slate-700">Status</label>
-                            <select name="status"
-                                class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
-                                <option value="">Semua Status</option>
-                                @foreach ($statusSuratOptions as $value => $label)
-                                    <option value="{{ $value }}" @selected(request('status') === $value || ($value === 'proses' && request('status') === 'dalam_proses'))>{{ $label }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-
-                        {{-- Direktorat --}}
-                        <div>
-                            <label class="mb-2 block text-sm font-medium text-slate-700">
-                                Direktorat Penanggung Jawab
-                            </label>
-                            <select name="direktorat_id"
-                                class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
-                                <option value="">Semua Direktorat</option>
-                                @foreach ($direktorats as $direktorat)
-                                    <option value="{{ $direktorat->id }}" @selected(request('direktorat_id') == $direktorat->id)>
-                                        {{ $direktorat->nama_direktorat }}
-                                    </option>
-                                @endforeach
-                            </select>
-                        </div>
-
-                        {{-- Unit Kerja Utama --}}
-                        <div>
-                            <label class="mb-2 block text-sm font-medium text-slate-700">
-                                Unit Kerja Utama
-                            </label>
-                            <select name="unit_kerja_utama_id"
-                                class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
-                                <option value="">Semua Unit Kerja Utama</option>
-                                @foreach ($unitKerjas as $unit)
-                                    <option value="{{ $unit->id }}" @selected(request('unit_kerja_utama_id') == $unit->id)>
-                                        {{ $unit->kode_unit }} - {{ $unit->nama_unit }}
-                                    </option>
-                                @endforeach
-                            </select>
-                        </div>
-
-                        {{-- PIC Pendukung --}}
-                        <div>
-                            <label class="mb-2 block text-sm font-medium text-slate-700">
-                                PIC Pendukung
-                            </label>
-                            <select name="unit_kerja_pendukung_id"
-                                class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
-                                <option value="">Semua PIC Pendukung</option>
-                                @foreach ($unitKerjas as $unit)
-                                    <option value="{{ $unit->id }}" @selected(request('unit_kerja_pendukung_id') == $unit->id)>
-                                        {{ $unit->kode_unit }} - {{ $unit->nama_unit }}
-                                    </option>
-                                @endforeach
-                            </select>
-                        </div>
-
-                        {{-- Komite --}}
-                        <div>
-                            <label class="mb-2 block text-sm font-medium text-slate-700">Komite</label>
-                            <select name="komite_id"
-                                class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
-                                <option value="">Semua Komite</option>
-                                @foreach ($komites as $komite)
-                                    <option value="{{ $komite->id }}" @selected(request('komite_id') == $komite->id)>
-                                        {{ $komite->kode_komite }} - {{ $komite->nama_komite }}
-                                    </option>
-                                @endforeach
-                            </select>
-                        </div>
-
-                        {{-- Cluster --}}
-                        <div>
-                            <label class="mb-2 block text-sm font-medium text-slate-700">Cluster</label>
-                            <select name="cluster_id" x-model="selectedClusterId"
-                                class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
-                                <option value="">Semua Cluster</option>
-                                @foreach ($clusters->where('status', 'active') as $cluster)
-                                    <option value="{{ $cluster->id }}" @selected(request('cluster_id') == $cluster->id)>
-                                        {{ $cluster->nama_cluster }}
-                                    </option>
-                                @endforeach
-                            </select>
-                        </div>
-
-                        {{-- Sub Cluster --}}
-                        <div>
-                            <label class="mb-2 block text-sm font-medium text-slate-700">Sub Cluster</label>
-                            <select name="sub_cluster_id"
-                                class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
-                                <option value="">Semua Sub Cluster</option>
-
-                                @if (request('sub_cluster_id'))
-                                    @foreach ($clusters as $cluster)
-                                        @foreach ($cluster->subClusters as $subCluster)
-                                            <option value="{{ $subCluster->id }}" @selected(request('sub_cluster_id') == $subCluster->id)>
-                                                {{ $subCluster->nama_sub_cluster }}
-                                            </option>
-                                        @endforeach
-                                    @endforeach
-                                @else
-                                    <template x-for="subCluster in filteredSubClusters" :key="subCluster.id">
-                                        <option :value="subCluster.id" x-text="subCluster.nama_sub_cluster"></option>
-                                    </template>
-                                @endif
-                            </select>
-                        </div>
-
-                        {{-- Tanggal Mulai --}}
-                        <div>
-                            <label class="mb-2 block text-sm font-medium text-slate-700">Tanggal Mulai</label>
-                            <input type="date" name="tanggal_mulai" value="{{ request('tanggal_mulai') }}"
-                                class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
-                        </div>
-
-                        {{-- Tanggal Selesai --}}
-                        <div>
-                            <label class="mb-2 block text-sm font-medium text-slate-700">Tanggal Selesai</label>
-                            <input type="date" name="tanggal_selesai" value="{{ request('tanggal_selesai') }}"
-                                class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
-                        </div>
-
-                        {{-- Kata Kunci --}}
-                        <div class="md:col-span-2 xl:col-span-3">
-                            <label class="mb-2 block text-sm font-medium text-slate-700">Kata Kunci</label>
-                            <input type="text" name="keyword" value="{{ request('keyword') }}"
-                                placeholder="Cari ID SNP, nomor surat, perihal, ID butir, atau isi butir..."
-                                class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
-                        </div>
-                    </div>
-
-                    <div class="mt-5 flex justify-end gap-3">
-                        <a href="{{ route('snp.perekaman') }}"
-                            class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-                            Reset
-                        </a>
-
-                        <button type="submit"
-                            class="rounded-xl px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
-                            style="background-color: #2377b9;">
-                            Terapkan Filter
-                        </button>
-                    </div>
-                </form>
-            </div>
-        </div>
-
-        {{-- Table --}}
-        <div class="overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-sm">
-            <div
-                class="flex flex-col gap-4 border-b border-blue-50 px-6 py-5 lg:flex-row lg:items-center lg:justify-between">
-                <div>
-                    <h2 class="text-lg font-bold text-slate-800">
-                        Riwayat Perekaman
-                    </h2>
-                    <p class="mt-1 text-sm text-slate-500">
-                        Daftar SNP Dewas yang sudah pernah direkam ke sistem.
-                    </p>
-                </div>
-
-            </div>
-
-            <div class="overflow-x-auto">
-                <table class="min-w-full divide-y divide-slate-200">
-                    <thead class="bg-slate-50">
-                        <tr>
-                            <th class="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-slate-600">
-                                Informasi Surat
-                            </th>
-                            <th class="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-slate-600">
-                                Butir SNP
-                            </th>
-                            <th class="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-slate-600">
-                                Cluster
-                            </th>
-                            <th class="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-slate-600">
-                                Status
-                            </th>
-                            <th
-                                class="px-6 py-4 text-center text-xs font-bold uppercase tracking-wider text-slate-600">
-                                Aksi
-                            </th>
-                        </tr>
-                    </thead>
-
-                    <tbody class="divide-y divide-slate-200 bg-white">
-                        @forelse ($records as $record)
-                            @php
-                                $isArsip = $record instanceof \App\Models\SnpArsip;
-                            @endphp
-                            @if ($isArsip)
-                                @php
-                                    $detailRecordPayload = $archiveDetails[$record->id];
-                                    $butirCount = count($detailRecordPayload['butirs']);
-                                @endphp
-                            @else
-                            @php
-                                $butirCount = $record->butirSnp->count();
-                                $detailRecordPayload = [
-                                    'id' => $record->id,
-                                    'id_snp' => $record->id_snp,
-                                    'nomor_surat' => $record->nomor_surat,
-                                    'status' => $record->status,
-                                    'status_label' => $record->statusLabel(),
-                                    'closed_count' => \App\Services\SnpButirWorkflow::enabled() ? $record->butirSnp->whereNotNull('closed_review_id')->count() : null,
-                                    'status_color' => \App\Enums\SuratStatus::colorFor($record->status),
-                                    'status_text_color' => \App\Enums\SuratStatus::textColorFor($record->status),
-                                    'batas_status_awal' => $record->batasStatusAwal()?->format('d/m/Y'),
-                                    'dates' => \App\Services\IsianUnitTahapService::enabled('snp') ? app(\App\Services\SuratTanggalService::class)->presentation($record) : null,
-                                    'cluster' => $record->cluster?->nama_cluster,
-                                    'sub_cluster' => $record->subCluster?->nama_sub_cluster,
-                                    'butirs' => $record->butirSnp
-                                        ->map(function ($butir) {
-                                            $picUtama = $butir->butirPics
-                                                ->where('jenis_pic', 'utama')
-                                                ->first();
-                                            $picPendukung = $butir->butirPics->where('jenis_pic', 'pendukung');
-                                            $komite = $butir->butirPics
-                                                ->where('jenis_pic', 'komite')
-                                                ->first();
-
-                                            return [
-                                                'id' => $butir->id,
-                                                'id_butir_snp' => $butir->id_butir_snp,
-                                                'butir_snp' => $butir->butir_snp,
-                                                'status_label' => \App\Services\SnpButirWorkflow::enabled()
-                                                    ? (app(\App\Services\SnpButirWorkflow::class)->closedLabel($butir) ?? 'Dalam proses') : null,
-                                                'ringkasan' => \Illuminate\Support\Str::limit(app(\App\Services\SnpButirContent::class)->plain($butir->butir_snp), 90),
-                                                'pic_utama' => $picUtama?->unitKerja
-                                                    ? $picUtama->unitKerja->kode_unit .
-                                                        ' - ' .
-                                                        $picUtama->unitKerja->nama_unit
-                                                    : '-',
-                                                'pic_pendukung' => $picPendukung
-                                                    ->map(
-                                                        fn($pic) => $pic->unitKerja
-                                                            ? $pic->unitKerja->kode_unit .
-                                                                ' - ' .
-                                                                $pic->unitKerja->nama_unit
-                                                            : null,
-                                                    )
-                                                    ->filter()
-                                                    ->values()
-                                                    ->all(),
-                                                'komite' => $komite?->komite
-                                                    ? $komite->komite->kode_komite .
-                                                        ' - ' .
-                                                        $komite->komite->nama_komite
-                                                    : '-',
-                                            ];
-                                        })
-                                        ->values()
-                                        ->all(),
-                                ];
-                                $editRecordPayload = [
-                                    'id' => $record->id,
-                                    'id_snp' => $record->id_snp,
-                                    'nomor_surat' => $record->nomor_surat,
-                                    'tanggal_surat' => optional($record->tanggal_surat)->format('Y-m-d'),
-                                    'periode_dewas' => $record->periode_dewas ?? '',
-                                    'perihal_surat' => $record->perihal_surat,
-                                    'cluster_id' => $record->cluster_id,
-                                    'sub_cluster_id' => $record->sub_cluster_id,
-                                    'status' => $record->status,
-                                    'butirs' => $record->butirSnp
-                                        ->whereNull('closed_review_id')
-                                        ->map(function ($butir) {
-                                            $picUtama = $butir->butirPics
-                                                ->where('jenis_pic', 'utama')
-                                                ->first();
-                                            $picPendukung = $butir->butirPics->where('jenis_pic', 'pendukung');
-                                            $komite = $butir->butirPics
-                                                ->where('jenis_pic', 'komite')
-                                                ->first();
-
-                                            return [
-                                                'id' => $butir->id,
-                                                'id_butir_snp' => $butir->id_butir_snp,
-                                                'butir_snp' => $butir->butir_snp,
-                                                'status' => $butir->status,
-                                                'pic_utama_id' => $picUtama?->unit_kerja_id,
-                                                'pic_utama_direktorat_id' => $picUtama?->unitKerja?->direktorat_id,
-                                                'pic_pendukung_ids' => $picPendukung
-                                                    ->pluck('unit_kerja_id')
-                                                    ->filter()
-                                                    ->values()
-                                                    ->all(),
-                                                'komite_id' => $komite?->komite_id,
-                                            ];
-                                        })
-                                        ->values()
-                                        ->all(),
-                                ];
-                            @endphp
-                            @endif
-                            <tr class="border-b border-slate-200 transition hover:bg-blue-50/40" data-snp-jenis="{{ $isArsip ? 'arsip' : 'aktif' }}">
-                                {{-- Informasi Surat --}}
-                                <td class="px-6 py-6 align-top">
-                                    <div class="space-y-2">
-                                        <p class="text-sm font-bold tracking-wide" style="color: #2377b9;">
-                                            {{ $detailRecordPayload['id_snp'] }}
-                                        </p>
-
-                                        <p class="text-xs text-slate-700">
-                                            <span class="font-medium">Nomor:</span>
-                                            {{ $record->nomor_surat ?: '-' }}
-                                        </p>
-
-                                        <p class="text-xs text-slate-700">
-                                            <span class="font-medium">Tanggal Surat:</span>
-                                            {{ $record->tanggal_surat ? \Carbon\Carbon::parse($record->tanggal_surat)->format('d/m/Y') : '-' }}
-                                        </p>
-
-                                        @if ($record->periode_dewas)
-                                            <p class="text-xs text-slate-700">
-                                                <span class="font-medium">Periode Dewas:</span>
-                                                {{ \App\Models\SnpRecord::PERIODE_DEWAS[$record->periode_dewas] ?? $record->periode_dewas }}
-                                            </p>
-                                        @endif
-
-                                        <p
-                                            class="max-w-md text-xs font-medium uppercase leading-relaxed text-slate-800">
-                                            {{ $record->perihal_surat }}
-                                        </p>
-
-                                        <div class="mt-3">
-                                            <p class="text-xs font-bold uppercase tracking-wide text-slate-500">
-                                                Dokumen Surat
-                                            </p>
-
-                                            @if ($isArsip ? isset($record->berkas['dokumen-surat']) : $record->dokumen)
-                                                <a href="{{ $isArsip ? route('snp.arsip.dokumen', ['arsip' => $record->uuid, 'slot' => 'dokumen-surat']) : route('snp.perekaman.dokumen', $record->id) }}"
-                                                    class="mt-2 inline-flex rounded-lg px-3 py-2 text-xs font-bold text-white hover:opacity-90"
-                                                    style="background-color: #2377b9;">
-                                                    Download Dokumen
-                                                </a>
-                                            @else
-                                                <p class="mt-1 text-xs text-slate-400">
-                                                    -
-                                                </p>
-                                            @endif
-                                        </div>
-
-                                        <div class="mt-3">
-                                            <p class="text-xs font-bold uppercase tracking-wide text-slate-500">
-                                                Dokumen Memo
-                                            </p>
-
-                                            @if ($isArsip ? isset($record->berkas['dokumen-memo']) : $record->dokumen_memo)
-                                                <a href="{{ $isArsip ? route('snp.arsip.dokumen', ['arsip' => $record->uuid, 'slot' => 'dokumen-memo']) : route('snp.perekaman.dokumen-memo', $record->id) }}"
-                                                    class="mt-2 inline-flex rounded-lg px-3 py-2 text-xs font-bold text-white hover:opacity-90"
-                                                    style="background-color: #2377b9;">
-                                                    Download Memo
-                                                </a>
-                                            @else
-                                                <p class="mt-1 text-xs text-slate-400">
-                                                    -
-                                                </p>
-                                            @endif
-                                        </div>
-
-                                        <div class="mt-4 rounded-xl bg-slate-50 p-4">
-                                            <p class="text-xs font-bold uppercase tracking-wide text-slate-500">
-                                                Jatuh Tempo
-                                            </p>
-
-                                            @if ($isArsip)
-                                                @if ($detailRecordPayload['dates'])
-                                                    <p class="mt-2 text-xs font-semibold text-slate-700">Tanggapan Awal</p>
-                                                    @if ($detailRecordPayload['dates']['mulai'])
-                                                        <p class="text-xs text-slate-600">Mulai: {{ $detailRecordPayload['dates']['mulai'] }}</p>
-                                                    @endif
-                                                    <p class="text-xs text-slate-600">Batas: {{ $detailRecordPayload['dates']['batas'] }}</p>
-                                                @else
-                                                    <p class="mt-1 text-sm font-bold text-slate-800">-</p>
-                                                @endif
-                                            @elseif (\App\Services\IsianUnitTahapService::enabled('snp'))
-                                                <x-surat-tenggat :record="$record" />
-                                            @else
-                                            <p class="mt-1 text-sm font-bold text-slate-800">
-                                                {{ $record->jth_tempo ? \Carbon\Carbon::parse($record->jth_tempo)->format('d/m/Y') : '-' }}
-                                            </p>
-                                            @endif
-
-                                            <p class="mt-2 text-xs text-slate-500">
-                                                Diinput oleh:
-                                                {{ $record->creator?->name ?? '-' }}
-                                            </p>
-                                        </div>
-                                    </div>
-                                </td>
-
-                                {{-- Butir SNP --}}
-                                <td class="px-6 py-6 align-top">
-                                    @if ($butirCount === 1)
-                                        @php
-                                            $butir = $detailRecordPayload['butirs'][0];
-                                        @endphp
-                                        <div>
-                                            <p class="text-sm font-bold tracking-wide" style="color: #2377b9;">
-                                                {{ $butir['id_butir_snp'] }}
-                                            </p>
-                                            <x-snp-butir-preview class="mt-3" :content="$butir['butir_snp']" :butir-id="$butir['id_butir_snp']" :show-read-button="false" context="Perekaman SNP" />
-
-                                            <div class="mt-5 space-y-4">
-                                                <div>
-                                                    <p class="text-xs font-bold uppercase tracking-wide text-slate-500">PIC Utama</p>
-                                                    @if ($butir['pic_utama'] !== '-')
-                                                        <span class="mt-2 inline-flex rounded-full px-4 py-1.5 text-xs font-bold text-white" style="background-color: #6bb17e;">
-                                                            {{ $butir['pic_utama'] }}
-                                                        </span>
-                                                    @else
-                                                        <p class="mt-1 text-sm text-slate-400">-</p>
-                                                    @endif
-                                                </div>
-
-                                                <div>
-                                                    <p class="text-xs font-bold uppercase tracking-wide text-slate-500">PIC Pendukung</p>
-                                                    @if ($butir['pic_pendukung'] !== [])
-                                                        <div class="mt-2 flex flex-wrap gap-2">
-                                                            @foreach ($butir['pic_pendukung'] as $pic)
-                                                                <span class="inline-flex rounded-full px-4 py-1.5 text-xs font-bold text-slate-700" style="background-color: #c8e079;">
-                                                                    {{ $pic }}
-                                                                </span>
-                                                            @endforeach
-                                                        </div>
-                                                    @else
-                                                        <p class="mt-1 text-sm text-slate-400">-</p>
-                                                    @endif
-                                                </div>
-
-                                                <div>
-                                                    <p class="text-xs font-bold uppercase tracking-wide text-slate-500">Komite Dewas</p>
-                                                    @if ($butir['komite'] !== '-')
-                                                        <span class="mt-2 inline-flex rounded-full px-4 py-1.5 text-xs font-bold text-white" style="background-color: #2377b9;">
-                                                            {{ $butir['komite'] }}
-                                                        </span>
-                                                    @else
-                                                        <p class="mt-1 text-sm text-slate-400">-</p>
-                                                    @endif
-                                                </div>
-                                            </div>
-                                        </div>
-                                    @elseif ($butirCount > 1)
-                                        <div class="space-y-3">
-                                            <div class="rounded-xl border border-blue-100 bg-blue-50/70 px-4 py-3">
-                                                <p class="text-sm font-bold text-slate-800">
-                                                    {{ $butirCount }} butir SNP
-                                                </p>
-                                                <p class="mt-1 text-xs text-slate-500">
-                                                    Ringkasan ditampilkan di tabel. Detail lengkap ada di tombol Detail.
-                                                </p>
-                                            </div>
-
-                                            @foreach (array_slice($detailRecordPayload['butirs'], 0, 3) as $butir)
-                                                <div class="rounded-xl border border-slate-200 bg-white px-4 py-3">
-                                                    <p class="text-sm font-bold" style="color: #2377b9;">
-                                                        {{ $butir['id_butir_snp'] }}
-                                                    </p>
-                                                    <x-snp-butir-preview class="mt-2" :content="$butir['butir_snp']" :butir-id="$butir['id_butir_snp']" :show-read-button="false" context="Perekaman SNP" />
-                                                </div>
-                                            @endforeach
-
-                                            @if ($butirCount > 3)
-                                                <p class="text-xs font-semibold text-slate-500">
-                                                    + {{ $butirCount - 3 }} butir lainnya
-                                                </p>
-                                            @endif
-                                        </div>
-                                    @else
-                                        <span class="text-sm text-slate-400">-</span>
-                                    @endif
-                                </td>
-
-                                {{-- Cluster --}}
-                                <td class="px-6 py-6 align-top">
-                                    <p class="max-w-xs text-sm font-bold leading-relaxed text-slate-800">
-                                        {{ $record->cluster?->nama_cluster ?? '-' }}
-                                    </p>
-
-                                    <p class="mt-2 max-w-xs text-sm leading-relaxed text-slate-500">
-                                        {{ $record->subCluster?->nama_sub_cluster ?? '-' }}
-                                    </p>
-                                </td>
-
-                                {{-- Status --}}
-                                <td class="px-6 py-6 align-top">
-                                    <span
-                                        class="inline-flex text-center rounded-full px-4 py-1.5 text-xs font-bold"
-                                        style="background-color: {{ $detailRecordPayload['status_color'] }}; color: {{ $detailRecordPayload['status_text_color'] }};">
-                                        {{ $detailRecordPayload['status_label'] }}
-                                    </span>
-                                    @if (! $isArsip && $record->batasStatusAwal())
-                                        <p class="mt-2 text-xs text-slate-500">Batas pencatatan butir: {{ $record->batasStatusAwal()->format('d/m/Y') }} (14 hari kalender).</p>
-                                    @endif
-
-                                    <p class="mt-3 text-sm text-slate-500">
-                                        {{ $butirCount }} butir
-                                        @if (isset($detailRecordPayload['closed_count']) && $butirCount > 0)
-                                            · {{ $detailRecordPayload['closed_count'] }} ditutup
-                                        @endif
-                                    </p>
-                                </td>
-
-                                {{-- Aksi --}}
-                                <td class="px-6 py-6 align-top">
-                                    <div class="flex flex-wrap justify-center gap-2">
-                                        @if (! $isArsip && auth()->user()->canCreateSnpPerekaman() && ! $record->isWorkflowClosed())
-                                            @if ($record->isButirAdditionLocked())
-                                                <button type="button" disabled
-                                                    class="cursor-not-allowed rounded-lg bg-slate-200 px-4 py-2 text-xs font-bold text-slate-500 shadow-sm"
-                                                    title="Butir tidak dapat ditambah karena satu-satunya butir sudah selesai tuntas.">
-                                                    Butir Tuntas
-                                                </button>
-                                            @else
-                                                <button type="button"
-                                                    @click="openButirModalFor({
-                                                        id: {{ $record->id }},
-                                                        id_snp: @js($record->id_snp),
-                                                        nomor_surat: @js($record->nomor_surat)
-                                                    })"
-                                                    class="rounded-lg px-4 py-2 text-xs font-bold text-slate-700 shadow-sm transition hover:opacity-90"
-                                                    style="background-color: #c8e079;">
-                                                    + Butir
-                                                </button>
-                                            @endif
-                                        @endif
-
-                                        <button type="button" @click="openDetailModalFor(@js($detailRecordPayload))"
-                                            class="rounded-lg px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:opacity-90"
-                                            style="background-color: #6bb17e;">
-                                            Detail
-                                        </button>
-
-                                        @if ($isArsip && auth()->user()->canManageSnpArchive())
-                                            <a href="{{ route('snp.arsip.edit', ['arsip' => $record->uuid]) }}"
-                                                class="rounded-lg px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:opacity-90"
-                                                style="background-color: #2377b9;">
-                                                Edit
-                                            </a>
-                                        @elseif (! $isArsip && ! $record->isWorkflowClosed())
-                                            <button type="button" @click="openEditModalFor(@js($editRecordPayload))"
-                                                class="rounded-lg px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:opacity-90"
-                                                style="background-color: #2377b9;">
-                                                Edit
-                                            </button>
-                                        @endif
-
-                                        @if (! $isArsip && auth()->user()->canRequestDeleteSnpPerekaman() && ! $record->isWorkflowClosed())
-                                            <form method="POST"
-                                                action="{{ route('snp.perekaman.destroy.request', $record->id) }}"
-                                                onsubmit="return confirm('Ajukan penghapusan perekaman ini?')">
-                                                @csrf
-                                                @method('DELETE')
-
-                                                <button type="submit"
-                                                    class="rounded-lg bg-red-500 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-red-600">
-                                                    Hapus
-                                                </button>
-                                            </form>
-                                        @endif
-                                    </div>
-                                </td>
-                            </tr>
-                        @empty
-                            <tr class="py-3 border-b-4 border-slate-200 transition hover:bg-blue-50/40">
-                                <td colspan="5" class="px-6 py-14 text-center">
-                                    <p class="text-sm font-semibold text-slate-600">
-                                        Belum ada data perekaman SNP.
-                                    </p>
-                                    <p class="mt-1 text-xs text-slate-400">
-                                        Klik tombol Tambah Perekaman untuk menambahkan data pertama.
-                                    </p>
-                                </td>
-                            </tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </div>
-
-            {{-- Pagination --}}
-            <div
-                class="flex flex-col gap-3 border-t border-slate-100 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
-                <p class="text-sm text-slate-500">
-                    Menampilkan
-                    <span class="font-semibold text-slate-700">{{ $records->firstItem() ?? 0 }}</span>
-                    -
-                    <span class="font-semibold text-slate-700">{{ $records->lastItem() ?? 0 }}</span>
-                    dari
-                    <span class="font-semibold text-slate-700">{{ $records->total() }}</span>
-                    entri
-                </p>
-
-                @include('layouts.partials.compact-pagination', ['paginator' => $records])
-            </div>
-        </div>
-
+        @if ($canCreate)
         {{-- Modal Edit Perekaman --}}
-        <div x-show="openEditModal" x-transition.opacity
+        <div x-show="openEditModal" x-transition.opacity x-snp-workflow-modal="openEditModal"
+            @keydown.escape.stop="openEditModal = false" data-perekaman-dialog="edit"
             class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/60 px-4 py-8"
             style="display: none;">
-            <div @click.outside="openEditModal = false" x-transition
+            <div role="dialog" aria-modal="true" aria-labelledby="perekaman-edit-title"
+                @click.outside="openEditModal = false" x-transition
                 class="w-full max-w-6xl overflow-hidden rounded-2xl bg-white shadow-2xl">
 
                 <div class="flex items-start justify-between border-b border-slate-100 px-6 py-5">
@@ -684,7 +74,7 @@
                         <p class="text-sm font-semibold uppercase tracking-wide" style="color: #2377b9;">
                             Form Edit Perekaman SNP
                         </p>
-                        <h2 class="mt-1 text-2xl font-bold text-slate-800">
+                        <h2 id="perekaman-edit-title" class="mt-1 text-2xl font-bold text-slate-800">
                             <span x-text="editRecord?.id_snp"></span>
                         </h2>
                         <p class="mt-1 text-sm text-slate-500">
@@ -692,7 +82,7 @@
                         </p>
                     </div>
 
-                    <button type="button" @click="openEditModal = false"
+                    <button type="button" @click="openEditModal = false" data-snp-modal-close aria-label="Tutup dialog"
                         class="rounded-xl p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
                         ×
                     </button>
@@ -973,12 +363,15 @@
                 </form>
             </div>
         </div>
+        @endif
 
         {{-- Modal Detail Butir --}}
-        <div x-show="openDetailModal" x-transition.opacity
+        <div x-show="openDetailModal" x-transition.opacity x-snp-workflow-modal="openDetailModal"
+            @keydown.escape.stop="openDetailModal = false" data-perekaman-dialog="detail"
             class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/60 px-4 py-8"
             style="display: none;">
-            <div @click.outside="openDetailModal = false" x-transition
+            <div role="dialog" aria-modal="true" aria-labelledby="perekaman-detail-title"
+                @click.outside="openDetailModal = false" x-transition
                 class="w-full max-w-6xl overflow-hidden rounded-2xl bg-white shadow-2xl">
 
                 <div class="flex items-start justify-between border-b border-slate-100 px-6 py-5">
@@ -995,7 +388,7 @@
                         </div>
 
                         <div>
-                            <h2 class="text-2xl font-bold text-slate-800">
+                            <h2 id="perekaman-detail-title" class="text-2xl font-bold text-slate-800">
                                 Detail Butir SNP
                             </h2>
                             <p class="mt-1 text-sm font-semibold text-slate-500" x-text="detailRecord?.id_snp ?? '-'">
@@ -1003,7 +396,7 @@
                         </div>
                     </div>
 
-                    <button type="button" @click="openDetailModal = false"
+                    <button type="button" @click="openDetailModal = false" data-snp-modal-close aria-label="Tutup dialog"
                         class="rounded-xl p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
                         <svg class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="2"
                             viewBox="0 0 24 24">
@@ -1014,9 +407,7 @@
 
                 <div class="border-b border-slate-100 px-6 py-3">
                     <p class="mb-1 text-xs font-semibold text-slate-500">Status Surat</p>
-                    <span class="inline-flex rounded-full px-4 py-1.5 text-xs font-bold"
-                        :style="`background-color: ${detailRecord?.status_color}; color: ${detailRecord?.status_text_color}`"
-                        x-text="detailRecord?.status_label ?? '-'"></span>
+                    <span class="snp-workflow-badge" :data-status="detailRecord?.status" x-text="detailRecord?.status_label ?? '-'"></span>
                     <span class="ml-2 rounded-full bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-800"
                         x-show="detailRecord?.arsip_tag" x-text="detailRecord?.arsip_tag"></span>
                     <x-surat-tenggat-detail expression="detailRecord?.dates" />
@@ -1161,14 +552,17 @@
             </div>
         </div>
 
+        @if ($canCreate)
         {{-- Modal Tambah Perekaman --}}
-        <div x-show="openCreateModal" x-transition.opacity
+        <div x-show="openCreateModal" x-transition.opacity x-snp-workflow-modal="openCreateModal"
+            @keydown.escape.stop="openCreateModal = false" data-perekaman-dialog="create"
             @if ($errors->has('nomor_surat'))
                 x-init="openCreateModal = true; selectedClusterId = @js((string) old('cluster_id')); selectedSubClusterId = @js((string) old('sub_cluster_id'))"
             @endif
             class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/60 px-4 py-8"
             style="display: none;">
-            <div @click.outside="openCreateModal = false" x-transition
+            <div role="dialog" aria-modal="true" aria-labelledby="perekaman-create-title"
+                @click.outside="openCreateModal = false" x-transition
                 class="w-full max-w-3xl overflow-hidden rounded-2xl bg-white shadow-2xl">
 
                 <div class="flex items-start justify-between border-b border-slate-100 px-6 py-5">
@@ -1177,7 +571,7 @@
                             Form Perekaman Surat
                         </p>
 
-                        <h2 class="mt-1 text-2xl font-bold text-slate-800">
+                        <h2 id="perekaman-create-title" class="mt-1 text-2xl font-bold text-slate-800">
                             Tambah Perekaman SNP Dewas
                         </h2>
 
@@ -1186,7 +580,7 @@
                         </p>
                     </div>
 
-                    <button type="button" @click="openCreateModal = false"
+                    <button type="button" @click="openCreateModal = false" data-snp-modal-close aria-label="Tutup dialog"
                         class="rounded-xl p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
                         <svg class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="2"
                             viewBox="0 0 24 24">
@@ -1337,12 +731,16 @@
                 </form>
             </div>
         </div>
+        @endif
 
+        @if ($canCreate)
         {{-- Modal Tambah Butir --}}
-        <div x-show="openButirModal" x-transition.opacity
+        <div x-show="openButirModal" x-transition.opacity x-snp-workflow-modal="openButirModal"
+            @keydown.escape.stop="openButirModal = false" data-perekaman-dialog="add-butir"
             class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/60 px-4 py-8"
             style="display: none;">
-            <div @click.outside="openButirModal = false" x-transition
+            <div role="dialog" aria-modal="true" aria-labelledby="perekaman-add-butir-title"
+                @click.outside="openButirModal = false" x-transition
                 class="w-full max-w-4xl overflow-hidden rounded-2xl bg-white shadow-2xl">
 
                 <div class="flex items-start justify-between border-b border-slate-100 px-6 py-5">
@@ -1350,7 +748,7 @@
                         <p class="text-sm font-semibold uppercase tracking-wide" style="color: #2377b9;">
                             Tambah Butir SNP
                         </p>
-                        <h2 class="mt-1 text-2xl font-bold text-slate-800">
+                        <h2 id="perekaman-add-butir-title" class="mt-1 text-2xl font-bold text-slate-800">
                             Surat <span x-text="selectedRecord?.id_snp"></span>
                         </h2>
                         <p class="mt-1 text-sm text-slate-500">
@@ -1358,7 +756,7 @@
                         </p>
                     </div>
 
-                    <button type="button" @click="openButirModal = false"
+                    <button type="button" @click="openButirModal = false" data-snp-modal-close aria-label="Tutup dialog"
                         class="rounded-xl p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
                         ✕
                     </button>
@@ -1513,5 +911,7 @@
                 </form>
             </div>
         </div>
+        @endif
+
     </div>
 </x-app-layout>

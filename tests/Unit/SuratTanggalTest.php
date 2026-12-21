@@ -186,10 +186,14 @@ test('R5 dua putaran memiliki tanggal terpisah dan keterlambatan tidak mengubah 
     expect(app(SuratTanggalService::class)->lateRecordIds($module))->toBe([]);
     $this->travelTo(Carbon::parse('2026-11-04 00:00:00', 'Asia/Jakarta'));
     expect(app(SuratTanggalService::class)->lateRecordIds($module))->toBe([$f['record']->id]);
-    $this->actingAs($f['actor'])->get(route($module.'.perekaman', ['keterlambatan' => 'terlambat']))->assertOk()
+    $perekaman = $this->actingAs($f['actor'])->get(route($module.'.perekaman', ['keterlambatan' => 'terlambat']))->assertOk()
         ->assertViewHas('records', fn ($records) => $records->total() === 1)
         ->assertViewHas('statistik', fn ($stats) => $stats['terlambat_tindak_lanjut'] === 1 && $stats['proses_tindak_lanjut_belum_sesuai'] === 1)
         ->assertSee('03/11/2026 23.59 WIB');
+    if ($module === 'snp') {
+        $perekaman->assertSee('data-deadline="overdue"', false)->assertSee('Tindak lanjut terlambat')
+            ->assertSee('Riwayat tanggal')->assertDontSee('hari tersisa');
+    }
     $this->get(route($module.'.perekaman', ['keterlambatan' => 'tidak_terlambat']))->assertViewHas('records', fn ($records) => $records->total() === 0);
     tanggalInput($f);
     $secondReview = tanggalCompile($f);

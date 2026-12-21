@@ -541,18 +541,19 @@ test('Perekaman lists and paginates regular letters with tagged archives while k
         ->assertSee('data-snp-jenis="arsip"', false)
         ->assertSee('data-snp-jenis="aktif"', false)
         ->assertSee('Rekomendasi pengawasan lama')
-        ->assertSee('Mulai: 08/07/2022')
-        ->assertSee('Batas: 23/07/2022')
+        ->assertSee('08/07/2022')
+        ->assertSee('23/07/2022')
+        ->assertSee('Riwayat tanggal')
         ->assertSee($edit)
-        ->assertDontSee('Surat biasa berikutnya');
+        ->assertSee('Total mencakup 2 surat arsip.')
+        ->assertSeeInOrder(['Surat biasa berikutnya-SNP', 'Arsip lama berikutnya-SNP']);
     expect($pageOne->viewData('records')->total())->toBe(4)
+        ->and($pageOne->viewData('records')->perPage())->toBe(10)
+        ->and($pageOne->viewData('records')->count())->toBe(4)
         ->and($pageOne->viewData('statistik')['total'])->toBe(4)
         ->and(app(SuratAwalStatusService::class)->statistics('snp')['total'])->toBe(2)
         ->and($pageOne->viewData('archiveDetails')[$archive->id]['butirs'][0]['pic_pendukung'])->toBe(['Unit Uji']);
 
-    $this->get(route('snp.perekaman', ['page' => 2]))->assertOk()
-        ->assertSeeInOrder(['Surat biasa berikutnya-SNP', 'Arsip lama berikutnya-SNP'])
-        ->assertDontSee('ARK/42/2022-SNP');
     foreach ([
         ['keyword' => 'ARK/42/2022-SNP'],
         ['keyword' => 'Rekomendasi pengawasan'],

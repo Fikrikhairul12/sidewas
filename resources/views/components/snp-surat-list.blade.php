@@ -1,6 +1,7 @@
 @props([
     'paginator', 'action', 'grouped' => true, 'enhanced' => false, 'filterFields' => null,
-    'pageByLetter' => true, 'emptyMessage' => null,
+    'pageByLetter' => true, 'emptyMessage' => null, 'pageSizes' => \App\Services\SnpSuratIndex::PAGE_SIZES,
+    'showRange' => false, 'showLoadingRows' => false,
 ])
 
 @if ($grouped)
@@ -21,7 +22,7 @@
             x-data="snpSuratList(@js(request()->user()->id))"
             @toggle.capture="if ($event.target.matches('details[data-snp-surat]')) syncCards()"
             @snp-surat-submitting.window="rememberView()"
-            @submit="loading = true"
+            @submit="if (!$event.defaultPrevented && (!@js($showLoadingRows) || $event.target.method === 'get')) loading = true"
             @click="startLinkNavigation($event)"
             @pageshow.window="loading = false"
         @endif>
@@ -62,7 +63,7 @@
                 </form>
                 @if ($workflowToolbar)
                     <button type="button" class="snp-workflow-button" @click="filtersOpen = !filtersOpen"
-                        aria-controls="snp-workflow-filters" :aria-expanded="filtersOpen" data-snp-workflow-filter>
+                        aria-controls="snp-workflow-filters" aria-expanded="false" :aria-expanded="filtersOpen" data-snp-workflow-filter>
                         <svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
                             <path d="M4 6h16M7 12h10m-7 6h4" stroke-linecap="round" />
                         </svg>
@@ -74,7 +75,7 @@
                     </button>
                 @endif
                 @if ($pageByLetter)
-                    <x-pagination-size :paginator="$paginator" :options="\App\Services\SnpSuratIndex::PAGE_SIZES"
+                    <x-pagination-size :paginator="$paginator" :options="$pageSizes"
                         :action="$action" label="Surat per halaman" />
                 @endif
             </div>
@@ -102,7 +103,23 @@
                         </div>
                     @endif
                 </div>
+                @isset($activeFilterChips)
+                    {{ $activeFilterChips }}
+                @endisset
         </div>
+        @endif
+
+        @if ($enhanced && $showLoadingRows)
+            <div x-show="loading" x-cloak class="space-y-3" data-snp-surat-loading aria-hidden="true">
+                @for ($index = 0; $index < min(5, $paginator->perPage()); $index++)
+                    <div class="snp-surat-skeleton snp-surat-card">
+                        <span></span>
+                        <span><i></i><i></i></span>
+                        <span></span>
+                    </div>
+                @endfor
+            </div>
+            <div x-show="!loading" class="min-w-0" aria-busy="false" :aria-busy="loading">
         @endif
 
         @if ($paginator->isEmpty())
@@ -119,7 +136,11 @@
             {{ $slot }}
         @endif
 
-        @if ($paginator->hasPages())
+        @if ($enhanced && $showLoadingRows)
+            </div>
+        @endif
+
+        @if ($paginator->hasPages() || $showRange && $paginator->isNotEmpty())
             <div @class(['snp-surat-pagination flex flex-wrap items-center justify-between gap-3', 'snp-workflow-pagination' => $workflowToolbar, 'px-1 py-2' => ! $workflowToolbar])>
                 <p class="text-sm text-slate-600">{{ $paginator->firstItem() ?? 0 }}–{{ $paginator->lastItem() ?? 0 }} dari {{ $paginator->total() }} {{ $entryLabel }}</p>
                 @include('layouts.partials.compact-pagination', ['paginator' => $paginator, 'workflowNavigation' => $workflowToolbar])

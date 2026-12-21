@@ -32,10 +32,6 @@ test('snp pages use compact pagination window', function () {
     $rootPath = dirname(__DIR__, 2);
 
     $views = [
-        'perekaman' => [
-            file_get_contents($rootPath.'/resources/views/layouts/snp/perekaman.blade.php'),
-            'records',
-        ],
         'tindak lanjut' => [
             file_get_contents($rootPath.'/resources/views/layouts/snp/tindak-lanjut.blade.php'),
             'tindakLanjutRows',

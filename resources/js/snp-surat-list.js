@@ -95,7 +95,7 @@ export function snpSuratList(userId) {
 
         startLinkNavigation(event) {
             if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-            if (event.target.closest('[data-snp-surat-reset], .snp-surat-pagination a')) this.loading = true;
+            if (event.target.closest('[data-snp-surat-reset], [data-snp-surat-filter-remove], .snp-surat-pagination a')) this.loading = true;
         },
     };
 }
