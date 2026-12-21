@@ -148,6 +148,39 @@ test('monitoring all years includes draft, undated, and archived letters', funct
         ->and((string) $monitoring->getCell('B6')->getValue())->toBe('');
 });
 
+test('monitoring matches the template widths and fits rows while coloring detail by surat', function (): void {
+    $letter = SnpRecord::create(['nomor_surat' => 'SURAT-UTAMA', 'tanggal_surat' => '2026-12-20']);
+    $letter->butirSnp()->create(['butir_snp' => 'Pantau hasil.']);
+    $letter->butirSnp()->create(['butir_snp' => str_repeat('Penyelarasan rencana tindak lanjut. ', 16)]);
+    foreach (range(1, 6) as $index) {
+        SnpRecord::create(['nomor_surat' => 'SURAT-'.$index, 'tanggal_surat' => '2026-11-20']);
+    }
+
+    $book = readMonitoringExport($this->get(route('snp.report.monitoring')), 'monitoring-snp-semua-tahun.xlsx');
+    $statusChoices = '"Selesai,Reviu Dewas,Kompilasi,TL Direksi,Tidak dapat ditindaklanjuti,Belum Ditanggapi,Draft"';
+    foreach ([
+        'Monitoring' => [3.88, 7.75, 14.75, 7.0, 72.0, 9.75, 13.5, 35.63, 29.0, 44.75, 39.63, 31.5, 24.0],
+        'SNP Detil' => [4.0, 14.88, 16.88, 13.13, 41.75, 11.25, 21.88, 22.38, 76.5, 18.75, 39.63, 24.5, 62.38, 29.0, 23.63],
+    ] as $name => $widths) {
+        $sheet = $book->getSheetByName($name);
+        $actualWidths = array_map(fn (int $column): float => $sheet->getColumnDimensionByColumn($column)->getWidth(), range(1, count($widths)));
+        $firstFill = $sheet->getStyle('E2')->getFill()->getStartColor()->getRGB();
+        $statusCell = $name === 'Monitoring' ? 'M2' : 'O2';
+
+        expect($actualWidths)->toBe($widths)
+            ->and($sheet->getRowDimension(3)->getRowHeight())->toBeGreaterThan($sheet->getRowDimension(2)->getRowHeight())
+            ->and($sheet->getStyle('E3')->getFill()->getStartColor()->getRGB())->toBe($firstFill)
+            ->and($sheet->getDataValidation($statusCell)->getFormula1())->toBe($statusChoices);
+    }
+
+    $monitoring = $book->getSheetByName('Monitoring');
+    $detail = $book->getSheetByName('SNP Detil');
+    $monitoringFills = array_map(fn (int $row): string => $monitoring->getStyle('E'.$row)->getFill()->getStartColor()->getRGB(), range(2, 9));
+    $detailFills = array_map(fn (int $row): string => $detail->getStyle('E'.$row)->getFill()->getStartColor()->getRGB(), [2, ...range(4, 9)]);
+    expect(array_values(array_unique($monitoringFills)))->toBe(['E8F0FE'])
+        ->and(array_unique($detailFills))->toHaveCount(7);
+});
+
 test('monitoring stores report text as text and keeps long fields in the two report sheets', function (): void {
     $letter = SnpRecord::create(['nomor_surat' => 'SURAT-LONG', 'tanggal_surat' => '2026-04-05']);
     $body = '=1+1 '.str_repeat('Isi butir panjang. ', 1900);

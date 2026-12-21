@@ -29,11 +29,15 @@ class SnpMonitoringExport
         'DELIVERABLE', 'DOKUMEN PENDUKUNG', 'REVIU DEWAS', 'TGL. JATUH TEMPO', 'STATUS',
     ];
 
-    private const MONITORING_WIDTHS = [5, 8, 18, 7, 72, 10, 14, 36, 29, 45, 40, 32, 24];
+    private const MONITORING_WIDTHS = [3.88, 7.75, 14.75, 7.0, 72.0, 9.75, 13.5, 35.63, 29.0, 44.75, 39.63, 31.5, 24.0];
 
-    private const DETAIL_WIDTHS = [5, 17, 21, 18, 42, 12, 22, 22, 77, 19, 40, 25, 62, 24, 24];
+    private const DETAIL_WIDTHS = [4.0, 14.88, 16.88, 13.13, 41.75, 11.25, 21.88, 22.38, 76.5, 18.75, 39.63, 24.5, 62.38, 29.0, 23.63];
 
-    private const GROUP_FILLS = ['E8F0FE', 'FFF8E1', 'E8F5E9', 'FCE4EC'];
+    private const MONITORING_FILL = 'E8F0FE';
+
+    private const DETAIL_FILLS = ['E8F0FE', 'FFF8E1', 'E8F5E9', 'FCE4EC', 'F3E5F5', 'ECEFF1'];
+
+    private const LINE_HEIGHT = 15.75;
 
     public function __construct(private SnpMonitoringData $data) {}
 
@@ -49,10 +53,14 @@ class SnpMonitoringExport
         $this->setup($monitoring, self::MONITORING, self::MONITORING_WIDTHS, 'FFF2CC', 'G2');
         $this->setup($detail, self::DETAIL, self::DETAIL_WIDTHS, 'FFE599', 'F2');
 
+        $letters = $this->data->letters($year);
+        $detailFills = $this->detailFills($letters->count());
+
         $monitoringRow = $detailRow = 2;
-        foreach ($this->data->letters($year) as $index => $letter) {
+        foreach ($letters as $index => $letter) {
             $monitoringStart = $monitoringRow;
             $detailStart = $detailRow;
+            $subject = implode("\n", array_filter([$letter['date']?->format('d/m/Y'), $letter['subject']]));
 
             $items = $letter['items']->isEmpty() ? [null] : $letter['items'];
             foreach ($items as $item) {
@@ -61,11 +69,13 @@ class SnpMonitoringExport
                 $documents = implode("\n", array_unique(array_filter([
                     ...explode("\n", $letter['documents']), ...explode("\n", $item['documents'] ?? ''),
                 ])));
-                $subject = implode("\n", array_filter([$letter['date']?->format('d/m/Y'), $letter['subject']]));
-
+                $firstMonitoringRow = $monitoringRow === $monitoringStart;
                 $monitoringRow = $this->append($monitoring, $monitoringRow, [
-                    $index + 1, $letter['date']?->year, $letter['number'], $item['short_id'] ?? null,
-                    $item['content'] ?? null, $item['committee'] ?? null, $units, $letter['memo'], null,
+                    $firstMonitoringRow ? $index + 1 : null,
+                    $firstMonitoringRow ? $letter['date']?->year : null,
+                    $firstMonitoringRow ? $letter['number'] : null,
+                    $item['short_id'] ?? null, $item['content'] ?? null, $item['committee'] ?? null, $units,
+                    $firstMonitoringRow ? $letter['memo'] : null, null,
                     $item['director_letters'] ?? null, null, $item['review_outcome'] ?? null, $status,
                 ], self::MONITORING_WIDTHS);
                 $detailRow = $this->append($detail, $detailRow, [
@@ -76,9 +86,8 @@ class SnpMonitoringExport
                 ], self::DETAIL_WIDTHS);
             }
 
-            $fill = self::GROUP_FILLS[$index % count(self::GROUP_FILLS)];
-            $this->group($monitoring, $monitoringStart, $monitoringRow - 1, 'M', ['A', 'B', 'C', 'H'], $fill);
-            $this->group($detail, $detailStart, $detailRow - 1, 'O', ['A'], $fill);
+            $this->group($monitoring, $monitoringStart, $monitoringRow - 1, 'M', ['A', 'B', 'C', 'H'], self::MONITORING_FILL);
+            $this->group($detail, $detailStart, $detailRow - 1, 'O', ['A'], $detailFills[$index]);
         }
 
         $this->statusChoices($monitoring, 'M', $monitoringRow - 1);
@@ -87,8 +96,24 @@ class SnpMonitoringExport
         return new Xlsx($book);
     }
 
-    /** @param list<string> $headings
-     * @param  list<int>  $widths
+    /** @return list<string> */
+    private function detailFills(int $letterCount): array
+    {
+        $fills = array_fill_keys(self::DETAIL_FILLS, true);
+        while (count($fills) < $letterCount) {
+            $fill = sprintf('%02X%02X%02X', mt_rand(210, 255), mt_rand(210, 255), mt_rand(210, 255));
+            $fills[$fill] = true;
+        }
+
+        $colors = array_keys($fills);
+        shuffle($colors);
+
+        return $colors;
+    }
+
+    /**
+     * @param  list<string>  $headings
+     * @param  list<float>  $widths
      */
     private function setup(Worksheet $sheet, array $headings, array $widths, string $fill, string $freeze): void
     {
@@ -105,7 +130,7 @@ class SnpMonitoringExport
         }
     }
 
-    /** @param list<int> $widths */
+    /** @param list<float> $widths */
     private function append(Worksheet $sheet, int $row, array $values, array $widths): int
     {
         // Preserve cell content beyond Excel's text limit in subsequent rows of the same sheet.
@@ -119,7 +144,7 @@ class SnpMonitoringExport
         return $row + $parts;
     }
 
-    /** @param list<int> $widths */
+    /** @param list<float> $widths */
     private function writeRow(Worksheet $sheet, int $row, array $values, array $widths): void
     {
         $lines = 1;
@@ -133,19 +158,29 @@ class SnpMonitoringExport
                 $sheet->getStyle($cell)->getNumberFormat()->setFormatCode('dd/mm/yyyy');
             } elseif (is_string($value)) {
                 $sheet->setCellValueExplicit($cell, $value, DataType::TYPE_STRING);
-                $width = max(4, $widths[$index] - 2);
-                $lines = max($lines, array_sum(array_map(
-                    fn (string $line): int => max(1, (int) ceil(mb_strwidth($line) / $width)),
-                    explode("\n", $value)
-                )));
+                $lines = max($lines, $this->wrappedLines($value, $widths[$index]));
             } else {
                 $sheet->setCellValueExplicit($cell, $value, DataType::TYPE_NUMERIC);
             }
         }
 
-        $sheet->getRowDimension($row)->setRowHeight(min(390, $lines * 15 + 10));
+        $sheet->getRowDimension($row)->setRowHeight(min(409, $lines * self::LINE_HEIGHT + 2));
         $sheet->getStyle('A'.$row.':'.Coordinate::stringFromColumnIndex(count($values)).$row)
             ->getAlignment()->setVertical(Alignment::VERTICAL_TOP)->setWrapText(true);
+    }
+
+    private function wrappedLines(string $value, float $width): int
+    {
+        $capacity = max(2, (int) floor($width - 1));
+        // Measure non-ASCII glyphs by display width while leaving the cell value intact.
+        $text = preg_replace_callback(
+            '/[^\x00-\x7F]+/u',
+            fn (array $match): string => str_repeat('x', mb_strwidth($match[0])),
+            $value
+        ) ?? $value;
+        $text = str_replace(["\r\n", "\r", "\t"], ["\n", "\n", '    '], $text);
+
+        return substr_count(wordwrap($text, $capacity, "\n", true), "\n") + 1;
     }
 
     /** @param list<string> $mergeColumns */
