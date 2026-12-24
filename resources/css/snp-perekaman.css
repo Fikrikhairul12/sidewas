@@ -137,6 +137,18 @@
 .snp-perekaman-card__actions form { margin-inline-start: auto; }
 .snp-perekaman-card__delete { color: #902f36; border-color: #edcfd2; }
 .snp-perekaman .snp-perekaman-card__delete:hover { border-color: #d2969d; background: #fff4f5; }
+.snp-perekaman-card__permanent-delete { margin-inline-start: auto; }
+.snp-perekaman-delete-dialog {
+    width: min(28rem, calc(100% - 2rem));
+    max-height: calc(100dvh - 2rem);
+    padding: 20px;
+    border: 1px solid var(--workflow-border);
+    border-radius: 14px;
+    background: white;
+    color: var(--workflow-text);
+    box-shadow: 0 20px 60px rgb(15 23 42 / .25);
+}
+.snp-perekaman-delete-dialog::backdrop { background: rgb(15 23 42 / .55); }
 
 .snp-perekaman .snp-surat-skeleton {
     display: grid;

@@ -141,13 +141,17 @@ try {
         await page.waitForFunction(selector => document.activeElement.matches(selector), {}, trigger);
     }
 
-    const dismissed = new Promise(resolve => page.once('dialog', async dialog => {
-        assert.equal(dialog.type(), 'confirm');
-        await dialog.dismiss();
-        resolve();
-    }));
-    await page.click(first + ' [data-perekaman-delete]');
-    await dismissed;
+    const deleteTrigger = first + ' [data-perekaman-permanent-delete]';
+    const deleteDialog = first + ' dialog.snp-perekaman-delete-dialog';
+    const deleteSubmit = deleteDialog + ' [type="submit"]';
+    await page.click(deleteTrigger);
+    await page.waitForSelector(deleteDialog + '[open]', { visible: true });
+    assert.equal(await page.$eval(deleteSubmit, button => button.disabled), true);
+    await page.type(deleteDialog + ' [name="alasan"]', 'Surat uji');
+    await page.type(deleteDialog + ' [name="konfirmasi_nomor_surat"]', 'B/203/PENGAWASAN/2026');
+    await page.waitForFunction(selector => !document.querySelector(selector).disabled, {}, deleteSubmit);
+    await page.click(deleteDialog + ' [type="button"]');
+    await page.waitForSelector(deleteDialog, { hidden: true });
     assert.equal(await page.$$eval(cards + '[open]', elements => elements.length), 1);
     assert.equal(await page.$('[data-snp-surat-loading]').then(async element => element.isVisible()), false);
 

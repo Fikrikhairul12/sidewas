@@ -44,9 +44,16 @@ function compilationFixture(string $module): array
 function compilationRespond(array $f, int $unit, ?SuratTahap $stage = null, ?array $extra = null): void
 {
     $followUp = $stage?->tahap_proses === TahapProses::TindakLanjut;
+    $data = ['butir_id' => $f['butir']->id, 'tahap_id' => $stage?->id, 'butir_pic_id' => $f['pics'][$unit],
+        'isi' => 'Jawaban Unit '.chr(64 + $unit), 'deliverables' => 'Hasil Unit '.chr(64 + $unit)];
+    if ($f['module'] === 'snp') {
+        $data['nomor_surat_direksi'] = 'DIR/UJI/'.$unit;
+        if (! $followUp) {
+            $data += ['tanggal_surat_direksi' => '2026-10-22', 'batas_waktu' => '2026-11-05'];
+        }
+    }
     test()->actingAs($f['users'][$unit])->post($followUp ? route($f['module'].'.tindak-lanjut.store') : route($f['module'].'.tanggapan.store', $f['butir']),
-        array_merge(['butir_id' => $f['butir']->id, 'tahap_id' => $stage?->id, 'butir_pic_id' => $f['pics'][$unit],
-            'isi' => 'Jawaban Unit '.chr(64 + $unit), 'deliverables' => 'Hasil Unit '.chr(64 + $unit)], $extra ?? []))
+        array_replace($data, $extra ?? []))
         ->assertRedirect()->assertSessionHasNoErrors();
 }
 
@@ -245,12 +252,10 @@ test('API Monev dan API surat SNP memakai token terpisah dan kompilasi tetap mas
     DB::table('tb_unit_kerja')->where('id', 1)->update(['kode_unit' => 'SBD']);
     $monevUser = workflowUser('admin_snp');
     $recordApiUser = workflowUser('moderator_snp');
-    $monevToken = str_repeat('a', 64);
+    (require database_path('migrations/2026_12_03_120000_create_monev_snp_tokens_table.php'))->up();
+    $monevToken = $this->actingAs($monevUser)->post(route('profile.monev-snp-token.store'))->assertOk()->viewData('token');
     $recordApiToken = str_repeat('b', 64);
     config([
-        'services.monev_snp.token_hashes' => [
-            hash('sha256', $monevToken) => ['user_id' => $monevUser->id, 'record_ids' => [$record->id]],
-        ],
         'sidewas.snp_api.user_id' => $recordApiUser->id,
         'sidewas.snp_api.token_sha256' => hash('sha256', $recordApiToken),
     ]);

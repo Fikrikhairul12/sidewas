@@ -27,6 +27,9 @@ class SnpLetterNumber
         if ($inPerekaman) {
             return 'Nomor surat sudah digunakan di Perekaman SNP.';
         }
+        if (app(SnpPermanentDeletion::class)->hasPendingRequestsForNumber($number)) {
+            return 'Pengajuan untuk surat lama dengan nomor ini sedang dibersihkan. Coba simpan lagi setelah proses selesai.';
+        }
 
         $archives = SnpArsip::query()->useWritePdo();
         if (! $archives->getConnection()->getSchemaBuilder()->hasTable($archives->getModel()->getTable())) {

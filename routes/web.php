@@ -277,6 +277,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::delete('/snp/perekaman/{record}/request-delete', [PerekamanSnpController::class, 'requestDelete'])
         ->name('snp.perekaman.destroy.request');
+
+    Route::delete('/snp/perekaman/{record}/permanent-delete', [PerekamanSnpController::class, 'deletePermanently'])
+        ->name('snp.perekaman.destroy.permanent');
 });
 
 Route::middleware(['auth', 'verified'])->group(function () {

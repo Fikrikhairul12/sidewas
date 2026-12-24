@@ -2,15 +2,26 @@
 
 namespace App\Services;
 
+use App\Models\SnpRecord;
 use DOMDocument;
 use DOMElement;
 use DOMNode;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 class SnpButirContent
 {
     public const PREFIX = '<!--snp-rich:v1-->';
+
+    public function storeSnpImage(int $recordId, UploadedFile $file, string $filename): string|false
+    {
+        return (new SnpRecord)->getConnection()->transaction(function () use ($recordId, $file, $filename): string|false {
+            $record = SnpRecord::query()->lockForUpdate()->findOrFail($recordId);
+
+            return $file->storeAs('snp-images/'.$record->id, $filename, 'local');
+        });
+    }
 
     public static function isRich(?string $value): bool
     {

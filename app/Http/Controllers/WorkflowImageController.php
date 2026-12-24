@@ -9,6 +9,7 @@ use App\Models\SnpReview;
 use App\Services\IsianUnitTahapService;
 use App\Services\KompilasiTahapService;
 use App\Services\ReviuPutaranService;
+use App\Services\SnpButirContent;
 use App\Services\SnpReviewCorrection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -119,7 +120,9 @@ class WorkflowImageController extends Controller
         ]);
         $file = $validated['image'];
         $filename = Str::uuid().($file->getMimeType() === 'image/png' ? '.png' : '.jpg');
-        $path = $file->storeAs($module.'-images/'.$recordId, $filename, 'local');
+        $path = $module === 'snp'
+            ? app(SnpButirContent::class)->storeSnpImage($recordId, $file, $filename)
+            : $file->storeAs($module.'-images/'.$recordId, $filename, 'local');
         abort_unless($path, 500, 'Gambar gagal disimpan. Silakan coba lagi.');
 
         return response()->json(['url' => route($module.'.butir-images.show', ['record' => $recordId, 'filename' => $filename], false)], 201);

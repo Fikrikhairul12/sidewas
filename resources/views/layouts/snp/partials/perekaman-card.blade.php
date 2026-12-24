@@ -209,7 +209,9 @@
             </a>
         @endif
 
-        @if ($canRemove)
+        @if (! $isArsip && $canDeletePermanently)
+            @include('layouts.snp.partials.perekaman-permanent-delete')
+        @elseif ($canRemove)
             <form method="POST" action="{{ route('snp.perekaman.destroy.request', $record) }}"
                 onsubmit="return confirm('Ajukan penghapusan perekaman ini?')">
                 @csrf

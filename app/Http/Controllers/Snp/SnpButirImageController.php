@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Snp;
 
 use App\Http\Controllers\Controller;
 use App\Models\SnpRecord;
+use App\Services\SnpButirContent;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -21,7 +22,7 @@ class SnpButirImageController extends Controller
         $file = $validated['image'];
         $extension = $file->getMimeType() === 'image/png' ? 'png' : 'jpg';
         $filename = Str::uuid().'.'.$extension;
-        $path = $file->storeAs('snp-images/'.$record->id, $filename, 'local');
+        $path = app(SnpButirContent::class)->storeSnpImage($record->id, $file, $filename);
         abort_unless($path, 500, 'Gambar gagal disimpan. Silakan coba lagi.');
 
         return response()->json(['url' => route('snp.butir-images.show', [$record, $filename], false)], 201);

@@ -27,6 +27,7 @@ use App\Services\SnpButirWorkflow;
 use App\Services\SnpLetterNumber;
 use App\Services\SnpPerekamanList;
 use App\Services\SnpPerekamanService;
+use App\Services\SnpPermanentDeletion;
 use App\Services\SuratAwalStatusService;
 use App\Services\SuratTanggalService;
 use Illuminate\Http\JsonResponse;
@@ -578,6 +579,27 @@ class PerekamanSnpController extends Controller
                 'user_agent' => $request->userAgent(),
             ]);
         });
+    }
+
+    public function deletePermanently(Request $request, SnpRecord $record, SnpPermanentDeletion $deletion): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user?->isSuperAdmin(), 403);
+
+        $data = $request->validate([
+            'konfirmasi_nomor_surat' => ['required', 'string', 'max:255'],
+            'alasan' => ['required', 'string', 'max:1000'],
+        ], [
+            'konfirmasi_nomor_surat.required' => 'Ketik nomor surat atau ID SNP yang ditampilkan.',
+            'alasan.required' => 'Masukkan alasan penghapusan permanen.',
+        ]);
+
+        $completed = $deletion->delete($record, $user, $request, $data['konfirmasi_nomor_surat'], $data['alasan']);
+
+        return redirect()->route('snp.perekaman')->with(
+            $completed ? 'success' : 'error',
+            $completed ? 'Surat SNP dan data terkait berhasil dihapus permanen.' : 'Surat SNP sudah dihapus. Pembersihan lampiran dan pengajuan masih diproses.'
+        );
     }
 
     public function requestDelete(Request $request, SnpRecord $record): RedirectResponse

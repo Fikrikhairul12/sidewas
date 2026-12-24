@@ -3,6 +3,7 @@
         $user = request()->user();
         $canCreate = $user->canCreateSnpPerekaman();
         $canDelete = $user->canRequestDeleteSnpPerekaman();
+        $canDeletePermanently = $user->isSuperAdmin();
         $canEditArchive = $user->canManageSnpArchive();
         $usesButirWorkflow = \App\Services\SnpButirWorkflow::enabled();
         $usesStages = \App\Services\IsianUnitTahapService::enabled('snp');
