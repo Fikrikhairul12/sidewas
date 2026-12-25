@@ -1,4 +1,5 @@
 @import './workspace-sidebar.css';
+@import './navigation-loading.css';
 @import './statistics-dashboard.css';
 
 @tailwind base;

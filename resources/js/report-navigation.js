@@ -47,16 +47,25 @@ document.addEventListener('DOMContentLoaded', () => {
     let customSelection = null;
     const closeReportModals = () => {
         reportPage.querySelectorAll('#reportFormatModal, #customReportModal').forEach(modal => {
-            modal.classList.add('hidden');
-            modal.classList.remove('flex');
+            if (modal instanceof HTMLDialogElement) {
+                modal.close();
+            } else {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
         });
     };
     const restoreSelection = () => {
         const saved = savedSelection(storageKey);
         if (saved?.url === location.pathname + location.search) {
             restoreCheckboxes(reportForm, 'record_ids[]', saved.recordIds);
-            reportForm.querySelector('.record-report-checkbox')?.dispatchEvent(new Event('change'));
+            reportForm.querySelector('.record-report-checkbox')?.dispatchEvent(new Event('change', { bubbles: true }));
             customSelection = saved.custom;
+            const reportType = reportPage.querySelector('[data-snp-report-type][value="' + (customSelection ? 'custom' : 'standard') + '"]');
+            if (reportType) {
+                reportType.checked = true;
+                reportType.dispatchEvent(new Event('change', { bubbles: true }));
+            }
         }
         closeReportModals();
     };

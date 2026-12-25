@@ -103,7 +103,7 @@ try {
     await page.keyboard.press('Escape');
     await readerClosed();
     assert.deepEqual(await page.$$eval('.custom-butir-checkbox', elements => elements.map(element => element.checked)), selectionBefore);
-    assert.equal(await page.$eval('#customReportModal', element => element.classList.contains('hidden')), false);
+    assert.equal(await page.$eval('#customReportModal', element => element.open), true);
     await page.click('#closeCustomReportModalBtn');
 
     await page.click('[data-pengajuan-detail-trigger]');

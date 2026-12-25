@@ -17,7 +17,7 @@ const requests = [];
 const testRoot = resolve('storage/framework/testing');
 mkdirSync(testRoot, { recursive: true });
 const downloads = mkdtempSync(join(testRoot, `${module}-report-navigation-`));
-const html = name => `<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/build/${fixture.css}"><script type="module" src="/build/${fixture.js}"></script></head><body>${fixture.fixtures[name].replaceAll('http://localhost', '')}</body></html>`;
+const html = name => `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/build/${fixture.css}">${fixture.workspaceCss ? `<link rel="stylesheet" href="/build/${fixture.workspaceCss}">` : ''}${fixture.snpCss ? `<link rel="stylesheet" href="/build/${fixture.snpCss}">` : ''}<script type="module" src="/build/${fixture.js}"></script></head><body>${fixture.fixtures[name].replaceAll('http://localhost', '')}</body></html>`;
 const server = createServer(async (request, response) => {
     const path = new URL(request.url, 'http://localhost').pathname;
     if (request.method === 'POST') {
@@ -34,6 +34,14 @@ const server = createServer(async (request, response) => {
             response.setHeader('Content-Type', 'text/html; charset=utf-8');
             response.end(html(path.endsWith('custom') ? 'custom' : 'regular'));
         }
+        return;
+    }
+    if (module === 'snp' && path === '/snp/report/monitoring') {
+        const parameters = new URL(request.url, 'http://localhost').searchParams;
+        requests.push({ path, parameters });
+        response.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        response.setHeader('Content-Disposition', 'attachment; filename="report-snp.xlsx"');
+        response.end(Buffer.from(fixture.excel, 'base64'));
         return;
     }
     if (path === reportPath || path === `/${fixture.otherModule}/report/cetak`) {
@@ -84,8 +92,24 @@ try {
         assert.equal((await context.pages()).length, tabCount, 'Download retains the current tab');
     };
 
+    if (module === 'snp') {
+        assert.equal(await page.$eval('h1', element => element.textContent.trim()), 'Cetak Laporan SNP');
+        assert.ok(await page.$eval('[data-snp-report-selected-action]', element => element.disabled));
+        assert.equal(await page.$eval('[aria-controls="snp-report-advanced-filters"]', element => element.getAttribute('aria-expanded')), 'false');
+        await page.click('[aria-controls="snp-report-advanced-filters"]');
+        await page.waitForSelector('#snp-report-advanced-filters select[name="komite_id"]', { visible: true });
+        await page.click('[aria-controls="snp-report-advanced-filters"]');
+        await page.waitForSelector('#snp-report-advanced-filters', { hidden: true });
+        await page.select('#snp-monitoring-year', '2026');
+        await download('[data-snp-report-file-area] button[data-snp-report-file]', '/snp/report/monitoring', 'xlsx');
+        assert.equal(requests.at(-1).parameters.get('tahun'), '2026');
+        assert.equal(requests.at(-1).parameters.has('keyword'), false);
+    }
     await page.click('#reportForm input[value="1"]');
-    await page.click('#openReportFormatModalBtn');
+    if (module === 'snp') {
+        assert.equal(await page.$eval('[data-snp-report-selection-count]', element => element.textContent.trim()), '1 surat dipilih');
+    }
+    if (module !== 'snp') await page.click('#openReportFormatModalBtn');
     await download('button[form="reportForm"][formaction$="cetak-excel"]', `${reportPath}/cetak-excel`, 'xlsx');
     assert.equal(page.url(), reportUrl, 'Regular Excel remains a direct download');
     await navigate('[data-report-pdf-preview][form="reportForm"]');
@@ -101,7 +125,7 @@ try {
     assert.deepEqual(await checked('#reportForm', 'record_ids[]'), ['1']);
     assert.equal(await page.$eval('input[name="keyword"]', input => input.value), 'SURAT');
     assert.equal(await page.$eval('select[name="status"]', input => input.value), recordStatus);
-    assert.equal(await page.$eval('#reportFormatModal', modal => modal.classList.contains('hidden')), true);
+    if (module !== 'snp') assert.equal(await page.$eval('#reportFormatModal', modal => modal.classList.contains('hidden')), true);
     if (await page.$('#selectAllReportRecords')) {
         assert.deepEqual(await page.$eval('#selectAllReportRecords', input => [input.checked, input.indeterminate]), [false, true], 'Select all reflects the restored partial selection');
         await page.click('#selectAllReportRecords');
@@ -109,13 +133,14 @@ try {
         await page.click('#reportForm input[value="2"]');
     }
 
-    await page.click('#openReportFormatModalBtn');
+    if (module !== 'snp') await page.click('#openReportFormatModalBtn');
     await navigate('[data-report-pdf-preview][form="reportForm"]');
     await page.goBack({ waitUntil: 'networkidle0' });
     assert.equal(page.url(), reportUrl);
     assert.deepEqual(await checked('#reportForm', 'record_ids[]'), ['1'], 'Browser Back also restores selection');
-    assert.equal(await page.$eval('#reportFormatModal', modal => modal.classList.contains('hidden')), true);
+    if (module !== 'snp') assert.equal(await page.$eval('#reportFormatModal', modal => modal.classList.contains('hidden')), true);
 
+    if (module === 'snp') await page.click('.snp-report-types label:nth-child(2)');
     await page.click('#openCustomReportModalBtn');
     if (module === 'snp') {
         await page.waitForSelector('#customReportForm input[name="tanggapan_unit_kerja_ids[]"][value="0"]');
@@ -123,6 +148,7 @@ try {
     }
     await page.click('#customReportForm input[name="butir_ids[]"][value="11"]');
     if (module === 'snp') {
+        await page.click('.snp-report-unit-options summary');
         await page.click('#customReportForm input[name="tanggapan_unit_kerja_ids[]"][value="8"]');
         await page.click('#customReportForm input[name="tindak_lanjut_unit_kerja_ids[]"][value="7"]');
     }
@@ -196,6 +222,20 @@ try {
     await page.evaluate(module => sessionStorage.setItem(`sidewas:${module}-report-navigation`, '{broken'), module);
     await page.reload({ waitUntil: 'networkidle0' });
     assert.deepEqual(await checked('#reportForm', 'record_ids[]'), []);
+    if (module === 'snp') {
+        for (const width of [390, 768, 1366]) {
+            await page.setViewport({ width, height: 840 });
+            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "Report fits at " + width + "px");
+        }
+
+        await page.setViewport({ width: 390, height: 844 });
+        await page.click('.snp-report-types label:nth-child(2)');
+        await page.click('#openCustomReportModalBtn');
+        await page.waitForSelector('#customReportModal[open]');
+        assert.ok(await page.$eval('#customReportModal', modal => modal.getBoundingClientRect().right <= window.innerWidth));
+        await page.keyboard.press('Escape');
+        assert.ok(await page.$eval('#customReportModal', modal => !modal.open));
+    }
     assert.deepEqual(errors, []);
     console.log(`${module} regular/custom preview, browser Back, selection restoration, PDF/Excel downloads and module isolation passed.`);
 } finally {

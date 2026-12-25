@@ -98,7 +98,7 @@
                     @endif
                 </x-workspace-navbar>
             @else
-            <header class="sticky top-0 z-30 border-b border-gray-200 bg-white">
+            <header class="sticky top-0 z-30 border-b border-gray-200 bg-white" data-navigation-header>
                 <div class="flex h-20 items-center justify-between gap-3 px-4 sm:px-8">
                     <button type="button" data-workspace-toggle aria-controls="workspace-dialog" aria-haspopup="dialog" aria-expanded="false" aria-label="Buka Workspace"
                         @class([
@@ -213,6 +213,7 @@
             </footer>
         </div>
     </div>
+    <x-navigation-loading />
     @stack('modals')
     @if (! $isSnpDashboard && request()->routeIs('snp.*', 'ragab.*', 'rawas.*', 'djsn.*', 'eksternal.*', 'administrasi.pengajuan.*'))
         <x-snp-butir-reader />

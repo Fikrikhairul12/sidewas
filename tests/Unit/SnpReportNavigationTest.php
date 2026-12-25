@@ -48,7 +48,7 @@ test('SNP regular and custom previews reuse the current tab and restore report s
     $index = $renderPage('layouts/snp/report/index.blade.php', [
         'records' => new LengthAwarePaginator($records, 20, 10, 2, ['path' => route('snp.report.index')]),
         'direktorats' => collect(), 'unitKerjas' => collect(), 'komites' => collect(), 'errors' => new ViewErrorBag,
-        'filters' => ['keyword' => 'SURAT', 'status' => 'proses'],
+        'filters' => ['keyword' => 'SURAT', 'status' => 'proses'], 'monitoringYears' => [2026, 2024],
     ]);
     $controller = app(ReportSnpController::class);
     $fields = ['id_butir', 'isi_butir'];
@@ -79,6 +79,8 @@ test('SNP regular and custom previews reuse the current tab and restore report s
         'fixtures' => $fixtures, 'pdf' => base64_encode($pdf), 'excel' => base64_encode($excel),
         'module' => 'snp', 'otherModule' => 'ragab', 'fields' => $fields,
         'css' => $manifest['resources/css/app.css']['file'], 'js' => $manifest['resources/js/app.js']['file'],
+        'snpCss' => $manifest['resources/css/snp.css']['file'],
+        'workspaceCss' => $manifest['resources/css/workspace-navbar.css']['file'],
     ], JSON_THROW_ON_ERROR));
     $process->setTimeout(90);
     $process->run();

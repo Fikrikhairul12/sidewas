@@ -53,7 +53,7 @@ function WorkspaceHeader({ workspace, dashboard, monev }) {
     }, []);
 
     return (
-        <header className={'workspace-header' + (dashboard ? ' dashboard-header' : '') + (monev ? ' monev-header' : '')}>
+        <header className={'workspace-header' + (dashboard ? ' dashboard-header' : '') + (monev ? ' monev-header' : '')} data-navigation-header>
             <div className="workspace-container workspace-masthead">
                 <a href={workspace.dashboardUrl} className="workspace-brand" aria-label="SIDEWAS, Dashboard Kunjungan Kerja">
                     <img className="workspace-emblem" src={logo} width="612" height="242" alt="Logo SIDEWAS" />

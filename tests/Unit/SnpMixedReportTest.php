@@ -64,6 +64,17 @@ beforeEach(function (): void {
     ]);
 });
 
+test('the redesigned report page remains available only to roles with SNP report access', function (): void {
+    $this->actingAs(workflowUser('viewer_kunjungan'))
+        ->get(route('snp.report.index'))
+        ->assertForbidden();
+
+    $this->actingAs(workflowUser('viewer_snp'))
+        ->get(route('snp.report.index'))
+        ->assertOk()
+        ->assertSee('Cetak Laporan SNP');
+});
+
 test('the report list, regular PDF and regular spreadsheet include active and archived letters with overlapping IDs', function (): void {
     expect($this->activeLetter->id)->toBe($this->archive->id);
 
@@ -130,7 +141,7 @@ test('all custom letters include the entire filter result and each letter appear
     expect($records->total())->toBe(13)
         ->and($records->count())->toBe(10)
         ->and($records->nextPageUrl())->toContain('keyword=Cakupan')->not->toContain('per_page=');
-    $page->assertSee('Pilih semua surat SNP (13)');
+    $page->assertSee('Gunakan semua 13 surat hasil filter');
 
     $secondPage = $this->get(route('snp.report.index', $filters + ['page' => 2, 'per_page' => 5]))->assertOk()->viewData('records');
     expect($secondPage->perPage())->toBe(10)

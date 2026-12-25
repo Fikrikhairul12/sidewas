@@ -1,6 +1,6 @@
 @props(['title', 'homeUrl', 'user', 'accountName', 'accountEmail' => null, 'avatarUrl' => null])
 
-<header class="workspace-header dashboard-header">
+<header class="workspace-header dashboard-header" data-navigation-header>
     <div @class(['workspace-container workspace-masthead', 'workspace-masthead--standalone' => ! isset($navigation)])>
         <a href="{{ $homeUrl }}" class="workspace-brand" aria-label="SIDEWAS {{ $title }}">
             <img class="workspace-emblem" src="{{ Vite::asset('resources/js/kunjungan/logo-sidewas.png') }}"

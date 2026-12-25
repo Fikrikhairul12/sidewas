@@ -1,6 +1,8 @@
 import './bootstrap';
 import './script';
 import './report-navigation';
+import './snp-report';
+import './navigation-loading';
 import './dashboard-chart';
 import './statistics-dashboard';
 import './produk-hukum';

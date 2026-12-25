@@ -637,6 +637,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const groupOptions = document.getElementById('snpReportGroupOptions');
     const dateOptions = document.getElementById('snpReportDateOptions');
     const letterFields = ['nomor_surat', 'tanggal_surat', 'perihal_surat'];
+    const snpValidation = customReportForm.querySelector('#snpCustomReportValidation');
 
     const updateSnpOptions = () => {
         if (!allSnpRecords) return;
@@ -648,13 +649,37 @@ document.addEventListener('DOMContentLoaded', () => {
         const selectedLetterFields = letterFields.filter(field => checkedFields.includes(field));
         dateOptions.hidden = dateOptions.querySelector('select').disabled = !selectedLetterFields.includes('tanggal_surat');
         groupOptions.hidden = groupOptions.querySelector('input').disabled = selectedLetterFields.length < 2;
+
+        if (!snpValidation) return;
+        const letterOnly = checkedFields.every(field => [...letterFields, 'jumlah_butir'].includes(field));
+        const hasButirChoices = customReportButirList.querySelector('.custom-butir-checkbox');
+        let error = '';
+        if (!allSnpRecords.checked && !customReportRecordIds.childElementCount) {
+            error = 'Centang surat di daftar atau gunakan semua hasil filter.';
+        } else if (checkedFields.length === 0) {
+            error = 'Pilih minimal satu kolom laporan.';
+        } else if (!allSnpRecords.checked && !letterOnly && hasButirChoices
+            && !customReportForm.querySelector('.custom-butir-checkbox:checked')) {
+            error = 'Pilih minimal satu butir untuk laporan.';
+        }
+
+        customReportForm.querySelectorAll('[data-snp-custom-action]').forEach(button => { button.disabled = Boolean(error); });
+        snpValidation.textContent = error;
+        snpValidation.hidden = !error;
+
+        return error;
     };
 
     customReportForm.addEventListener('change', updateSnpOptions);
 
+    const nativeDialog = customReportModal instanceof HTMLDialogElement;
     const closeCustomReportModal = () => {
-        customReportModal.classList.add('hidden');
-        customReportModal.classList.remove('flex');
+        if (nativeDialog) {
+            customReportModal.close();
+        } else {
+            customReportModal.classList.add('hidden');
+            customReportModal.classList.remove('flex');
+        }
     };
 
     const escapeHtml = (value) => {
@@ -682,7 +707,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             const group = document.createElement('div');
-            group.className = 'rounded-xl border border-slate-200 bg-white p-4';
+            group.className = nativeDialog ? 'snp-report-butir-group' : 'rounded-xl border border-slate-200 bg-white p-4';
 
             const title = document.createElement('p');
             title.className = 'mb-3 text-xs font-bold uppercase tracking-wide text-slate-500';
@@ -864,8 +889,12 @@ document.addEventListener('DOMContentLoaded', () => {
         renderButirOptions(checkedRecords);
         updateSnpOptions();
 
-        customReportModal.classList.remove('hidden');
-        customReportModal.classList.add('flex');
+        if (nativeDialog) {
+            if (!customReportModal.open) customReportModal.showModal();
+        } else {
+            customReportModal.classList.remove('hidden');
+            customReportModal.classList.add('flex');
+        }
     };
 
     openCustomReportModalBtn?.addEventListener('click', openCustomReportModal);
@@ -888,6 +917,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         selectAllCustomButirBtn.textContent = allChecked ? 'Pilih Semua Butir' : 'Hapus Pilihan Butir';
         renderUnitFilters();
+        updateSnpOptions();
     });
 
     selectAllCustomFieldsBtn?.addEventListener('click', () => {
@@ -925,6 +955,11 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     customReportForm.addEventListener('submit', (event) => {
+        if (snpValidation) {
+            if (updateSnpOptions()) event.preventDefault();
+            return;
+        }
+
         const selectedButirs = customReportForm.querySelectorAll('input[name="butir_ids[]"]:checked');
         const selectedFields = customReportForm.querySelectorAll('input[name="fields[]"]:checked');
 

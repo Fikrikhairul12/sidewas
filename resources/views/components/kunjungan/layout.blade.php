@@ -26,6 +26,7 @@
     @include('layouts.sidebar')
 
     <div id="kunjungan-app" class="sidewas-workspace-main"></div>
+    <x-navigation-loading />
     <script type="application/json" id="kunjungan-data">{!! \Illuminate\Support\Js::encode($bootstrap) !!}</script>
 
     <noscript>

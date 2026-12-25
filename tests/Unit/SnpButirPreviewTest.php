@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Str;
 use Symfony\Component\Process\Process;
@@ -41,14 +42,15 @@ test('SNP expanded previews use the complete dynamic butir instead of a shortene
 
 test('SNP reading room works with Alpine forms reports and pending edits in a browser', function () {
     setUpWorkflowTestDatabase();
+    $user = workflowUser('super_admin');
+    $this->actingAs($user);
+    request()->setUserResolver(fn () => $user);
 
     $content = "Butir asli: O'Brien & \"peserta\".\n\n".str_repeat("Paragraf lengkap untuk dibaca, bukan dipotong.\n\n", 24).'<img src=x onerror="window.injected=true">';
     $items = [
         ['id' => 1, 'id_butir_snp' => 'SNP.01', 'butir_snp' => $content, 'pic_pendukung' => []],
         ['id' => 2, 'id_butir_snp' => 'SNP.02', 'butir_snp' => "Isi kedua.\nBaris kedua.", 'pic_pendukung' => []],
     ];
-    $reportView = file_get_contents(resource_path('views/layouts/snp/report/index.blade.php'));
-    $reportModal = Str::before(Str::after($reportView, '<div id="customReportModal"'), '<div id="reportFormatModal"');
     $pengajuanView = file_get_contents(resource_path('views/layouts/administrasi/pengajuan.blade.php'));
     $pengajuanModal = Str::beforeLast(Str::before(Str::after($pengajuanView, '<div id="pengajuanDetailModal"'), '</x-app-layout>'), '</div>');
     $pending = [
@@ -69,21 +71,24 @@ test('SNP reading room works with Alpine forms reports and pending edits in a br
         <button type="button" data-pengajuan-detail-trigger data-detail-pengajuan="{{ base64_encode(json_encode($pending)) }}">Pengajuan SNP</button>
         <button type="button" id="otherModulePending" data-pengajuan-detail-trigger data-detail-pengajuan="{{ base64_encode(json_encode(array_merge($pending, ['type_code' => 'djsn']))) }}">Pengajuan DJSN</button>
         BLADE, compact('content', 'items', 'pending'));
-    $html .= Blade::render('<div id="customReportModal"'.$reportModal);
+    $html .= view('layouts.snp.report.custom-dialog', [
+        'records' => new LengthAwarePaginator([], 1, 10),
+    ])->render();
     $html .= Blade::render('<div id="pengajuanDetailModal"'.$pengajuanModal);
+    $legacyHeading = '<div class="rounded-2xl border border-blue-100 bg-white p-6 shadow-sm">';
     $modalMarkers = [
-        'perekaman' => ['{{-- Modal Detail Butir --}}', '{{-- Modal Tambah Perekaman --}}'],
-        'tanggapan' => ['{{-- Modal Detail Tanggapan --}}', '<div x-show="openEditModal"'],
-        'reviu' => ['{{-- Modal Detail Surat Reviu --}}', '{{-- Modal Reviu --}}'],
-        'tindak-lanjut' => ['{{-- Modal Detail Tindak Lanjut --}}', '<div x-show="openEditModal"'],
+        'perekaman' => ['<header class="snp-workflow-heading snp-perekaman-heading">', '{{-- Modal Detail Butir --}}', '@if ($canCreate)'],
+        'tanggapan' => [$legacyHeading, '{{-- Modal Detail Tanggapan --}}', '<div x-show="openEditModal"'],
+        'reviu' => ['<x-snp-workflow-header', '{{-- Modal Detail Surat Reviu --}}', '{{-- Modal Reviu --}}'],
+        'tindak-lanjut' => [$legacyHeading, '{{-- Modal Detail Tindak Lanjut --}}', '<div x-show="openEditModal"'],
     ];
-    foreach ($modalMarkers as $page => [$start, $end]) {
+    foreach ($modalMarkers as $page => [$heading, $start, $end]) {
         $source = file_get_contents(resource_path('views/layouts/snp/'.$page.'.blade.php'));
-        $opening = Str::before(Str::after($source, '<x-app-layout>'), '<div class="rounded-2xl border border-blue-100 bg-white p-6 shadow-sm">');
-        $body = Str::between($source, $start, $end);
-        if ($page === 'tanggapan') {
-            $body = Str::between(file_get_contents(resource_path('views/layouts/partials/tanggapan-unit-detail.blade.php')), $start, $end);
-        }
+        $opening = Str::before(Str::after($source, '<x-app-layout>'), $heading);
+        $detailSource = $page === 'tanggapan'
+            ? file_get_contents(resource_path('views/layouts/partials/tanggapan-unit-detail.blade.php'))
+            : $source;
+        $body = Str::before(Str::after($detailSource, $start), $end);
         $payload = [
             'id_snp' => 'SNP', 'id_butir_snp' => 'SNP.01', 'butir_snp' => $content,
             'id_surat' => 'SNP', 'id_butir' => 'SNP.01', 'butir_content' => $content,
