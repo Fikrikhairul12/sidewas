@@ -3,7 +3,12 @@
 use App\Models\SnpArsip;
 use App\Models\SnpRecord;
 use App\Models\User;
+use Carbon\CarbonImmutable;
+use Illuminate\Console\Scheduling\Event;
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use PhpOffice\PhpSpreadsheet\Cell\Cell;
@@ -28,12 +33,18 @@ function readMonitoringExport(TestResponse $response, string $filename): Spreads
 {
     $response->assertOk()->assertDownload($filename)
         ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+
+    return readMonitoringWorkbook($response->streamedContent());
+}
+
+function readMonitoringWorkbook(string $contents): Spreadsheet
+{
     $path = tempnam(sys_get_temp_dir(), 'snp-monitoring-');
     $binder = Cell::getValueBinder();
     Cell::setValueBinder(new DefaultValueBinder);
 
     try {
-        file_put_contents($path, $response->streamedContent());
+        file_put_contents($path, $contents);
 
         return (new Xlsx)->load($path);
     } finally {
@@ -203,4 +214,97 @@ test('monitoring export validates the year and uses SNP report permissions', fun
     $this->getJson(route('snp.report.monitoring', ['tahun' => 'sembarang']))->assertUnprocessable()
         ->assertJsonValidationErrors('tahun');
     $this->actingAs(User::factory()->create())->get(route('snp.report.monitoring'))->assertForbidden();
+});
+
+test('the monitoring drive backup sends the all-years Excel for the Jakarta date', function (bool $confirmed): void {
+    monitoringReportFixtures();
+    $this->travelTo(CarbonImmutable::parse('2026-12-21 18:00:00', 'UTC'));
+
+    $folderId = 'backup-folder';
+    $filename = 'monitoring-snp-semua-tahun-2026-12-22.xlsx';
+    $sessionUrl = 'https://www.googleapis.com/upload/drive/v3/files?upload_id=backup-session';
+    config(['services.snp_monitoring_drive' => [
+        'folder_id' => $folderId,
+        'client_id' => 'backup-client',
+        'client_secret' => 'backup-secret',
+        'refresh_token' => 'backup-refresh-token',
+    ]]);
+
+    Http::preventStrayRequests();
+    Http::fake([
+        'https://oauth2.googleapis.com/token' => Http::response(['access_token' => 'backup-access-token']),
+        'https://www.googleapis.com/drive/v3/files*' => Http::response(['files' => []]),
+        $sessionUrl => fn (Request $request) => Http::response([
+            'id' => 'backup-file',
+            'name' => $filename,
+            'parents' => [$folderId],
+            'size' => (string) ($confirmed ? strlen($request->body()) : 1),
+        ]),
+        'https://www.googleapis.com/upload/drive/v3/files*' => Http::response('', 200, ['Location' => $sessionUrl]),
+    ]);
+
+    $command = $this->artisan('snp:backup-monitoring-drive');
+    if ($confirmed) {
+        $command->expectsOutput($filename.' berhasil diunggah ke Google Drive.')->assertSuccessful();
+    } else {
+        $command->expectsOutput('Google Drive belum mengonfirmasi isi dan lokasi cadangan.')->assertFailed();
+    }
+
+    $command->run();
+
+    Http::assertSentCount(4);
+    Http::assertSent(fn (Request $request): bool => $request->url() === 'https://oauth2.googleapis.com/token'
+        && $request['grant_type'] === 'refresh_token' && $request['refresh_token'] === 'backup-refresh-token');
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
+        && str_contains($request->url(), 'uploadType=resumable') && $request['name'] === $filename
+        && $request['parents'] === [$folderId] && $request->hasHeader('Authorization', 'Bearer backup-access-token'));
+
+    $upload = Http::recorded(fn (Request $request): bool => $request->method() === 'PUT' && $request->url() === $sessionUrl)->sole()[0];
+    expect($upload->hasHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'))->toBeTrue();
+
+    $book = readMonitoringWorkbook($upload->body());
+    expect($book->getSheetNames())->toBe(['Monitoring', 'SNP Detil'])
+        ->and(collect($book->getSheetByName('Monitoring')->rangeToArray('C2:C6'))->flatten()->filter()->all())
+        ->toEqual([0 => 'SURAT-2026', 2 => 'ARSIP-2024', 3 => 'SURAT-DRAFT-2021', 4 => 'SURAT-TANPA-TANGGAL']);
+})->with([
+    'Drive confirms size' => true,
+    'Drive returns a different size' => false,
+]);
+
+test('the monitoring drive backup skips a date already backed up to the destination folder', function (): void {
+    $this->travelTo(CarbonImmutable::parse('2026-12-21 18:00:00', 'UTC'));
+    config(['services.snp_monitoring_drive' => [
+        'folder_id' => 'backup-folder',
+        'client_id' => 'backup-client',
+        'client_secret' => 'backup-secret',
+        'refresh_token' => 'backup-refresh-token',
+    ]]);
+
+    Http::preventStrayRequests();
+    Http::fake([
+        'https://oauth2.googleapis.com/token' => Http::response(['access_token' => 'backup-access-token']),
+        'https://www.googleapis.com/drive/v3/files*' => Http::response(['files' => [['id' => 'already-backed-up']]]),
+    ]);
+
+    $this->artisan('snp:backup-monitoring-drive')
+        ->expectsOutput('monitoring-snp-semua-tahun-2026-12-22.xlsx sudah tersedia di Google Drive.')
+        ->assertSuccessful();
+
+    Http::assertSentCount(2);
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'GET'
+        && str_contains(urldecode($request->url()), "'backup-folder' in parents and name = 'monitoring-snp-semua-tahun-2026-12-22.xlsx' and trashed = false"));
+});
+
+test('the monitoring drive backup is scheduled daily at 01:00 Jakarta time for a configured folder', function (): void {
+    $event = collect(app(Schedule::class)->events())
+        ->sole(fn (Event $event): bool => str_contains($event->command, 'snp:backup-monitoring-drive'));
+
+    expect($event->expression)->toBe('0 1 * * *')
+        ->and($event->timezone)->toBe('Asia/Jakarta');
+
+    config(['services.snp_monitoring_drive.folder_id' => null]);
+    expect($event->filtersPass(app()))->toBeFalse();
+
+    config(['services.snp_monitoring_drive.folder_id' => 'backup-folder']);
+    expect($event->filtersPass(app()))->toBeTrue();
 });

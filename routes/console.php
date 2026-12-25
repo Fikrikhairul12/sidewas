@@ -1,5 +1,6 @@
 <?php
 
+use App\Console\Commands\BackupSnpMonitoringToDrive;
 use App\Services\SnpPermanentDeletion;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -17,3 +18,7 @@ Schedule::command('snp:selesaikan-penghapusan')->everyFiveMinutes()->withoutOver
 Schedule::command('visits:sync-status')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('employees:sync-sidewas')->hourly()->withoutOverlapping();
 Schedule::command('workflow:sync-status')->dailyAt('00:00')->timezone('Asia/Jakarta')->withoutOverlapping();
+Schedule::command(BackupSnpMonitoringToDrive::class)
+    ->dailyAt('01:00')
+    ->timezone(BackupSnpMonitoringToDrive::TIMEZONE)
+    ->when(fn (): bool => filled(config('services.snp_monitoring_drive.folder_id')));

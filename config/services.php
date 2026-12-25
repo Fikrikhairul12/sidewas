@@ -41,6 +41,13 @@ return [
         'redirect' => env('GOOGLE_REDIRECT_URI'),
     ],
 
+    'snp_monitoring_drive' => [
+        'folder_id' => env('SNP_MONITORING_DRIVE_FOLDER_ID'),
+        'client_id' => env('SNP_MONITORING_DRIVE_CLIENT_ID'),
+        'client_secret' => env('SNP_MONITORING_DRIVE_CLIENT_SECRET'),
+        'refresh_token' => env('SNP_MONITORING_DRIVE_REFRESH_TOKEN'),
+    ],
+
     'monev_sbd' => [
         'login_url' => env('MONEV_SBD_LOGIN_URL'),
         'sso_start' => env('MONEV_SBD_SSO_START'),
