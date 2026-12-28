@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use App\Services\MonevSnpReadService;
 use App\Services\SnpDashboard;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
@@ -56,6 +57,8 @@ class MonevSnpReadTest extends TestCase
         $this->assertSame(2, $result['ringkasan']['total_butir']);
         $this->assertSame(1, $result['ringkasan']['per_status']['reviu']);
         $this->assertSame(0, $result['ringkasan']['per_status']['direksi']);
+        $this->assertFalse($result['filter_kode_unit_diterapkan']);
+        $this->assertFalse($result['filter_kode_komite_diterapkan']);
         $this->assertSame(1, $result['jumlah_surat_hasil']);
         $this->assertSame(1, $result['butir']->total());
         $this->assertTrue($result['butir']->items()[0]['ada_dokumen']);
@@ -64,21 +67,6 @@ class MonevSnpReadTest extends TestCase
 
     public function test_monitoring_searches_visible_letters_and_plain_text_before_pagination(): void
     {
-        config(['database.connections.mysql_snp' => ['driver' => 'sqlite', 'database' => ':memory:']]);
-        DB::purge('mysql_snp');
-        $db = DB::connection('mysql_snp');
-        $db->statement('CREATE TABLE tb_butir_snp (id INTEGER, butir_snp TEXT)');
-        $db->statement('CREATE TABLE tb_record (id INTEGER, dokumen TEXT, dokumen_memo TEXT)');
-        $db->table('tb_butir_snp')->insert(['id' => 16, 'butir_snp' => '<p class="rahasia">Evaluasi <b>Tahunan</b></p>']);
-        $db->table('tb_record')->insert(['id' => 20, 'dokumen_memo' => 'memo.pdf']);
-
-        $user = \Mockery::mock(User::class)->makePartial();
-        $user->shouldReceive('canManageMonevSnpToken')->andReturnTrue();
-        $user->shouldReceive('canCreateSnpKompilasi')->andReturnFalse();
-        $user->shouldReceive('unitKerjaIds')->andReturn([1]);
-        $user->shouldReceive('komiteIds')->andReturn([]);
-        $this->actingAs($user, 'monev-snp');
-
         $items = collect(range(1, 18))->map(function (int $id): array {
             $first = $id <= 15;
 
@@ -99,9 +87,10 @@ class MonevSnpReadTest extends TestCase
             ];
         });
 
-        $this->mock(SnpDashboard::class)->shouldReceive('snapshot')->with(null)
-            ->andReturn(['entries' => collect([['items' => $items]])]);
-        $this->partialMock(MonevSnpReadService::class)->shouldReceive('countSnpCompilationsDueSoon')->with($user)->andReturn(3);
+        $this->fakeMonitoringEndpoint($items);
+        $db = DB::connection('mysql_snp');
+        $db->table('tb_butir_snp')->insert(['id' => 16, 'butir_snp' => '<p class="rahasia">Evaluasi <b>Tahunan</b></p>']);
+        $db->table('tb_record')->insert(['id' => 20, 'dokumen_memo' => 'memo.pdf']);
 
         $url = '/api/v1/monev/snp/monitoring?status=kompilasi';
         $this->getJson($url.'&kata_kunci=snp-')
@@ -127,6 +116,87 @@ class MonevSnpReadTest extends TestCase
         $this->getJson($url.'&kata_kunci=rahasia')->assertOk()
             ->assertJsonPath('jumlah_surat_hasil', 0)->assertJsonCount(0, 'butir.data');
         $this->getJson($url.'&kata_kunci='.str_repeat('a', 151))->assertUnprocessable()->assertJsonValidationErrors('kata_kunci');
+    }
+
+    public function test_monitoring_filters_by_pic_codes_within_visible_items_before_search_and_pagination(): void
+    {
+        $items = collect(range(1, 20))->map(static fn (int $id): array => [
+            'record_id' => $id,
+            'state' => $id === 20 ? 'reviu' : 'kompilasi',
+            'unit_ids' => match ($id) {
+                16, 18, 20 => [1, 35],
+                17 => [1, 42],
+                19 => [35],
+                default => [1],
+            },
+            'committee_ids' => match ($id) {
+                16, 17, 19, 20 => [8],
+                18 => [9],
+                default => [0],
+            },
+            'butir' => (object) [
+                'id' => $id,
+                'id_snp' => $id === 1 ? 'B/21' : 'B/21-'.$id,
+                'id_butir_snp' => 'BUTIR-'.$id,
+            ],
+        ]);
+        $this->fakeMonitoringEndpoint($items, [
+            1 => (object) ['kode_unit' => 'SDW'],
+            35 => (object) ['kode_unit' => ' SBD '],
+            42 => (object) ['kode_unit' => 'HCP'],
+        ], [0 => 'Tanpa Komite', 8 => ' KPMR ', 9 => 'KPMR2']);
+
+        $url = '/api/v1/monev/snp/monitoring?status=kompilasi';
+        $this->getJson($url.'&kode_unit[]=sbd')->assertOk()
+            ->assertJsonPath('filter_kode_unit_diterapkan', true)->assertJsonPath('filter_kode_komite_diterapkan', false)
+            ->assertJsonPath('butir.total', 2)->assertJsonPath('butir.data.1.butir_id', 18);
+        $this->getJson($url.'&kode_komite=kpmr')->assertOk()
+            ->assertJsonPath('filter_kode_unit_diterapkan', false)->assertJsonPath('filter_kode_komite_diterapkan', true)
+            ->assertJsonPath('butir.total', 2)->assertJsonPath('butir.data.1.butir_id', 17);
+
+        $this->getJson($url.'&'.http_build_query([
+            'kode_unit' => [' sbd ', 'Hcp'], 'kode_komite' => ' kpmr ', 'kata_kunci' => 'B/21',
+        ]))->assertOk()
+            ->assertJsonPath('filter_kode_unit_diterapkan', true)->assertJsonPath('filter_kode_komite_diterapkan', true)
+            ->assertJsonPath('ringkasan.total_butir', 19)->assertJsonPath('ringkasan.per_status.kompilasi', 18)
+            ->assertJsonPath('jumlah_surat_hasil', 2)->assertJsonPath('butir.total', 2)
+            ->assertJsonPath('butir.data.0.butir_id', 16)->assertJsonPath('butir.data.1.butir_id', 17);
+
+        $this->getJson($url.'&kode_unit[]=SB')->assertOk()
+            ->assertJsonPath('filter_kode_unit_diterapkan', true)->assertJsonPath('butir.total', 0);
+        foreach (['KPM', 'Tanpa Komite'] as $code) {
+            $this->getJson($url.'&kode_komite='.urlencode($code))->assertOk()
+                ->assertJsonPath('filter_kode_komite_diterapkan', true)->assertJsonPath('butir.total', 0);
+        }
+
+        $this->getJson($url.'&kode_unit=SBD&kode_komite=')->assertUnprocessable()->assertJsonValidationErrors(['kode_unit', 'kode_komite']);
+        $this->getJson($url.'&kode_unit[]=&kode_komite='.str_repeat('X', 101))
+            ->assertUnprocessable()->assertJsonValidationErrors(['kode_unit.0', 'kode_komite']);
+        $this->getJson($url.'&'.http_build_query(['kode_unit' => array_fill(0, 101, 'SBD')]))
+            ->assertUnprocessable()->assertJsonValidationErrors('kode_unit');
+    }
+
+    private function fakeMonitoringEndpoint(Collection $items, array $units = [], array $committeeLabels = []): void
+    {
+        config(['database.connections.mysql_snp' => ['driver' => 'sqlite', 'database' => ':memory:']]);
+        DB::purge('mysql_snp');
+        $db = DB::connection('mysql_snp');
+        $db->statement('CREATE TABLE tb_butir_snp (id INTEGER, butir_snp TEXT)');
+        $db->statement('CREATE TABLE tb_record (id INTEGER, dokumen TEXT, dokumen_memo TEXT)');
+        $user = \Mockery::mock(User::class)->makePartial();
+        $user->shouldReceive('canManageMonevSnpToken')->andReturnTrue();
+        $user->shouldReceive('canCreateSnpKompilasi')->andReturnFalse();
+        $user->shouldReceive('unitKerjaIds')->andReturn([1]);
+        $user->shouldReceive('komiteIds')->andReturn([]);
+        $this->actingAs($user, 'monev-snp');
+
+        $this->mock(SnpDashboard::class)->shouldReceive('snapshot')->with(null)
+            ->andReturn([
+                'entries' => collect([['items' => $items]]),
+                'units' => collect($units),
+                'committeeLabels' => $committeeLabels,
+            ]);
+        $this->partialMock(MonevSnpReadService::class)->shouldReceive('countSnpCompilationsDueSoon')->with($user)->andReturn(3);
     }
 
     public function test_detail_keeps_follow_up_and_review_history_without_unit_responses(): void

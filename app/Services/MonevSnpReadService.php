@@ -14,9 +14,18 @@ use Illuminate\Support\Facades\Storage;
 
 class MonevSnpReadService
 {
-    public function monitoring(User $user, SnpDashboard $dashboard, ?string $status, int $page, ?string $keyword = null): array
-    {
-        $entries = $dashboard->snapshot(null)['entries'];
+    /** @param  array<string>|null  $unitCodes */
+    public function monitoring(
+        User $user,
+        SnpDashboard $dashboard,
+        ?string $status,
+        int $page,
+        ?string $keyword = null,
+        ?array $unitCodes = null,
+        ?string $committeeCode = null,
+    ): array {
+        $snapshot = $dashboard->snapshot(null);
+        $entries = $snapshot['entries'];
         $context = $entries->pluck('items')->collapse();
         if (! $user->canCreateSnpKompilasi()) {
             $unitIds = array_map('intval', $user->unitKerjaIds());
@@ -27,6 +36,24 @@ class MonevSnpReadService
 
         $counts = array_replace(array_fill_keys(array_keys(SnpDashboard::LABELS), 0), $context->countBy('state')->all());
         $filtered = $status === null ? $context : $context->where('state', $status);
+        $normalize = static fn (?string $code): string => mb_strtoupper(trim($code ?? ''));
+
+        if ($unitCodes !== null) {
+            $codes = array_map($normalize, $unitCodes);
+            $matchingUnits = $snapshot['units']
+                ->filter(static fn (object $unit): bool => in_array($normalize($unit->kode_unit), $codes, true))
+                ->keys()->all();
+            $filtered = $filtered->filter(static fn (array $item): bool => array_intersect($item['unit_ids'], $matchingUnits) !== []);
+        }
+
+        if ($committeeCode !== null) {
+            $code = $normalize($committeeCode);
+            $matchingCommittees = collect($snapshot['committeeLabels'])
+                ->filter(static fn (string $label, int $id): bool => $id > 0 && $normalize($label) === $code)
+                ->keys()->all();
+            $filtered = $filtered->filter(static fn (array $item): bool => array_intersect($item['committee_ids'], $matchingCommittees) !== []);
+        }
+
         $keyword = trim($keyword ?? '');
         if ($keyword !== '') {
             $filtered = $this->searchMonitoring($filtered, $keyword);
@@ -65,6 +92,8 @@ class MonevSnpReadService
                 'surat_jatuh_tempo_14_hari' => $this->countSnpCompilationsDueSoon($user),
             ],
             'status_labels' => SnpDashboard::LABELS,
+            'filter_kode_unit_diterapkan' => $unitCodes !== null,
+            'filter_kode_komite_diterapkan' => $committeeCode !== null,
             'jumlah_surat_hasil' => $filtered->pluck('record_id')->unique()->count(),
             'butir' => new LengthAwarePaginator($rows, $filtered->count(), 15, $page, ['path' => request()->url(), 'query' => request()->query()]),
         ];
