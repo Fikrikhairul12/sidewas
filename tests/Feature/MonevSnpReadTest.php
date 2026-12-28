@@ -56,9 +56,77 @@ class MonevSnpReadTest extends TestCase
         $this->assertSame(2, $result['ringkasan']['total_butir']);
         $this->assertSame(1, $result['ringkasan']['per_status']['reviu']);
         $this->assertSame(0, $result['ringkasan']['per_status']['direksi']);
+        $this->assertSame(1, $result['jumlah_surat_hasil']);
         $this->assertSame(1, $result['butir']->total());
         $this->assertTrue($result['butir']->items()[0]['ada_dokumen']);
         $this->assertSame('Isi SNP', $result['butir']->items()[0]['butir_snp']);
+    }
+
+    public function test_monitoring_searches_visible_letters_and_plain_text_before_pagination(): void
+    {
+        config(['database.connections.mysql_snp' => ['driver' => 'sqlite', 'database' => ':memory:']]);
+        DB::purge('mysql_snp');
+        $db = DB::connection('mysql_snp');
+        $db->statement('CREATE TABLE tb_butir_snp (id INTEGER, butir_snp TEXT)');
+        $db->statement('CREATE TABLE tb_record (id INTEGER, dokumen TEXT, dokumen_memo TEXT)');
+        $db->table('tb_butir_snp')->insert(['id' => 16, 'butir_snp' => '<p class="rahasia">Evaluasi <b>Tahunan</b></p>']);
+        $db->table('tb_record')->insert(['id' => 20, 'dokumen_memo' => 'memo.pdf']);
+
+        $user = \Mockery::mock(User::class)->makePartial();
+        $user->shouldReceive('canManageMonevSnpToken')->andReturnTrue();
+        $user->shouldReceive('canCreateSnpKompilasi')->andReturnFalse();
+        $user->shouldReceive('unitKerjaIds')->andReturn([1]);
+        $user->shouldReceive('komiteIds')->andReturn([]);
+        $this->actingAs($user, 'monev-snp');
+
+        $items = collect(range(1, 18))->map(function (int $id): array {
+            $first = $id <= 15;
+
+            return [
+                'record_id' => $first ? 10 : $id + 4,
+                'unit_ids' => [$id === 18 ? 2 : 1], 'committee_ids' => [],
+                'state' => $id === 17 ? 'reviu' : 'kompilasi',
+                'butir' => (object) [
+                    'id' => $id,
+                    'id_snp' => $first ? 'SNP-B0' : 'SNP-B',
+                    'id_butir_snp' => 'BUTIR-'.$id,
+                    'record' => (object) [
+                        'nomor_surat' => $first ? 'B/210' : 'B/21',
+                        'perihal_surat' => $first ? 'Umum' : '<p>Risiko &amp; Audit</p>',
+                        'tanggal_surat' => now()->setDate(2026, 11, 30),
+                    ],
+                ],
+            ];
+        });
+
+        $this->mock(SnpDashboard::class)->shouldReceive('snapshot')->with(null)
+            ->andReturn(['entries' => collect([['items' => $items]])]);
+        $this->partialMock(MonevSnpReadService::class)->shouldReceive('countSnpCompilationsDueSoon')->with($user)->andReturn(3);
+
+        $url = '/api/v1/monev/snp/monitoring?status=kompilasi';
+        $this->getJson($url.'&kata_kunci=snp-')
+            ->assertOk()->assertJsonPath('jumlah_surat_hasil', 2)
+            ->assertJsonPath('butir.total', 16)->assertJsonCount(15, 'butir.data');
+
+        $this->getJson($url.'&kata_kunci=b%2F210')->assertOk()
+            ->assertJsonPath('jumlah_surat_hasil', 1)->assertJsonCount(15, 'butir.data');
+        $this->getJson($url.'&kata_kunci=butir-1')->assertOk()
+            ->assertJsonPath('butir.total', 1)->assertJsonPath('butir.data.0.butir_id', 1);
+
+        foreach ([' SNP-b ', ' b/21 ', 'risiko & aud', 'tir-16', 'evaluasi tahunan'] as $term) {
+            $this->getJson($url.'&kata_kunci='.urlencode($term))
+                ->assertOk()->assertJsonPath('jumlah_surat_hasil', 1)
+                ->assertJsonPath('ringkasan.total_butir', 17)->assertJsonPath('ringkasan.per_status.reviu', 1)
+                ->assertJsonPath('butir.total', 1)->assertJsonPath('butir.data.0.butir_id', 16)
+                ->assertJsonPath('butir.data.0.nomor_surat', 'B/21')
+                ->assertJsonPath('butir.data.0.perihal_surat', 'Risiko & Audit')
+                ->assertJsonPath('butir.data.0.tanggal_surat', '2026-11-30')
+                ->assertJsonPath('butir.data.0.ada_dokumen_memo', true);
+        }
+
+        $this->getJson($url.'&kata_kunci=rahasia')->assertOk()
+            ->assertJsonPath('jumlah_surat_hasil', 0)->assertJsonCount(0, 'butir.data');
+        $this->getJson($url.'&kata_kunci='.str_repeat('a', 151))->assertUnprocessable()->assertJsonValidationErrors('kata_kunci');
     }
 
     public function test_detail_keeps_follow_up_and_review_history_without_unit_responses(): void

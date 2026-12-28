@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Storage;
 
 class MonevSnpReadService
 {
-    public function monitoring(User $user, SnpDashboard $dashboard, ?string $status, int $page): array
+    public function monitoring(User $user, SnpDashboard $dashboard, ?string $status, int $page, ?string $keyword = null): array
     {
         $entries = $dashboard->snapshot(null)['entries'];
         $context = $entries->pluck('items')->collapse();
@@ -27,6 +27,11 @@ class MonevSnpReadService
 
         $counts = array_replace(array_fill_keys(array_keys(SnpDashboard::LABELS), 0), $context->countBy('state')->all());
         $filtered = $status === null ? $context : $context->where('state', $status);
+        $keyword = trim($keyword ?? '');
+        if ($keyword !== '') {
+            $filtered = $this->searchMonitoring($filtered, $keyword);
+        }
+
         $items = $filtered->forPage($page, 15)->values();
         $db = DB::connection('mysql_snp');
         $texts = $db->table('tb_butir_snp')->whereIn('id', $items->pluck('butir.id'))->pluck('butir_snp', 'id');
@@ -37,10 +42,14 @@ class MonevSnpReadService
         $rows = $items->map(function (array $item) use ($texts, $files): array {
             $butir = $item['butir'];
             $record = $files->get($item['record_id']);
+            $letter = $butir->record ?? null;
 
             return [
                 'record_id' => $item['record_id'], 'butir_id' => $butir->id,
                 'id_snp' => $butir->id_snp, 'id_butir_snp' => $butir->id_butir_snp,
+                'nomor_surat' => $letter?->nomor_surat,
+                'perihal_surat' => $this->plainText($letter?->perihal_surat),
+                'tanggal_surat' => $letter?->tanggal_surat?->toDateString(),
                 'butir_snp' => $this->plainText($texts->get($butir->id)),
                 'status_butir' => $item['state'],
                 'ada_dokumen' => (bool) $record?->ada_dokumen,
@@ -56,8 +65,53 @@ class MonevSnpReadService
                 'surat_jatuh_tempo_14_hari' => $this->countSnpCompilationsDueSoon($user),
             ],
             'status_labels' => SnpDashboard::LABELS,
+            'jumlah_surat_hasil' => $filtered->pluck('record_id')->unique()->count(),
             'butir' => new LengthAwarePaginator($rows, $filtered->count(), 15, $page, ['path' => request()->url(), 'query' => request()->query()]),
         ];
+    }
+
+    private function searchMonitoring(Collection $items, string $keyword): Collection
+    {
+        $normalized = mb_strtolower($keyword);
+        $exactLetters = $items->filter(static fn (array $item): bool => mb_strtolower(trim($item['butir']->id_snp ?? '')) === $normalized
+            || mb_strtolower(trim($item['butir']->record->nomor_surat ?? '')) === $normalized
+        );
+        if ($exactLetters->isNotEmpty()) {
+            return $exactLetters;
+        }
+
+        $exactItems = $items->filter(static fn (array $item): bool => mb_strtolower(trim($item['butir']->id_butir_snp ?? '')) === $normalized
+        );
+        if ($exactItems->isNotEmpty()) {
+            return $exactItems;
+        }
+
+        [$matches, $remaining] = $items->partition(function (array $item) use ($keyword): bool {
+            $butir = $item['butir'];
+            $letter = $butir->record ?? null;
+
+            return mb_stripos($butir->id_snp, $keyword) !== false
+                || mb_stripos($letter->nomor_surat ?? '', $keyword) !== false
+                || mb_stripos($this->plainText($letter?->perihal_surat), $keyword) !== false
+                || mb_stripos($butir->id_butir_snp, $keyword) !== false;
+        });
+
+        if ($remaining->isEmpty()) {
+            return $matches;
+        }
+
+        $matchedIds = $matches->pluck('butir.id')->flip();
+        $texts = DB::connection('mysql_snp')->table('tb_butir_snp')
+            ->select('id', 'butir_snp')
+            ->whereIntegerInRaw('id', $remaining->pluck('butir.id'))
+            ->lazyById(500);
+        foreach ($texts as $text) {
+            if (mb_stripos($this->plainText($text->butir_snp), $keyword) !== false) {
+                $matchedIds->put($text->id, true);
+            }
+        }
+
+        return $items->filter(fn (array $item): bool => $matchedIds->has($item['butir']->id));
     }
 
     public function report(User $user, SnpDashboard $dashboard, bool $includeItems): array

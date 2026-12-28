@@ -19,10 +19,13 @@ class MonevSnpReadController extends Controller
         $user = $this->reader($request);
         $filters = $request->validate([
             'status' => ['nullable', Rule::in(array_keys(SnpDashboard::LABELS))],
+            'kata_kunci' => ['nullable', 'string', 'max:150'],
             'page' => ['nullable', 'integer', 'min:1'],
         ]);
 
-        return response()->json($service->monitoring($user, $dashboard, $filters['status'] ?? null, (int) ($filters['page'] ?? 1)));
+        return response()->json($service->monitoring(
+            $user, $dashboard, $filters['status'] ?? null, (int) ($filters['page'] ?? 1), $filters['kata_kunci'] ?? null
+        ));
     }
 
     public function report(Request $request, MonevSnpReadService $service, SnpDashboard $dashboard): JsonResponse
