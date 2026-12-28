@@ -35,6 +35,20 @@ class LoginRequest extends FormRequest
     }
 
     /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'email.required' => 'Masukkan email Anda.',
+            'email.string' => 'Masukkan alamat email yang valid.',
+            'email.email' => 'Masukkan alamat email yang valid.',
+            'password.required' => 'Masukkan kata sandi Anda.',
+            'password.string' => 'Masukkan kata sandi yang valid.',
+        ];
+    }
+
+    /**
      * Attempt to authenticate the request's credentials.
      *
      * @throws ValidationException
@@ -45,7 +59,7 @@ class LoginRequest extends FormRequest
 
         $email = $this->input('email');
 
-        if (!User::isAllowedEmailDomain($email)) {
+        if (! User::isAllowedEmailDomain($email)) {
             RateLimiter::hit($this->throttleKey());
 
             throw ValidationException::withMessages([
@@ -53,24 +67,24 @@ class LoginRequest extends FormRequest
             ]);
         }
 
-        if (!Auth::attempt($this->only('email', 'password'), $this->boolean('remember'))) {
+        if (! Auth::attempt($this->only('email', 'password'), $this->boolean('remember'))) {
             RateLimiter::hit($this->throttleKey());
 
             throw ValidationException::withMessages([
-                'email' => trans('auth.failed'),
+                'email' => 'Email atau kata sandi salah.',
             ]);
         }
 
         /** @var User $user */
         $user = Auth::user();
 
-        if (!$user->isSuperAdmin()) {
+        if (! $user->isSuperAdmin()) {
             Auth::logout();
 
             RateLimiter::hit($this->throttleKey());
 
             throw ValidationException::withMessages([
-                'email' => 'Login email dan password hanya diperbolehkan untuk Super Admin.',
+                'email' => 'Masuk dengan email dan kata sandi hanya tersedia untuk Super Admin.',
             ]);
         }
 
@@ -84,7 +98,7 @@ class LoginRequest extends FormRequest
      */
     public function ensureIsNotRateLimited(): void
     {
-        if (!RateLimiter::tooManyAttempts($this->throttleKey(), 5)) {
+        if (! RateLimiter::tooManyAttempts($this->throttleKey(), 5)) {
             return;
         }
 
@@ -93,10 +107,7 @@ class LoginRequest extends FormRequest
         $seconds = RateLimiter::availableIn($this->throttleKey());
 
         throw ValidationException::withMessages([
-            'email' => trans('auth.throttle', [
-                'seconds' => $seconds,
-                'minutes' => ceil($seconds / 60),
-            ]),
+            'email' => "Terlalu banyak percobaan masuk. Coba lagi dalam {$seconds} detik.",
         ]);
     }
 
@@ -105,6 +116,6 @@ class LoginRequest extends FormRequest
      */
     public function throttleKey(): string
     {
-        return Str::transliterate(Str::lower($this->string('email')) . '|' . $this->ip());
+        return Str::transliterate(Str::lower($this->string('email')).'|'.$this->ip());
     }
 }
