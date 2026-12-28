@@ -100,7 +100,7 @@
             <p class="snp-response-note">Dihitung dari surat dengan minimal satu tanggapan awal tercatat.</p>
         </section>
 
-        <section class="snp-card" aria-labelledby="snp-status-title">
+        <section class="snp-card snp-status" aria-labelledby="snp-status-title">
             <div class="snp-status-heading">
                 <h2 id="snp-status-title">Status tindak lanjut butir SNP</h2>
             </div>

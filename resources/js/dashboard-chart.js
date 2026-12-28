@@ -18,35 +18,41 @@ const readDashboardData = (id) => {
 
 const makeSnpRecapChart = (canvas, { rows, states }, isYear) => {
     const style = getComputedStyle(canvas);
+    const color = name => style.getPropertyValue(`--snp-${name}`).trim();
+    const barStyle = { maxBarThickness: 48, borderRadius: 7 };
     const statusDatasets = Object.entries(states).map(([key, label]) => ({
+        ...barStyle,
         label,
         data: rows.map(({ counts }) => counts[key]),
-        backgroundColor: style.getPropertyValue(`--snp-${key}`).trim(),
-        maxBarThickness: 48,
-        borderRadius: 5,
+        backgroundColor: color(key),
         ...(isYear ? { stack: 'status', order: 1 } : {}),
     }));
-    const trend = style.getPropertyValue('--snp-trend').trim();
+    const trend = color('trend');
     const total = {
+        ...barStyle,
         label: 'Jumlah butir SNP',
         data: rows.map(({ counts }) => counts.jumlah),
-        maxBarThickness: 48,
-        borderRadius: 5,
-        backgroundColor: style.getPropertyValue('--snp-volume').trim(),
+        backgroundColor: color('volume'),
     };
     const series = isYear ? [...statusDatasets, {
         ...total,
         type: 'line',
         stack: 'jumlah',
         borderColor: trend,
-        borderWidth: 2,
-        backgroundColor: 'rgba(31, 108, 176, 0.10)',
+        borderWidth: 2.5,
+        backgroundColor: color('chart-area'),
         pointBackgroundColor: '#fff',
+        pointBorderColor: trend,
         pointBorderWidth: 2,
-        pointRadius: 4,
+        pointRadius: 3.5,
+        pointHoverRadius: 5,
         fill: 'origin',
         cubicInterpolationMode: 'monotone',
     }] : [total, ...statusDatasets];
+    const axisFont = { family: style.fontFamily, size: 11 };
+    const axis = { color: color('chart-label'), font: axisFont, padding: 8 };
+    const grid = color('chart-grid');
+    const tooltipInk = color('chart-tooltip-ink');
 
     new Chart(canvas, {
         type: 'bar',
@@ -60,11 +66,36 @@ const makeSnpRecapChart = (canvas, { rows, states }, isYear) => {
             interaction: { mode: 'index', intersect: false },
             plugins: {
                 legend: { display: false },
-                tooltip: { callbacks: { label: ({ dataset, parsed }) => `${dataset.label}: ${parsed.y} butir` } },
+                filler: { drawTime: 'beforeDatasetsDraw' },
+                tooltip: {
+                    backgroundColor: color('chart-tooltip'),
+                    titleColor: tooltipInk,
+                    bodyColor: tooltipInk,
+                    titleFont: { ...axisFont, weight: 700 },
+                    bodyFont: axisFont,
+                    borderWidth: 1,
+                    borderColor: 'rgba(255, 255, 255, 0.2)',
+                    cornerRadius: 10,
+                    padding: 10,
+                    boxPadding: 4,
+                    usePointStyle: true,
+                    callbacks: { label: ({ dataset, parsed }) => `${dataset.label}: ${parsed.y} butir` },
+                },
             },
             scales: {
-                x: { stacked: isYear, grid: { display: false } },
-                y: { stacked: isYear, beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#e6eef6' } },
+                x: {
+                    stacked: isYear,
+                    border: { color: grid },
+                    grid: { display: false },
+                    ticks: { ...axis, font: { ...axisFont, weight: 650 } },
+                },
+                y: {
+                    stacked: isYear,
+                    beginAtZero: true,
+                    border: { color: grid },
+                    ticks: { ...axis, precision: 0 },
+                    grid: { color: grid, drawTicks: false },
+                },
             },
         },
     });
@@ -78,7 +109,8 @@ const renderSnpRecapChart = (type) => {
     makeSnpRecapChart(canvas, data, type === 'year');
 };
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+    await document.fonts?.ready;
     renderSnpRecapChart('committee');
     renderSnpRecapChart('year');
 });

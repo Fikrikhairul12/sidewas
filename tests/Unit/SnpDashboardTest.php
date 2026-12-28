@@ -111,7 +111,8 @@ test('SNP dashboard counts each letter once and filters its summaries by the rec
         ->assertSee('Belum ada surat terbit pada periode ini.');
 
     $detail = $this->get(route('snp.dashboard.detail', ['tampilan' => 'status', 'area_id' => $areaId, 'urut' => 'tahun', 'arah' => 'naik']))->assertOk()
-        ->assertSee('Akuntansi dan Keuangan')->assertSee('Status Surat &amp; Butir', false);
+        ->assertSee('Akuntansi dan Keuangan')->assertSee('Status Surat &amp; Butir', false)
+        ->assertDontSee('snp-dashboard-page', false);
     expect($detail->viewData('rows')->total())->toBe(3)
         ->and($detail->viewData('rows')->first()['entry']['record']->id)->toBe($review->id);
 
@@ -166,23 +167,54 @@ test('workspace has one SNP entry and the module navbar honors existing permissi
         ->assertSee('href="'.route('snp.tindak-lanjut.index').'"', false);
 });
 
-test('SNP dashboard prepares charts and keeps navigation aligned while scrolling', function () {
+test('SNP dashboard renders the scoped theme, charts, and navigation across screen sizes', function () {
     setUpWorkflowTestDatabase();
     config(['sidewas.reviu_putaran_enabled' => true, 'sidewas.alur_revisi_enabled' => true]);
     Vite::useHotFile(storage_path('framework/testing/snp-navbar-vite.hot'));
-    $areaId = DB::connection('mysql_snp')->table('tb_cluster')->insertGetId(['nama_cluster' => 'Area pengawasan uji']);
-    $butir = workflowButir('snp');
-    $butir->updateQuietly(['status' => 'terbit']);
-    $butir->record->updateQuietly(['cluster_id' => $areaId, 'status' => 'terbit']);
+    $db = DB::connection('mysql_snp');
+    DB::table('tb_komite')->where('id', 1)->update(['kode_komite' => 'KPKB']);
+    $groups = [
+        ['KPKB', 'Pelaporan', 2023, ['tindak_lanjut_sesuai', 'tindak_lanjut_sesuai', 'terbit', 'terbit']],
+        ['KPMR', 'Operasional', 2025, ['tindak_lanjut_sesuai', 'proses', 'terbit', 'tindak_lanjut_sesuai', 'proses', 'terbit', 'terbit']],
+        ['KAAI', 'Teknologi', 2026, ['proses', 'terbit', 'tidak_dapat_ditindaklanjuti', 'tindak_lanjut_sesuai', 'proses']],
+    ];
+    foreach ($groups as [$committee, $name, $year, $statuses]) {
+        $committeeId = $committee === 'KPKB' ? 1 : DB::table('tb_komite')->insertGetId(['nama_komite' => 'Komite '.$name, 'kode_komite' => $committee]);
+        $areaId = $db->table('tb_cluster')->insertGetId(['nama_cluster' => 'Area Pengawasan '.$name]);
+        $directorateId = DB::table('tb_direktorat')->insertGetId(['nama_direktorat' => 'Direktorat '.$name]);
+        $unitId = DB::table('tb_unit_kerja')->insertGetId(['direktorat_id' => $directorateId, 'nama_unit' => 'Unit '.$name]);
+
+        foreach ($statuses as $index => $status) {
+            $butir = workflowButir('snp');
+            $butir->record->updateQuietly([
+                'cluster_id' => $areaId,
+                'status' => $status,
+                'tanggal_surat' => $year.'-10-21',
+                'periode_dewas' => $year < 2026 ? '2021-2026' : '2026-2031',
+            ]);
+            $pics = $db->table('tb_butir_pic')->where('id_butir_snp', $butir->id_butir_snp);
+            (clone $pics)->where('jenis_pic', 'komite')->update(['komite_id' => $committeeId]);
+            $pics->where('jenis_pic', 'utama')->update(['unit_kerja_id' => $unitId]);
+            if ($status !== 'terbit') {
+                $db->table('tb_tanggapan')->insert(['id_butir_snp' => $butir->id_butir_snp, 'tanggapan' => 'Tanggapan uji']);
+            }
+            if ($status === 'proses' && $index % 2 === 0) {
+                $db->table('tb_kompilasi')->insert(['id_butir_snp' => $butir->id_butir_snp, 'status' => 'dalam_proses_reviu_dewas']);
+            }
+        }
+    }
     $user = workflowUser('super_admin')->forceFill([
         'name' => 'Nama Pengguna yang Panjang di SIDEWAS',
         'email' => 'nama.pengguna@sidewas.test',
     ]);
     $dashboard = $this->actingAs($user)->get(route('snp.dashboard'))->assertOk()
+        ->assertSee('snp-dashboard-page', false)
+        ->assertSee('data-navigation-indicator', false)
         ->assertSee('id="snp-committee-chart"', false)
         ->assertSee('id="snp-year-chart"', false);
 
-    $statistics = $this->get(route('dashboard', ['jenis_rapat' => 'snp']))->assertOk();
+    $statistics = $this->get(route('dashboard', ['jenis_rapat' => 'snp']))->assertOk()
+        ->assertDontSee('snp-dashboard-page', false);
 
     $process = new Process(['node', base_path('tests/Unit/SnpNavbar.browser.mjs')], base_path());
     $process->setInput(json_encode([

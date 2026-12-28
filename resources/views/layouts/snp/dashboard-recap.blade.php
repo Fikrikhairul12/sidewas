@@ -23,7 +23,7 @@
         <p class="snp-empty">Belum ada data untuk rekap {{ $key }} pada periode ini.</p>
     @else
         @if ($key === 'komite')
-                <div class="snp-committees">
+                <div class="snp-committees" data-snp-reveal>
                     @foreach ($rows as $entry)
                         @php
                             $row = $entry['counts'];
@@ -65,7 +65,7 @@
             ], $rows);
         @endphp
         <div x-show="!table" class="snp-chart-panel snp-view-panel">
-            <div class="snp-year-chart">
+            <div class="snp-year-chart" data-snp-reveal>
                 <canvas id="snp-{{ $chart }}-chart" role="img" aria-label="Jumlah butir dan status tindak lanjut SNP per {{ $key }}. Rincian angka tersedia melalui tombol Tabel."></canvas>
             </div>
             <ul class="snp-chart-legend">

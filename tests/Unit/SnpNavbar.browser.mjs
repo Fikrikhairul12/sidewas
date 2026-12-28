@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import puppeteer from 'puppeteer';
 
@@ -11,6 +11,7 @@ const snpUrl = 'http://127.0.0.1/snp/dashboard';
 const statisticsUrl = 'http://127.0.0.1/';
 const widths = [1536, 1440, 1366, 1280, 820, 500, 390, 320];
 const previewDirectory = process.env.SIDEWAS_NAVBAR_PREVIEW_DIR;
+const dashboardPreviewDirectory = process.env.SIDEWAS_SNP_PREVIEW_DIR;
 const contentTypes = { '.css': 'text/css', '.js': 'application/javascript', '.png': 'image/png', '.woff2': 'font/woff2' };
 const executablePath = [
     process.env.PUPPETEER_EXECUTABLE_PATH,
@@ -57,6 +58,108 @@ async function captureHeader(page, name, width) {
     if (!previewDirectory || ![1536, 390].includes(width)) return;
     const header = await page.waitForSelector('.workspace-header', { visible: true });
     await header.screenshot({ path: join(previewDirectory, name + '-' + width + '.png') });
+}
+
+async function checkDashboardAppearance(page) {
+    await page.waitForFunction(() => {
+        const count = document.querySelector('.snp-hero-number [data-snp-count]');
+        return count.textContent === count.dataset.snpCount;
+    });
+
+    const appearance = await page.evaluate(() => {
+        const style = (selector, pseudo) => getComputedStyle(document.querySelector(selector), pseudo);
+
+        return {
+            background: style('.snp-dashboard-page').backgroundImage,
+            heroBackground: style('.snp-hero').backgroundImage,
+            heroDecoration: style('.snp-hero', '::after').content,
+            committeeTints: new Set([...document.querySelectorAll('.snp-committee')]
+                .map(card => getComputedStyle(card).backgroundImage)).size,
+            recapSurface: style('.snp-recap').backgroundColor,
+            recapBlur: style('.snp-recap').backdropFilter,
+            navBlur: style('.snp-section-nav').backdropFilter,
+            responseBlur: style('.snp-response').backdropFilter,
+            donutCenter: style('.snp-committee .snp-donut > div').backgroundColor,
+            period: document.querySelector('.snp-period select').name,
+            refresh: new URL(document.querySelector('.snp-refresh').href).pathname,
+        };
+    });
+
+    assert.match(appearance.background, /radial-gradient.*radial-gradient/);
+    assert.match(appearance.heroBackground, /radial-gradient.*radial-gradient/);
+    assert.equal(appearance.heroDecoration, 'none');
+    assert.equal(appearance.committeeTints, 3);
+    assert.match(appearance.recapSurface, /rgba\(/);
+    assert.equal(appearance.recapBlur, 'none');
+    assert.equal(appearance.navBlur, 'none');
+    assert.equal(appearance.responseBlur, 'blur(14px)');
+    assert.equal(appearance.donutCenter, 'rgba(0, 0, 0, 0)');
+    assert.equal(appearance.period, 'periode_dewas');
+    assert.equal(appearance.refresh, '/snp/dashboard');
+
+    for (const type of ['committee', 'year']) {
+        const chart = await page.$eval('#snp-' + type + '-chart', canvas => {
+            const context = canvas.getContext('2d');
+            const { width, height } = canvas;
+            const pixels = context.getImageData(0, 0, width, height).data;
+            const colors = getComputedStyle(canvas);
+            const contains = key => {
+                const hex = colors.getPropertyValue('--snp-' + key).trim().slice(1);
+                const [red, green, blue] = hex.match(/../g).map(channel => parseInt(channel, 16));
+                for (let offset = 0; offset < pixels.length; offset += 4) {
+                    if (pixels[offset] === red && pixels[offset + 1] === green && pixels[offset + 2] === blue
+                        && pixels[offset + 3] === 255) return true;
+                }
+                return false;
+            };
+            const { rows } = JSON.parse(document.querySelector('#' + canvas.id + '-data').textContent);
+            const table = [...canvas.closest('.snp-recap').querySelectorAll('tbody tr')]
+                .map(row => [...row.cells].slice(0, 5).map(cell => cell.textContent.trim()));
+            const series = rows.map(({ label, counts }) => (
+                [label, counts.surat, counts.jumlah, counts.selesai, counts.proses].map(String)
+            ));
+
+            return { transparent: pixels[3] === 0, finished: contains('selesai'), active: contains('proses'), table, series };
+        });
+
+        assert.ok(chart.transparent && chart.finished && chart.active, type + ' chart keeps a clear background and semantic colors');
+        assert.deepEqual(chart.series, chart.table, type + ' chart and table report the same counts');
+    }
+}
+
+async function checkDrillDown(page, selector, filterName) {
+    const link = await page.waitForSelector(selector, { visible: true });
+    await link.evaluate(element => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    const label = await link.evaluate(element => element.dataset.groupLabel);
+    await link.click();
+    await page.waitForSelector('#snp-letter-dialog[open]', { visible: true });
+
+    assert.equal(await page.$eval('#snp-letter-dialog-title', heading => heading.textContent.trim()), label);
+    assert.ok(await page.$('#snp-letter-dialog [data-snp-letter-list] li a'));
+    assert.ok(await page.$eval('[data-snp-letter-detail]', (anchor, filter) => new URL(anchor.href).searchParams.has(filter), filterName));
+
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#snp-letter-dialog', { hidden: true });
+}
+
+async function captureDashboard(page) {
+    const samples = await page.evaluate(async () => {
+        const distance = document.documentElement.scrollHeight - innerHeight;
+        const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
+        const timestamps = [await nextFrame()];
+        for (let frame = 1; frame <= 45; frame++) {
+            window.scrollTo({ top: distance * frame / 45, behavior: 'instant' });
+            timestamps.push(await nextFrame());
+        }
+        window.scrollTo({ top: 0, behavior: 'instant' });
+        await nextFrame();
+
+        return timestamps.slice(1).map((time, index) => time - timestamps[index]);
+    });
+    await page.waitForFunction(() => document.querySelector('.snp-dashboard')
+        .getAnimations({ subtree: true }).every(animation => animation.playState !== 'running'));
+    await page.screenshot({ path: join(dashboardPreviewDirectory, 'snp-dashboard.png'), fullPage: true });
+    writeFileSync(join(dashboardPreviewDirectory, 'scroll-frame-times.json'), JSON.stringify(samples));
 }
 
 async function waitForWorkspace(page) {
@@ -157,6 +260,11 @@ try {
         return overview && getComputedStyle(overview).transform === 'none';
     });
 
+    await checkDashboardAppearance(page);
+    if (dashboardPreviewDirectory) {
+        await page.screenshot({ path: join(dashboardPreviewDirectory, 'snp-ringkasan.png') });
+    }
+
     const scrollWithinSummary = await page.evaluate(async () => {
         const nav = document.querySelector('[data-snp-section-nav]');
         let changes = 0;
@@ -182,6 +290,19 @@ try {
     await page.evaluate(() => window.snpAnimatedPanels.clear());
     await page.click('#komite .snp-view-switch button:nth-child(1)');
     await page.waitForFunction(() => window.snpAnimatedPanels.has(document.querySelector('#komite .snp-chart-panel')));
+    if (dashboardPreviewDirectory) {
+        await captureDashboard(page);
+    }
+
+    const areaMode = '#area [aria-label="Dasar rekap area"] button';
+    await page.$eval(areaMode, button => button.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await page.click(areaMode + ':nth-child(2)');
+    await page.waitForSelector(areaMode + ':nth-child(2)[aria-pressed="true"]');
+    await page.click(areaMode + ':nth-child(1)');
+    await page.waitForSelector(areaMode + ':nth-child(1)[aria-pressed="true"]');
+    await checkDrillDown(page, '#area .snp-rank-row[data-snp-letters]', 'area_id');
+    await checkDrillDown(page, '#pic .snp-rank-row[data-snp-letters^="direktorat-"]', 'direktorat_id');
+
     await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
     await page.waitForFunction(() => document.querySelector('[data-snp-section-nav] a[aria-current="location"]').hash === '#pic');
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
@@ -278,6 +399,20 @@ try {
     ]);
     assert.equal(new URL(page.url()).pathname, '/');
     assert.equal(await page.$eval('.workspace-name', title => title.textContent.trim()), 'Statistik Pengawasan');
+
+    await page.setViewport({ width: 390, height: 900 });
+    await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+    await page.goto(snpUrl, { waitUntil: 'load' });
+    await page.waitForSelector('#snp-year-chart[style][width]');
+    assert.equal(await page.$('.snp-dashboard-overview.snp-revealed'), null);
+    assert.equal(await page.$eval('.snp-hero-donut', element => getComputedStyle(element, '::before').animationName), 'none');
+    assert.equal(await page.$eval('.snp-year-chart', element => getComputedStyle(element).animationName), 'none');
+    assert.equal(await page.$eval('.snp-hero-number [data-snp-count]', element => element.textContent === element.dataset.snpCount), true);
+
+    if (dashboardPreviewDirectory) {
+        await page.evaluate(() => document.fonts.ready);
+        await page.screenshot({ path: join(dashboardPreviewDirectory, 'snp-mobile.png'), fullPage: true });
+    }
 } finally {
     await browser.close();
 }

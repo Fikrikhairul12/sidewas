@@ -55,6 +55,15 @@
       "produk-hukum.css"
     ]
   },
+  "resources/css/snp-dashboard.css": {
+    "file": "assets/snp-dashboard-BwfOmQ1Q.css",
+    "src": "resources/css/snp-dashboard.css",
+    "isEntry": true,
+    "name": "snp-dashboard",
+    "names": [
+      "snp-dashboard.css"
+    ]
+  },
   "resources/css/snp.css": {
     "file": "assets/snp-BaMv2WY0.css",
     "src": "resources/css/snp.css",
@@ -78,7 +87,7 @@
     "src": "resources/fonts/kunjungan/plus-jakarta-sans-latin.woff2"
   },
   "resources/js/app.js": {
-    "file": "assets/app-BthT8V4f.js",
+    "file": "assets/app-D7usnR3m.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,
@@ -121,7 +130,7 @@
     ]
   },
   "resources/js/snp-butir-editor.js": {
-    "file": "assets/snp-butir-editor-DR39xlth.js",
+    "file": "assets/snp-butir-editor-B8ODo266.js",
     "name": "snp-butir-editor",
     "src": "resources/js/snp-butir-editor.js",
     "isDynamicEntry": true,

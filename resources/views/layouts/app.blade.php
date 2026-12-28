@@ -2,7 +2,8 @@
     $isWorkspaceApps = request()->routeIs('workspace.apps');
     $isStatistics = request()->routeIs('dashboard');
     $isSnp = request()->routeIs('snp.*');
-    $isSnpDashboard = request()->routeIs('snp.dashboard', 'snp.dashboard.detail');
+    $isSnpOverview = request()->routeIs('snp.dashboard');
+    $isSnpDashboard = $isSnpOverview || request()->routeIs('snp.dashboard.detail');
     $isSnpArchive = request()->routeIs('snp.arsip.*');
     $isProdukHukum = request()->routeIs('produk-hukum.*');
     $useCompactAccount = $isStatistics || $isProdukHukum;
@@ -40,6 +41,9 @@
     @endif
     @if ($isSnp)
         @vite('resources/css/snp.css')
+    @endif
+    @if ($isSnpOverview)
+        @vite('resources/css/snp-dashboard.css')
     @endif
     @if ($isProdukHukum)
         @vite('resources/css/produk-hukum.css')
@@ -79,6 +83,7 @@
             'workspace-navbar-layout' => $useWorkspaceNavbar,
             'produk-hukum-layout' => $isProdukHukum,
             'snp-workspace' => $isSnp,
+            'snp-dashboard-page' => $isSnpOverview,
         ])>
 
             {{-- Top Header --}}
