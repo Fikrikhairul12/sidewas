@@ -21,6 +21,6 @@ Schedule::command('employees:sync-sidewas')->hourly()->withoutOverlapping();
 Schedule::command('workflow:sync-status')->dailyAt('00:00')->timezone('Asia/Jakarta')->withoutOverlapping();
 Schedule::call(fn (): bool => Artisan::call(BackupSnpMonitoringToDrive::class) === Command::SUCCESS)
     ->name('snp:backup-monitoring-drive')
-    ->hourly()
+    ->dailyAt('01:00')
     ->timezone(BackupSnpMonitoringToDrive::TIMEZONE)
     ->when(fn (): bool => filled(config('services.snp_monitoring_drive.folder_id')));

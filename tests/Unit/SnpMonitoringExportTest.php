@@ -249,6 +249,7 @@ test('the scheduled monitoring drive backup sends the all-years Excel for the Ja
     $event = collect(app(Schedule::class)->events())
         ->sole(fn (Event $event): bool => $event->getSummaryForDisplay() === 'snp:backup-monitoring-drive');
 
+    expect($event->isDue(app()))->toBeTrue();
     $event->run(app());
 
     $message = $confirmed
@@ -272,8 +273,8 @@ test('the scheduled monitoring drive backup sends the all-years Excel for the Ja
         ->and(collect($book->getSheetByName('Monitoring')->rangeToArray('C2:C6'))->flatten()->filter()->all())
         ->toEqual([0 => 'SURAT-2026', 2 => 'ARSIP-2024', 3 => 'SURAT-DRAFT-2021', 4 => 'SURAT-TANPA-TANGGAL']);
 })->with([
-    'Drive confirms the first hour' => [true, '2026-12-21 18:00:00', '2026-12-22-01-00'],
-    'Drive confirms the next hour' => [true, '2026-12-21 19:00:00', '2026-12-22-02-00'],
+    'Drive confirms the first day' => [true, '2026-12-21 18:00:00', '2026-12-22-01-00'],
+    'Drive confirms the next day' => [true, '2026-12-22 18:00:00', '2026-12-23-01-00'],
     'Drive returns a different size' => [false, '2026-12-21 18:00:00', '2026-12-22-01-00'],
 ]);
 
@@ -302,12 +303,12 @@ test('the monitoring drive backup skips an hour already backed up to the destina
         && str_contains(urldecode($request->url()), "'backup-folder' in parents and name = '{$filename}' and trashed = false"));
 });
 
-test('the monitoring drive backup is scheduled at the start of each Jakarta hour for a configured folder', function (): void {
+test('the monitoring drive backup is scheduled daily at 01:00 Jakarta time for a configured folder', function (): void {
     $event = collect(app(Schedule::class)->events())
         ->sole(fn (Event $event): bool => $event->getSummaryForDisplay() === 'snp:backup-monitoring-drive');
 
     expect($event)->toBeInstanceOf(CallbackEvent::class)
-        ->and($event->expression)->toBe('0 * * * *')
+        ->and($event->expression)->toBe('0 1 * * *')
         ->and($event->timezone)->toBe('Asia/Jakarta');
 
     $this->travelTo(CarbonImmutable::parse('2026-12-21 17:59:00', 'UTC'));
@@ -317,7 +318,7 @@ test('the monitoring drive backup is scheduled at the start of each Jakarta hour
     expect($event->isDue(app()))->toBeTrue();
 
     $this->travelTo(CarbonImmutable::parse('2026-12-21 19:00:00', 'UTC'));
-    expect($event->isDue(app()))->toBeTrue();
+    expect($event->isDue(app()))->toBeFalse();
 
     config(['services.snp_monitoring_drive.folder_id' => null]);
     expect($event->filtersPass(app()))->toBeFalse();
