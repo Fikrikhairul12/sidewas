@@ -30,7 +30,7 @@ class BackupSnpMonitoringToDrive extends Command
     {
         $settings = config('services.snp_monitoring_drive');
         $folderId = (string) $settings['folder_id'];
-        $filename = 'monitoring-snp-semua-tahun-'.now(self::TIMEZONE)->toDateString().'.xlsx';
+        $filename = 'monitoring-snp-semua-tahun-'.now(self::TIMEZONE)->startOfHour()->format('Y-m-d-H-i').'.xlsx';
 
         if (! preg_match('/\A[A-Za-z0-9_-]+\z/', $folderId) || blank($settings['client_id'])
             || blank($settings['client_secret']) || blank($settings['refresh_token'])) {

@@ -4,9 +4,12 @@ use App\Models\SnpArsip;
 use App\Models\SnpRecord;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Console\Command;
+use Illuminate\Console\Scheduling\CallbackEvent;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -216,12 +219,12 @@ test('monitoring export validates the year and uses SNP report permissions', fun
     $this->actingAs(User::factory()->create())->get(route('snp.report.monitoring'))->assertForbidden();
 });
 
-test('the monitoring drive backup sends the all-years Excel for the Jakarta date', function (bool $confirmed): void {
+test('the scheduled monitoring drive backup sends the all-years Excel for the Jakarta hour', function (bool $confirmed, string $utcTime, string $jakartaHour): void {
     monitoringReportFixtures();
-    $this->travelTo(CarbonImmutable::parse('2026-12-21 18:00:00', 'UTC'));
+    $this->travelTo(CarbonImmutable::parse($utcTime, 'UTC'));
 
     $folderId = 'backup-folder';
-    $filename = 'monitoring-snp-semua-tahun-2026-12-22.xlsx';
+    $filename = 'monitoring-snp-semua-tahun-'.$jakartaHour.'.xlsx';
     $sessionUrl = 'https://www.googleapis.com/upload/drive/v3/files?upload_id=backup-session';
     config(['services.snp_monitoring_drive' => [
         'folder_id' => $folderId,
@@ -243,14 +246,16 @@ test('the monitoring drive backup sends the all-years Excel for the Jakarta date
         'https://www.googleapis.com/upload/drive/v3/files*' => Http::response('', 200, ['Location' => $sessionUrl]),
     ]);
 
-    $command = $this->artisan('snp:backup-monitoring-drive');
-    if ($confirmed) {
-        $command->expectsOutput($filename.' berhasil diunggah ke Google Drive.')->assertSuccessful();
-    } else {
-        $command->expectsOutput('Google Drive belum mengonfirmasi isi dan lokasi cadangan.')->assertFailed();
-    }
+    $event = collect(app(Schedule::class)->events())
+        ->sole(fn (Event $event): bool => $event->getSummaryForDisplay() === 'snp:backup-monitoring-drive');
 
-    $command->run();
+    $event->run(app());
+
+    $message = $confirmed
+        ? $filename.' berhasil diunggah ke Google Drive.'
+        : 'Google Drive belum mengonfirmasi isi dan lokasi cadangan.';
+    expect($event->exitCode)->toBe($confirmed ? Command::SUCCESS : Command::FAILURE)
+        ->and(Artisan::output())->toContain($message);
 
     Http::assertSentCount(4);
     Http::assertSent(fn (Request $request): bool => $request->url() === 'https://oauth2.googleapis.com/token'
@@ -267,12 +272,14 @@ test('the monitoring drive backup sends the all-years Excel for the Jakarta date
         ->and(collect($book->getSheetByName('Monitoring')->rangeToArray('C2:C6'))->flatten()->filter()->all())
         ->toEqual([0 => 'SURAT-2026', 2 => 'ARSIP-2024', 3 => 'SURAT-DRAFT-2021', 4 => 'SURAT-TANPA-TANGGAL']);
 })->with([
-    'Drive confirms size' => true,
-    'Drive returns a different size' => false,
+    'Drive confirms the first hour' => [true, '2026-12-21 18:00:00', '2026-12-22-01-00'],
+    'Drive confirms the next hour' => [true, '2026-12-21 19:00:00', '2026-12-22-02-00'],
+    'Drive returns a different size' => [false, '2026-12-21 18:00:00', '2026-12-22-01-00'],
 ]);
 
-test('the monitoring drive backup skips a date already backed up to the destination folder', function (): void {
-    $this->travelTo(CarbonImmutable::parse('2026-12-21 18:00:00', 'UTC'));
+test('the monitoring drive backup skips an hour already backed up to the destination folder', function (): void {
+    $this->travelTo(CarbonImmutable::parse('2026-12-21 18:42:00', 'UTC'));
+    $filename = 'monitoring-snp-semua-tahun-2026-12-22-01-00.xlsx';
     config(['services.snp_monitoring_drive' => [
         'folder_id' => 'backup-folder',
         'client_id' => 'backup-client',
@@ -287,20 +294,30 @@ test('the monitoring drive backup skips a date already backed up to the destinat
     ]);
 
     $this->artisan('snp:backup-monitoring-drive')
-        ->expectsOutput('monitoring-snp-semua-tahun-2026-12-22.xlsx sudah tersedia di Google Drive.')
+        ->expectsOutput($filename.' sudah tersedia di Google Drive.')
         ->assertSuccessful();
 
     Http::assertSentCount(2);
     Http::assertSent(fn (Request $request): bool => $request->method() === 'GET'
-        && str_contains(urldecode($request->url()), "'backup-folder' in parents and name = 'monitoring-snp-semua-tahun-2026-12-22.xlsx' and trashed = false"));
+        && str_contains(urldecode($request->url()), "'backup-folder' in parents and name = '{$filename}' and trashed = false"));
 });
 
-test('the monitoring drive backup is scheduled daily at 01:00 Jakarta time for a configured folder', function (): void {
+test('the monitoring drive backup is scheduled at the start of each Jakarta hour for a configured folder', function (): void {
     $event = collect(app(Schedule::class)->events())
-        ->sole(fn (Event $event): bool => str_contains($event->command, 'snp:backup-monitoring-drive'));
+        ->sole(fn (Event $event): bool => $event->getSummaryForDisplay() === 'snp:backup-monitoring-drive');
 
-    expect($event->expression)->toBe('0 1 * * *')
+    expect($event)->toBeInstanceOf(CallbackEvent::class)
+        ->and($event->expression)->toBe('0 * * * *')
         ->and($event->timezone)->toBe('Asia/Jakarta');
+
+    $this->travelTo(CarbonImmutable::parse('2026-12-21 17:59:00', 'UTC'));
+    expect($event->isDue(app()))->toBeFalse();
+
+    $this->travelTo(CarbonImmutable::parse('2026-12-21 18:00:00', 'UTC'));
+    expect($event->isDue(app()))->toBeTrue();
+
+    $this->travelTo(CarbonImmutable::parse('2026-12-21 19:00:00', 'UTC'));
+    expect($event->isDue(app()))->toBeTrue();
 
     config(['services.snp_monitoring_drive.folder_id' => null]);
     expect($event->filtersPass(app()))->toBeFalse();
