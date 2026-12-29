@@ -12,6 +12,8 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use PhpOffice\PhpSpreadsheet\Cell\Cell;
@@ -219,13 +221,8 @@ test('monitoring export validates the year and uses SNP report permissions', fun
     $this->actingAs(User::factory()->create())->get(route('snp.report.monitoring'))->assertForbidden();
 });
 
-test('the scheduled monitoring drive backup sends the all-years Excel for the Jakarta hour', function (bool $confirmed, string $utcTime, string $jakartaHour): void {
-    monitoringReportFixtures();
-    $this->travelTo(CarbonImmutable::parse($utcTime, 'UTC'));
-
-    $folderId = 'backup-folder';
-    $filename = 'monitoring-snp-semua-tahun-'.$jakartaHour.'.xlsx';
-    $sessionUrl = 'https://www.googleapis.com/upload/drive/v3/files?upload_id=backup-session';
+function configureMonitoringDriveBackup(string $folderId = 'backup-folder'): void
+{
     config(['services.snp_monitoring_drive' => [
         'folder_id' => $folderId,
         'client_id' => 'backup-client',
@@ -234,6 +231,23 @@ test('the scheduled monitoring drive backup sends the all-years Excel for the Ja
     ]]);
 
     Http::preventStrayRequests();
+}
+
+function scheduledMonitoringDriveBackup(): Event
+{
+    return collect(app(Schedule::class)->events())
+        ->sole(fn (Event $event): bool => $event->getSummaryForDisplay() === 'snp:backup-monitoring-drive');
+}
+
+test('the scheduled monitoring drive backup sends the all-years Excel for the Jakarta hour', function (bool $confirmed, string $utcTime, string $jakartaHour): void {
+    monitoringReportFixtures();
+    $this->travelTo(CarbonImmutable::parse($utcTime, 'UTC'));
+
+    $folderId = 'backup-folder';
+    $filename = 'monitoring-snp-semua-tahun-'.$jakartaHour.'.xlsx';
+    $sessionUrl = 'https://www.googleapis.com/upload/drive/v3/files?upload_id=backup-session';
+    configureMonitoringDriveBackup($folderId);
+
     Http::fake([
         'https://oauth2.googleapis.com/token' => Http::response(['access_token' => 'backup-access-token']),
         'https://www.googleapis.com/drive/v3/files*' => Http::response(['files' => []]),
@@ -246,8 +260,7 @@ test('the scheduled monitoring drive backup sends the all-years Excel for the Ja
         'https://www.googleapis.com/upload/drive/v3/files*' => Http::response('', 200, ['Location' => $sessionUrl]),
     ]);
 
-    $event = collect(app(Schedule::class)->events())
-        ->sole(fn (Event $event): bool => $event->getSummaryForDisplay() === 'snp:backup-monitoring-drive');
+    $event = scheduledMonitoringDriveBackup();
 
     expect($event->isDue(app()))->toBeTrue();
     $event->run(app());
@@ -281,14 +294,8 @@ test('the scheduled monitoring drive backup sends the all-years Excel for the Ja
 test('the monitoring drive backup skips an hour already backed up to the destination folder', function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-12-21 18:42:00', 'UTC'));
     $filename = 'monitoring-snp-semua-tahun-2026-12-22-01-00.xlsx';
-    config(['services.snp_monitoring_drive' => [
-        'folder_id' => 'backup-folder',
-        'client_id' => 'backup-client',
-        'client_secret' => 'backup-secret',
-        'refresh_token' => 'backup-refresh-token',
-    ]]);
+    configureMonitoringDriveBackup();
 
-    Http::preventStrayRequests();
     Http::fake([
         'https://oauth2.googleapis.com/token' => Http::response(['access_token' => 'backup-access-token']),
         'https://www.googleapis.com/drive/v3/files*' => Http::response(['files' => [['id' => 'already-backed-up']]]),
@@ -303,9 +310,99 @@ test('the monitoring drive backup skips an hour already backed up to the destina
         && str_contains(urldecode($request->url()), "'backup-folder' in parents and name = '{$filename}' and trashed = false"));
 });
 
+test('a scheduled monitoring backup recovers an interrupted transfer using the same Drive session', function (bool $completed): void {
+    monitoringReportFixtures();
+    $this->travelTo(CarbonImmutable::parse('2026-12-21 18:00:00', 'UTC'));
+    configureMonitoringDriveBackup();
+    Sleep::fake();
+
+    $filename = 'monitoring-snp-semua-tahun-2026-12-22-01-00.xlsx';
+    $sessionUrl = 'https://www.googleapis.com/upload/drive/v3/files?upload_id=interrupted-session';
+    $sessionRequests = [];
+    $lostConnection = Http::failedConnection('cURL error 28: connection timed out');
+
+    Http::fake([
+        'https://oauth2.googleapis.com/token' => Http::sequence()
+            ->pushFailedConnection('cURL error 28: connection timed out')
+            ->push(['access_token' => 'backup-access-token']),
+        'https://www.googleapis.com/drive/v3/files*' => Http::response(['files' => []]),
+        'https://www.googleapis.com/upload/drive/v3/files?uploadType=*' => Http::response('', 200, ['Location' => $sessionUrl]),
+        $sessionUrl => function (Request $request) use ($filename, $completed, $lostConnection, &$sessionRequests) {
+            $sessionRequests[] = $request;
+            $attempt = count($sessionRequests);
+            if ($attempt === 1) {
+                return $lostConnection($request);
+            }
+
+            if ($attempt === 2 && ! $completed) {
+                return Http::response('', 308, ['Range' => 'bytes=0-15']);
+            }
+
+            return Http::response([
+                'id' => 'backup-file',
+                'name' => $filename,
+                'parents' => ['backup-folder'],
+                'size' => (string) strlen($sessionRequests[0]->body()),
+            ]);
+        },
+    ]);
+
+    $event = scheduledMonitoringDriveBackup();
+    expect($event->isDue(app()))->toBeTrue();
+    $event->run(app());
+
+    expect($event->exitCode)->toBe(Command::SUCCESS)
+        ->and($sessionRequests)->toHaveCount($completed ? 2 : 3);
+    $workbook = $sessionRequests[0]->body();
+    $size = strlen($workbook);
+    $statusRequest = $sessionRequests[1];
+    expect($statusRequest->body())->toBe('')
+        ->and($statusRequest->hasHeader('Content-Range', "bytes */{$size}"))->toBeTrue();
+
+    if (! $completed) {
+        $lastByte = $size - 1;
+        expect($sessionRequests[2]->hasHeader('Content-Range', "bytes 16-{$lastByte}/{$size}"))->toBeTrue()
+            ->and($sessionRequests[2]->body())->toBe(substr($workbook, 16));
+    }
+
+    expect(Http::recorded(fn (Request $request): bool => $request->method() === 'POST'
+        && str_contains($request->url(), 'uploadType=resumable')))->toHaveCount(1);
+})->with([
+    'Drive has only part of the Excel file' => false,
+    'Drive already completed the Excel file' => true,
+]);
+
+test('persistent Drive connection failures are retried and log the failed stage and cURL number', function (): void {
+    $this->travelTo(CarbonImmutable::parse('2026-12-21 18:00:00', 'UTC'));
+    configureMonitoringDriveBackup();
+    Sleep::fake();
+    Log::spy();
+
+    $attempts = 0;
+    $lostConnection = Http::failedConnection('cURL error 28: connection timed out');
+    Http::fake([
+        'https://oauth2.googleapis.com/token' => function (Request $request) use (&$attempts, $lostConnection) {
+            $attempts++;
+
+            return $lostConnection($request);
+        },
+    ]);
+
+    $event = scheduledMonitoringDriveBackup();
+    $event->run(app());
+
+    expect($attempts)->toBe(3)
+        ->and($event->exitCode)->toBe(Command::FAILURE);
+    Log::shouldHaveReceived('error')->once()->with('Cadangan Monitoring SNP gagal.', [
+        'filename' => 'monitoring-snp-semua-tahun-2026-12-22-01-00.xlsx',
+        'reason' => 'Koneksi ke Google Drive gagal.',
+        'stage' => 'oauth_token',
+        'curl_errno' => 28,
+    ]);
+});
+
 test('the monitoring drive backup is scheduled daily at 01:00 Jakarta time for a configured folder', function (): void {
-    $event = collect(app(Schedule::class)->events())
-        ->sole(fn (Event $event): bool => $event->getSummaryForDisplay() === 'snp:backup-monitoring-drive');
+    $event = scheduledMonitoringDriveBackup();
 
     expect($event)->toBeInstanceOf(CallbackEvent::class)
         ->and($event->expression)->toBe('0 1 * * *')
