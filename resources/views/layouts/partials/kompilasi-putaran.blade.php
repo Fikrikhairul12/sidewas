@@ -195,7 +195,7 @@
                                     @endif
                                     @if (! $grouped || $compilation?->hasil_kompilasi || $compilation?->deliverables)
                                         <x-snp-workflow-preview :enabled="$grouped" :expandable="!$canCompile" label="hasil kompilasi">
-                                            <x-rich-content :content="$compilation?->hasil_kompilasi" :class="!$grouped ? 'mt-3' : ''" />
+                                            <x-rich-content :content="$compilation?->hasil_kompilasi" :preview-images="$grouped" :class="!$grouped ? 'mt-3' : ''" />
                                             <p @class(['whitespace-pre-line', 'mt-2' => $grouped, 'mt-3' => ! $grouped])>{{ $compilation?->deliverables ?? '-' }}</p>
                                         </x-snp-workflow-preview>
                                     @elseif ($grouped)

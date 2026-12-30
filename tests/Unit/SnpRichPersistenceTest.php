@@ -166,3 +166,41 @@ test('rich butir survives create pending approval and reopen without changing le
     $this->get($image)->assertOk()->assertHeader('Content-Type', 'image/png');
     Storage::disk('local')->assertExists(SnpButirContent::imageReference($image)['path']);
 });
+
+test('pratinjau SNP memakai WebP privat dan gambar lengkap memakai berkas asli', function (): void {
+    if (! function_exists('imagewebp')) {
+        $this->markTestSkipped('GD WebP tidak tersedia.');
+    }
+
+    $this->actingAs(snpWriter(true));
+    $record = SnpRecord::create(['nomor_surat' => 'UJI-PRATINJAU', 'tanggal_surat' => '2026-10-01']);
+    $filename = '1b58a7a5-1234-4123-9c37-273605adf116.png';
+    $originalUrl = route('snp.butir-images.show', [$record, $filename], false);
+    $path = SnpButirContent::imageReference($originalUrl)['path'];
+
+    $image = imagecreatetruecolor(1800, 320);
+    imagefilledrectangle($image, 10, 10, 1700, 300, imagecolorallocate($image, 210, 235, 245));
+    ob_start();
+    imagepng($image, null, 0);
+    $original = ob_get_clean();
+    Storage::disk('local')->put($path, $original);
+
+    $content = app(SnpButirContent::class);
+    $rich = SnpButirContent::PREFIX.'<img src="'.$originalUrl.'" data-width="50">';
+    $previewUrl = $originalUrl.'?preview=1';
+    expect($content->html($rich, previewImages: true))
+        ->toContain('src="'.$originalUrl.'"', 'srcset="'.$previewUrl.' 1x"', 'loading="lazy"', 'data-width="50"')
+        ->and($content->html($rich))->toContain('src="'.$originalUrl.'"');
+
+    $this->get($previewUrl, ['Accept' => 'image/png'])->assertOk()->assertHeader('Content-Type', 'image/png')->assertStreamedContent($original);
+    $response = $this->get($previewUrl, ['Accept' => 'image/webp'])
+        ->assertOk()->assertHeader('Content-Type', 'image/webp')->assertHeader('Vary', 'Accept');
+    $preview = $response->streamedContent();
+    $dimensions = getimagesizefromstring($preview);
+    expect($dimensions['mime'])->toBe('image/webp')
+        ->and($dimensions[0])->toBe(1440)
+        ->and(strlen($preview))->toBeLessThan(strlen($original));
+
+    $this->get($originalUrl, ['Accept' => 'image/webp'])->assertOk()->assertHeader('Content-Type', 'image/png')->assertStreamedContent($original);
+    $this->actingAs(User::factory()->create())->get($previewUrl, ['Accept' => 'image/webp'])->assertForbidden();
+});

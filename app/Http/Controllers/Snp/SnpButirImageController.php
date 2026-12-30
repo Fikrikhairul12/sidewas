@@ -33,12 +33,25 @@ class SnpButirImageController extends Controller
         abort_unless($request->user()?->canAccessSnpPerekaman(), 403);
         abort_unless(preg_match('/^[a-f0-9-]{36}\.(png|jpg)$/D', $filename), 404);
         $path = 'snp-images/'.$record->id.'/'.$filename;
-        abort_unless(Storage::disk('local')->exists($path), 404);
+        $disk = Storage::disk('local');
+        abort_unless($disk->exists($path), 404);
 
-        return Storage::disk('local')->response($path, null, [
+        $headers = [
             'Content-Type' => str_ends_with($filename, '.png') ? 'image/png' : 'image/jpeg',
             'X-Content-Type-Options' => 'nosniff',
             'Cache-Control' => 'private, max-age=3600',
-        ]);
+        ];
+        if ($request->boolean('preview')) {
+            $headers['Vary'] = 'Accept';
+            if ($headers['Content-Type'] === 'image/png' && in_array('image/webp', $request->getAcceptableContentTypes(), true)) {
+                $previewPath = app(SnpButirContent::class)->snpPngPreview($path);
+                if ($previewPath !== null) {
+                    $path = $previewPath;
+                    $headers['Content-Type'] = 'image/webp';
+                }
+            }
+        }
+
+        return $disk->response($path, null, $headers);
     }
 }

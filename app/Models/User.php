@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Closure;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -83,15 +84,31 @@ class User extends Authenticatable
         return $this->hasOne(LogActivity::class, 'user_id', 'id')->latestOfMany();
     }
 
+    private function rememberSnpListPermission(string $name, Closure $check): bool
+    {
+        $request = app()->bound('request') ? request() : null;
+        if (! $this->exists || ! $request?->isMethod('GET')
+            || ! $request->routeIs('snp.tanggapan.index', 'snp.kompilasi.index', 'snp.reviu.index')) {
+            return $check();
+        }
+
+        $key = self::class.':'.$this->getKey().':'.$name;
+        if (! $request->attributes->has($key)) {
+            $request->attributes->set($key, $check());
+        }
+
+        return $request->attributes->get($key);
+    }
+
     public function isSuperAdmin(): bool
     {
-        return $this->roleTypes()
+        return $this->rememberSnpListPermission(__FUNCTION__, fn (): bool => $this->roleTypes()
             ->wherePivot('status', 'active')
             ->whereHas('role', function ($query) {
                 $query->where('name', 'super_admin')
                     ->where('is_universal', true);
             })
-            ->exists();
+            ->exists());
     }
 
     public function canAccessType(string $typeCode): bool
@@ -100,12 +117,12 @@ class User extends Authenticatable
             return true;
         }
 
-        return $this->roleTypes()
+        return $this->rememberSnpListPermission(__FUNCTION__.':'.$typeCode, fn (): bool => $this->roleTypes()
             ->wherePivot('status', 'active')
             ->whereHas('type', function ($query) use ($typeCode) {
                 $query->where('code', $typeCode);
             })
-            ->exists();
+            ->exists());
     }
 
     public function canAccessKunjungan(): bool
@@ -177,10 +194,10 @@ class User extends Authenticatable
 
     public function hasRoleType(string $roleTypeName): bool
     {
-        return $this->roleTypes()
+        return $this->rememberSnpListPermission(__FUNCTION__.':'.$roleTypeName, fn (): bool => $this->roleTypes()
             ->wherePivot('status', 'active')
             ->where('tb_role_type.name', $roleTypeName)
-            ->exists();
+            ->exists());
     }
 
     public function canAccessSnpPerekaman(): bool

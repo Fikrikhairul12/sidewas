@@ -130,7 +130,7 @@
                                             </div>
                                         @endif
                                         <x-snp-workflow-preview label="butir">
-                                            <div class="snp-isian-unit__item-text snp-rich-content">{!! app(\App\Services\SnpButirContent::class)->html($butir->butir_snp ?: 'Belum ada isi butir.') !!}</div>
+                                            <div class="snp-isian-unit__item-text snp-rich-content">{!! app(\App\Services\SnpButirContent::class)->html($butir->butir_snp ?: 'Belum ada isi butir.', previewImages: true) !!}</div>
                                         </x-snp-workflow-preview>
                                     @else
                                         <p class="font-bold text-blue-700">{{ $butir->record->nomor_surat }}</p>

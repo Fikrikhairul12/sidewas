@@ -81,23 +81,31 @@ function snpWorkflowDecide(User $actor, SnpReview $review, string $status, array
     ])->assertRedirect()->assertSessionHasNoErrors();
 }
 
-test('halaman SNP hanya mengecek kolom alur butir sekali per permintaan', function (): void {
+test('halaman SNP memakai ulang hasil cek skema dan peran dalam satu permintaan', function (): void {
     migrateSnpButirWorkflow();
     [$admin, $record, $butir] = snpWorkflowLetter();
     snpWorkflowCompile($admin, $butir, $butir->tahapAktif);
 
-    $connection = DB::connection('mysql_snp');
-    $connection->enableQueryLog();
+    $snp = DB::connection('mysql_snp');
+    $main = DB::connection('mysql');
+    $snp->enableQueryLog();
+    $main->enableQueryLog();
 
     foreach (['tanggapan', 'kompilasi', 'reviu'] as $page) {
-        $connection->flushQueryLog();
+        $snp->flushQueryLog();
+        $main->flushQueryLog();
         $this->actingAs($admin)->get(route('snp.'.$page.'.index'))
             ->assertOk()->assertSee($record->nomor_surat);
 
-        $schemaChecks = collect($connection->getQueryLog())->filter(fn (array $query): bool => str_contains($query['query'], 'pragma_table_xinfo') && str_contains($query['query'], 'tb_butir_snp'));
+        $schemaChecks = collect($snp->getQueryLog())->filter(fn (array $query): bool => str_contains($query['query'], 'pragma_table_xinfo') && str_contains($query['query'], 'tb_butir_snp'));
+        $superAdminChecks = collect($main->getQueryLog())->filter(fn (array $query): bool => str_contains($query['query'], 'is_universal') && in_array('super_admin', $query['bindings'], true));
 
-        expect($schemaChecks->count())->toBe(1, $page);
+        expect($schemaChecks->count())->toBe(1, $page)
+            ->and($superAdminChecks->count())->toBe(1, $page);
     }
+
+    $admin->roleTypes()->detach();
+    $this->get(route('snp.kompilasi.index'))->assertForbidden();
 });
 
 test('SNP menyimpan tiga memo PIC dan mengambil nomor surat Direksi dari kompilasi butir terkait', function (): void {

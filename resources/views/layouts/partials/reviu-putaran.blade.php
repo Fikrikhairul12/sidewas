@@ -152,7 +152,7 @@
                                         <p class="font-semibold text-slate-600">Hasil Kompilasi</p>
                                         @if ($revised)<p class="mt-2 text-xs text-blue-700">Salinan bahan saat kompilasi</p>@endif
                                         <x-snp-workflow-preview :enabled="$grouped" :expandable="!$canReview && !$canCorrect" label="bahan reviu">
-                                            <x-rich-content :content="$materials['compilation']['content']" :class="!$grouped ? 'mt-3' : ''" />
+                                            <x-rich-content :content="$materials['compilation']['content']" :preview-images="$grouped" :class="!$grouped ? 'mt-3' : ''" />
                                             <p @class(['whitespace-pre-line', 'mt-2' => $grouped, 'mt-3' => ! $grouped])>Deliverables: {{ $materials['compilation']['deliverables'] ?? '-' }}</p>
                                         </x-snp-workflow-preview>
                                         @if ($compilation->ubah_tgl)
@@ -197,7 +197,7 @@
                                     @endif
                                     @if (! $grouped || $review->hasil_review || $review->deliverables)
                                         <x-snp-workflow-preview :enabled="$grouped" :expandable="!$canReview && !$canCorrect" label="hasil reviu">
-                                            <x-rich-content :content="$review->hasil_review" :class="!$grouped ? 'mt-3' : ''" />
+                                            <x-rich-content :content="$review->hasil_review" :preview-images="$grouped" :class="!$grouped ? 'mt-3' : ''" />
                                             <p @class(['whitespace-pre-line', 'mt-2' => $grouped, 'mt-3' => ! $grouped])>Deliverables: {{ $review->deliverables ?? '-' }}</p>
                                         </x-snp-workflow-preview>
                                     @else

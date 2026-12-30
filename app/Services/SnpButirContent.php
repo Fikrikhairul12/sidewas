@@ -6,7 +6,9 @@ use App\Models\SnpRecord;
 use DOMDocument;
 use DOMElement;
 use DOMNode;
+use ErrorException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
@@ -21,6 +23,59 @@ class SnpButirContent
 
             return $file->storeAs('snp-images/'.$record->id, $filename, 'local');
         });
+    }
+
+    public function snpPngPreview(string $path): ?string
+    {
+        $disk = Storage::disk('local');
+        $previewPath = dirname($path).'/.previews/'.basename($path, '.png').'-v1.webp';
+        if ($disk->exists($previewPath)) {
+            return $previewPath;
+        }
+
+        if (! function_exists('imagewebp') || $disk->size($path) < 128 * 1024) {
+            return null;
+        }
+
+        $source = $disk->get($path);
+        $dimensions = $source ? @getimagesizefromstring($source) : false;
+        if (! $dimensions || $dimensions[2] !== IMAGETYPE_PNG || $dimensions[0] * $dimensions[1] > 4_000_000) {
+            return null;
+        }
+
+        $image = @imagecreatefromstring($source);
+        if (! $image) {
+            return null;
+        }
+
+        $scale = 1440 / max($dimensions[0], $dimensions[1]);
+        if ($scale < 1) {
+            $image = imagescale($image, max(1, (int) round($dimensions[0] * $scale)), max(1, (int) round($dimensions[1] * $scale)));
+            if (! $image) {
+                return null;
+            }
+        }
+        imagesavealpha($image, true);
+
+        ob_start();
+        try {
+            $encoded = @imagewebp($image, null, 82);
+        } finally {
+            $preview = ob_get_clean();
+        }
+        if (! $encoded || ! $preview || strlen($preview) >= strlen($source)) {
+            return null;
+        }
+
+        try {
+            $file = $disk->path($previewPath);
+            File::ensureDirectoryExists(dirname($file), 0700);
+            File::replace($file, $preview, 0600);
+        } catch (ErrorException) {
+            return null;
+        }
+
+        return $previewPath;
     }
 
     public static function isRich(?string $value): bool
@@ -70,7 +125,7 @@ class SnpButirContent
         return self::PREFIX.$html;
     }
 
-    public function html(?string $value): string
+    public function html(?string $value, bool $previewImages = false): string
     {
         if (! self::isRich($value)) {
             return '<p>'.nl2br(e($value ?? ''), false).'</p>';
@@ -78,7 +133,7 @@ class SnpButirContent
 
         $root = $this->document(substr($value, strlen(self::PREFIX)))->documentElement;
 
-        return $this->children($root);
+        return $this->children($root, $previewImages);
     }
 
     public function plain(?string $value): string
@@ -161,17 +216,17 @@ class SnpButirContent
         return $document;
     }
 
-    private function children(DOMNode $node): string
+    private function children(DOMNode $node, bool $previewImages): string
     {
         $result = '';
         foreach ($node->childNodes as $child) {
-            $result .= $this->sanitize($child);
+            $result .= $this->sanitize($child, $previewImages);
         }
 
         return $result;
     }
 
-    private function sanitize(DOMNode $node): string
+    private function sanitize(DOMNode $node, bool $previewImages): string
     {
         if ($node->nodeType === XML_TEXT_NODE) {
             return e($node->textContent);
@@ -191,14 +246,20 @@ class SnpButirContent
             $width = (int) $node->getAttribute('data-width');
             $width = in_array($width, [25, 50, 75, 100], true) ? $width : 100;
 
-            return '<img src="'.e($reference['url']).'" alt="'.e(mb_substr($node->getAttribute('alt'), 0, 200)).'" data-width="'.$width.'" style="width:'.$width.'%;height:auto;">';
+            $source = $reference['url'];
+            $preview = $previewImages && $reference['module'] === 'snp' && str_ends_with($source, '.png')
+                ? ' srcset="'.e($source).'?preview=1 1x"'
+                : '';
+            $loading = $previewImages ? ' loading="lazy" decoding="async"' : '';
+
+            return '<img src="'.e($source).'" alt="'.e(mb_substr($node->getAttribute('alt'), 0, 200)).'" data-width="'.$width.'" style="width:'.$width.'%;height:auto;"'.$preview.$loading.'>';
         }
         if ($tag === 'br') {
             return '<br>';
         }
         $tag = ['b' => 'strong', 'i' => 'em', 'div' => 'p'][$tag] ?? $tag;
         if (! in_array($tag, ['p', 'strong', 'em', 'u', 'span', 'ul', 'ol', 'li'], true)) {
-            return $this->children($node);
+            return $this->children($node, $previewImages);
         }
         $styles = [];
         foreach (explode(';', $node->getAttribute('style')) as $declaration) {
@@ -222,7 +283,7 @@ class SnpButirContent
             $attributes .= ' start="'.min(9999, max(1, (int) $node->getAttribute('start'))).'"';
         }
 
-        return '<'.$tag.$attributes.'>'.$this->children($node).'</'.$tag.'>';
+        return '<'.$tag.$attributes.'>'.$this->children($node, $previewImages).'</'.$tag.'>';
     }
 
     private function innerHtml(DOMNode $node): string
