@@ -164,6 +164,38 @@ try {
             await page.waitForSelector('[role="dialog"]', { hidden: true });
             assert.ok(await page.$eval(action, node => document.activeElement === node));
         }
+        if (data.editLetterAction) {
+            const editButton = '[data-edit-compilation-letter]';
+            const editModal = '[data-snp-workflow-modal="edit-compilation-letter"]';
+            const panel = await page.evaluateHandle(selector => document.querySelector(selector)
+                ?.closest('details[data-snp-surat]:not([open])')?.querySelector('summary'), editButton);
+            await panel.asElement()?.click();
+            await panel.dispose();
+            await page.waitForFunction(selector => {
+                const button = document.querySelector(selector);
+                const letter = button?.closest('details[data-snp-surat]');
+                return button && (!letter || (letter.open && letter.getBoundingClientRect().bottom >= button.getBoundingClientRect().bottom));
+            }, {}, editButton);
+            await page.locator(editButton).click();
+            await page.waitForSelector(editModal, { visible: true });
+
+            const correction = await page.$eval('#edit-compilation-letter-form', node => ({
+                action: node.action, fields: Object.fromEntries(new FormData(node)),
+            }));
+            assert.ok(correction.action.endsWith(data.editLetterAction));
+            assert.equal(correction.fields._method, 'PATCH');
+            assert.match(correction.fields.versi_surat, /^[0-9a-f]{64}$/);
+            assert.equal(correction.fields.nomor_surat_direksi, data.directorNumber);
+            assert.ok(Object.hasOwn(correction.fields, 'tanggal_surat'));
+            assert.ok(Object.hasOwn(correction.fields, 'perihal_surat'));
+            assert.equal(correction.fields.hasil_kompilasi, undefined);
+            assert.equal(correction.fields.status, undefined);
+
+            await page.keyboard.press('Escape');
+            await page.waitForSelector(editModal, { hidden: true });
+            assert.ok(await page.$eval(editButton, node => document.activeElement === node));
+            assert.deepEqual(errors, [], 'The correction form must run without Alpine errors');
+        }
     }
 } finally {
     await browser?.close();

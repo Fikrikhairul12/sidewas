@@ -177,6 +177,65 @@ test('SNP menyimpan tiga memo PIC dan mengambil nomor surat Direksi dari kompila
         ->and($review->fresh()->perihal_surat)->toBe('Perihal surat reviu dikoreksi');
 });
 
+test('hanya Super Admin dapat mengoreksi data surat Kompilasi yang sudah terkirim', function (): void {
+    migrateSnpButirWorkflow();
+    [$admin, $record, $butir, $other] = snpWorkflowLetter();
+    snpWorkflowInput($admin, $butir, $butir->tahapAktif);
+    $review = snpWorkflowCompile($admin, $butir, $butir->fresh()->tahapAktif);
+    $otherReview = snpWorkflowCompile($admin, $other, $other->fresh()->tahapAktif, ['nomor_surat_direksi' => 'DIR/BUTIR-LAIN']);
+
+    $compilation = $review->kompilasiPutaran;
+    $snapshot = $compilation->salinan_konteks;
+    $materials = $compilation->bahan()->sole()->salinan;
+    $url = route('snp.kompilasi.surat.update', $compilation);
+    $data = [
+        'versi_surat' => $compilation->letterVersion(),
+        'nomor_surat_direksi' => 'DIR/DIKOREKSI',
+        'tanggal_surat' => '2025-12-14',
+        'perihal_surat' => 'Tanggapan gabungan yang dikoreksi',
+        'hasil_kompilasi' => 'Isi yang tidak boleh ditimpa',
+        'status' => 'belum_dikompilasi',
+    ];
+
+    $this->actingAs($admin)->get(route('snp.kompilasi.index'))->assertOk()
+        ->assertSee('data-edit-compilation-letter', false)
+        ->assertSee('Edit Data Surat');
+    DB::table('tb_unit_kerja')->where('id', 1)->update(['kode_unit' => 'SBD']);
+    $sbd = workflowUser('admin_snp');
+    $type = DB::table('tb_type')->insertGetId(['code' => 'snp', 'name' => 'SNP']);
+    DB::table('tb_role_type')->where('name', 'admin_snp')->update(['type_id' => $type]);
+    expect($sbd->canCreateSnpKompilasi())->toBeTrue();
+    $this->actingAs($sbd)->get(route('snp.kompilasi.index'))->assertOk()->assertDontSee('data-edit-compilation-letter', false);
+    $this->patchJson($url, $data)->assertForbidden();
+    expect($compilation->fresh()->nomor_surat_direksi)->toBeNull();
+
+    $this->actingAs($admin)->patch($url, $data)
+        ->assertRedirect(route('snp.kompilasi.index', ['keyword' => $record->nomor_surat]))
+        ->assertSessionHasNoErrors();
+
+    $corrected = $compilation->fresh();
+    expect($corrected->nomor_surat_direksi)->toBe('DIR/DIKOREKSI')
+        ->and($corrected->tanggal_surat->toDateString())->toBe('2025-12-14')
+        ->and($corrected->perihal_surat)->toBe('Tanggapan gabungan yang dikoreksi')
+        ->and($corrected->hasil_kompilasi)->toBe($compilation->hasil_kompilasi)
+        ->and($corrected->status)->toBe('dalam_proses_reviu_dewas')
+        ->and($corrected->salinan_konteks)->toBe($snapshot)
+        ->and($corrected->bahan()->sole()->salinan)->toBe($materials)
+        ->and($review->fresh()->status)->toBe($review->status)
+        ->and($review->fresh()->nomor_surat_direksi)->toBe('DIR/DIKOREKSI')
+        ->and($otherReview->fresh()->nomor_surat_direksi)->toBe('DIR/BUTIR-LAIN');
+    $this->get(route('snp.reviu.index'))->assertOk()
+        ->assertSee('Nomor Surat dari Direksi yang Akan Direviu DIR/DIKOREKSI');
+    $audit = LogActivity::where('action', 'koreksi_data_surat_kompilasi')->sole();
+    expect($audit->user_id)->toBe($admin->id)
+        ->and($audit->old_values['nomor_surat_direksi'])->toBeNull()
+        ->and($audit->new_values['nomor_surat_direksi'])->toBe('DIR/DIKOREKSI');
+
+    $this->patchJson($url, ['nomor_surat_direksi' => 'DIR/FORMULIR-LAMA'] + $data)
+        ->assertUnprocessable()->assertJsonValidationErrors('versi_surat');
+    expect($compilation->fresh()->nomor_surat_direksi)->toBe('DIR/DIKOREKSI');
+});
+
 test('SNP A, B dan C menempuh jumlah putaran berbeda melalui formulir aktif', function (): void {
     config(['sidewas.alur_revisi_enabled' => false, 'sidewas.reviu_putaran_enabled' => false]);
     migrateSnpButirWorkflow();

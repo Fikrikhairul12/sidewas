@@ -7,6 +7,7 @@ use App\Models\Concerns\HasKompilasiSalinan;
 use App\Models\Concerns\TracksUser;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Arr;
 
 class SnpKompilasi extends Model
 {
@@ -44,6 +45,18 @@ class SnpKompilasi extends Model
     public function butir()
     {
         return $this->belongsTo(SnpButir::class, 'id_butir_snp', 'id_butir_snp');
+    }
+
+    public function canEditLetter(User $user): bool
+    {
+        return $user->isSuperAdmin()
+            && $this->tahap_kompilasi === 'tanggapan'
+            && $this->status === 'dalam_proses_reviu_dewas';
+    }
+
+    public function letterVersion(): string
+    {
+        return hash('sha256', json_encode(Arr::only($this->getRawOriginal(), self::LETTER_FIELDS), JSON_THROW_ON_ERROR));
     }
 
     public function reviews(): HasMany

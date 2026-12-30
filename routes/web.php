@@ -300,6 +300,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/snp/kompilasi/{butir}', [KompilasiSnpController::class, 'store'])
         ->name('snp.kompilasi.store');
 
+    Route::patch('/snp/kompilasi/{kompilasi}/data-surat', [KompilasiSnpController::class, 'updateSurat'])
+        ->name('snp.kompilasi.surat.update');
+
     Route::post('/snp/kompilasi/{butir}/gambar', [WorkflowImageController::class, 'snpKompilasi'])
         ->middleware('throttle:30,1')->name('snp.kompilasi.images.store');
 

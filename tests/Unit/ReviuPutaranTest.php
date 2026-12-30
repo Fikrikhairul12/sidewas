@@ -101,6 +101,14 @@ test('SNP links the Direksi letter to the review in both older route configurati
         ->and($saved->nomor_surat_reviu)->toBe('RV/ALUR-LAMA')
         ->and($saved->tanggal_surat_reviu->toDateString())->toBe('2026-10-23')
         ->and($saved->perihal_surat)->toBe('Perihal surat hasil reviu');
+
+    $this->get(route('snp.kompilasi.index'))->assertOk()->assertSee('data-edit-compilation-letter', false);
+    $this->patch(route('snp.kompilasi.surat.update', $saved->kompilasiPutaran), [
+        'versi_surat' => $saved->kompilasiPutaran->letterVersion(),
+        'nomor_surat_direksi' => 'DIR/ALUR-LAMA-DIKOREKSI',
+    ])->assertRedirect()->assertSessionHasNoErrors();
+    expect($saved->fresh()->nomorSuratDireksiDariKompilasi())->toBe('DIR/ALUR-LAMA-DIKOREKSI')
+        ->and($saved->kompilasiPutaran->fresh()->tanggal_surat->toDateString())->toBe('2026-10-22');
 })->with([false, true]);
 
 test('both modules compile with zero or partial unit responses and create one linked review only after compilation', function (string $module, int $responseCount) {
@@ -331,7 +339,14 @@ test('the actual compilation and review modals keep toolbar content and post the
     [$user, $butir, $review] = prepareCompilation($module, $number === null ? [] : ['nomor_surat_direksi' => $number]);
     $other = workflowButir($module);
     $pages = [
-        ['kind' => 'kompilasi', 'action' => '/'.$module.'/kompilasi/'.$other->id, 'html' => $this->get(route($module.'.kompilasi.index'))->assertOk()->getContent(), 'letterFields' => $module === 'snp'],
+        [
+            'kind' => 'kompilasi',
+            'action' => '/'.$module.'/kompilasi/'.$other->id,
+            'html' => $this->get(route($module.'.kompilasi.index'))->assertOk()->getContent(),
+            'letterFields' => $module === 'snp',
+            'editLetterAction' => $module === 'snp' ? route('snp.kompilasi.surat.update', $review->kompilasiPutaran, false) : null,
+            'directorNumber' => $number,
+        ],
         ['kind' => 'reviu', 'action' => '/'.$module.'/reviu/'.$review->id, 'html' => $this->get(route($module.'.reviu.index'))->assertOk()->getContent(), 'letterFields' => $module === 'snp', 'directorNumber' => $number],
     ];
     $manifest = json_decode(file_get_contents(public_path('build/manifest.json')), true);

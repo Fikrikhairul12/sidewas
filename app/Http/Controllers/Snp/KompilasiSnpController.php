@@ -11,17 +11,20 @@ use App\Models\LogActivity;
 use App\Models\SnpButir;
 use App\Models\SnpCluster;
 use App\Models\SnpKompilasi;
+use App\Models\SnpRecord;
 use App\Models\SnpReview;
 use App\Models\UnitKerja;
 use App\Models\User;
 use App\Services\ReviuPutaranService;
 use App\Services\SnpButirContent;
 use App\Services\SnpSuratIndex;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 class KompilasiSnpController extends Controller
 {
@@ -348,6 +351,67 @@ class KompilasiSnpController extends Controller
         return redirect()
             ->route('snp.kompilasi.index')
             ->with('success', 'Kompilasi SNP berhasil disimpan dan dikirim ke proses reviu Dewas.');
+    }
+
+    public function updateSurat(Request $request, SnpKompilasi $kompilasi): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user?->isSuperAdmin(), 403);
+        $data = $request->validate(
+            SnpCorrespondenceFields::compilationRules() + ['versi_surat' => ['required', 'string', 'size:64']],
+            [],
+            SnpCorrespondenceFields::COMPILATION_LABELS,
+        );
+
+        $record = $kompilasi->getConnection()->transaction(function () use ($request, $kompilasi, $data, $user): SnpRecord {
+            $butir = $kompilasi->butir;
+            abort_unless($butir !== null, 422, 'Butir SNP untuk kompilasi ini tidak tersedia.');
+            $record = $butir->record()->lockForUpdate()->firstOrFail();
+            $kompilasi = $kompilasi->newQuery()->lockForUpdate()->findOrFail($kompilasi->id);
+            abort_unless($kompilasi->canEditLetter($user), 422, 'Data surat hanya bisa dikoreksi pada Kompilasi Tanggapan yang sudah dikirim ke Reviu.');
+
+            if (! hash_equals($kompilasi->letterVersion(), $data['versi_surat'])) {
+                throw ValidationException::withMessages(['versi_surat' => 'Data surat sudah berubah. Buka kembali Edit Data Surat untuk melihat isian terbaru.']);
+            }
+
+            $old = Arr::only($kompilasi->getRawOriginal(), SnpKompilasi::LETTER_FIELDS);
+            $kompilasi->fill(Arr::only($data, SnpKompilasi::LETTER_FIELDS));
+            if ($kompilasi->isClean()) {
+                return $record;
+            }
+
+            $kompilasi->updated_by = $user->id;
+            $kompilasi->save();
+
+            if ($kompilasi->wasChanged('nomor_surat_direksi')) {
+                $kompilasi->reviews()
+                    ->where('id_butir_snp', $kompilasi->id_butir_snp)
+                    ->where('tahap_review', $kompilasi->tahap_kompilasi)
+                    ->where('tahap_id', $kompilasi->tahap_id)
+                    ->where('putaran_id', $kompilasi->putaran_id)
+                    ->toBase()
+                    ->update(['nomor_surat_direksi' => $kompilasi->nomor_surat_direksi]);
+            }
+
+            LogActivity::create([
+                'user_id' => $user->id,
+                'type_code' => 'snp',
+                'database_name' => 'sidewas_snp',
+                'table_name' => 'tb_kompilasi',
+                'record_key' => $kompilasi->id_butir_snp,
+                'action' => 'koreksi_data_surat_kompilasi',
+                'description' => 'Super Admin mengoreksi data surat Direksi pada kompilasi SNP.',
+                'old_values' => $old,
+                'new_values' => ['kompilasi_id' => $kompilasi->id] + Arr::only($kompilasi->getRawOriginal(), SnpKompilasi::LETTER_FIELDS),
+                'ip_address' => $request->ip(),
+                'user_agent' => $request->userAgent(),
+            ]);
+
+            return $record;
+        });
+
+        return redirect()->route('snp.kompilasi.index', ['keyword' => $record->nomor_surat ?? $record->id_snp])
+            ->with('success', 'Data surat kompilasi berhasil diperbarui.');
     }
 
     public function downloadDokumen(SnpKompilasi $kompilasi)

@@ -210,6 +210,8 @@
                                     @if ($canCompile)
                                         <button type="button" data-kompilasi-putaran @click="openMaterialModal(@js($payload))"
                                             @class(['snp-workflow-button snp-workflow-button--primary snp-kompilasi__action' => $grouped, 'rounded-xl bg-amber-500 px-4 py-2 text-sm font-bold text-white' => ! $grouped])>Kompilasi</button>
+                                    @elseif ($compilation instanceof \App\Models\SnpKompilasi && $compilation->canEditLetter(auth()->user()))
+                                        @include('layouts.snp.partials.edit-compilation-letter-button')
                                     @else
                                         <span @class(['snp-kompilasi__read-only' => $grouped, 'text-xs text-slate-500' => ! $grouped])>Hanya dapat dibaca</span>
                                     @endif
@@ -301,5 +303,8 @@
                 @endif
             </div>
         </div>
+        @if ($module === 'snp' && auth()->user()->isSuperAdmin())
+            @include('layouts.snp.partials.edit-compilation-letter-modal')
+        @endif
     </div>
 </x-app-layout>

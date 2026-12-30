@@ -310,7 +310,9 @@
 
                                 <td class="px-6 py-6 align-top">
                                     <div class="snp-workflow-actions">
-                                        @if ($locked)
+                                        @if ($locked && $kompilasi?->canEditLetter(auth()->user()))
+                                            @include('layouts.snp.partials.edit-compilation-letter-button', ['compilation' => $kompilasi])
+                                        @elseif ($locked)
                                             <button type="button" disabled
                                                 class="snp-workflow-button snp-kompilasi__action">
                                                 Sudah Masuk Reviu
@@ -462,6 +464,9 @@
                     submit-expression="submitting ? 'Mengirim…' : 'Simpan dan Kirim ke Reviu Dewas'" busy-expression="submitting" />
                 </div>
             </div>
+        @endif
+        @if (auth()->user()->isSuperAdmin())
+            @include('layouts.snp.partials.edit-compilation-letter-modal')
         @endif
     </div>
 </x-app-layout>
