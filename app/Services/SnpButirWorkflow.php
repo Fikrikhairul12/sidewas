@@ -18,7 +18,18 @@ class SnpButirWorkflow
 {
     public static function enabled(): bool
     {
-        return DB::connection('mysql_snp')->getSchemaBuilder()->hasColumn('tb_butir_snp', 'tahap_aktif_id');
+        $request = app()->bound('request') ? request() : null;
+        // Console commands also bind a request. Cache only within a routed HTTP request.
+        $attributes = $request?->route() !== null ? $request->attributes : null;
+        $cacheKey = self::class.'.enabled';
+        $enabled = $attributes?->get($cacheKey);
+
+        if ($enabled === null) {
+            $enabled = DB::connection('mysql_snp')->getSchemaBuilder()->hasColumn('tb_butir_snp', 'tahap_aktif_id');
+            $attributes?->set($cacheKey, $enabled);
+        }
+
+        return $enabled;
     }
 
     public static function terminal(?string $status): bool

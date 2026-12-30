@@ -81,6 +81,25 @@ function snpWorkflowDecide(User $actor, SnpReview $review, string $status, array
     ])->assertRedirect()->assertSessionHasNoErrors();
 }
 
+test('halaman SNP hanya mengecek kolom alur butir sekali per permintaan', function (): void {
+    migrateSnpButirWorkflow();
+    [$admin, $record, $butir] = snpWorkflowLetter();
+    snpWorkflowCompile($admin, $butir, $butir->tahapAktif);
+
+    $connection = DB::connection('mysql_snp');
+    $connection->enableQueryLog();
+
+    foreach (['tanggapan', 'kompilasi', 'reviu'] as $page) {
+        $connection->flushQueryLog();
+        $this->actingAs($admin)->get(route('snp.'.$page.'.index'))
+            ->assertOk()->assertSee($record->nomor_surat);
+
+        $schemaChecks = collect($connection->getQueryLog())->filter(fn (array $query): bool => str_contains($query['query'], 'pragma_table_xinfo') && str_contains($query['query'], 'tb_butir_snp'));
+
+        expect($schemaChecks->count())->toBe(1, $page);
+    }
+});
+
 test('SNP menyimpan tiga memo PIC dan mengambil nomor surat Direksi dari kompilasi butir terkait', function (): void {
     migrateSnpButirWorkflow();
     [$admin, $record, $butir] = snpWorkflowLetter();
