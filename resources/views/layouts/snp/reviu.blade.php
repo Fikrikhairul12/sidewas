@@ -101,6 +101,8 @@
                                 $record = $review->butir?->record;
 
                                 $isTanggapan = $review->tahap_review === 'tanggapan';
+                                $nomorDariKompilasi = $review->nomorSuratDireksiDariKompilasi();
+                                $nomorSuratDireksi = $nomorDariKompilasi ?? $review->nomor_surat_direksi;
                                 $isTindakLanjut = $review->tahap_review === 'tindak_lanjut';
 
                                 $kompilasi = $isTanggapan
@@ -173,6 +175,9 @@
                                                     ),
                                                     'hasil_review' => $reviewAktif?->hasil_review,
                                                     'nomor_surat_direksi' => $reviewAktif?->nomor_surat_direksi,
+                                                    'nomor_surat_reviu' => $reviewAktif?->nomor_surat_reviu,
+                                                    'tanggal_surat_reviu' => $reviewAktif?->tanggal_surat_reviu?->format('d/m/Y'),
+                                                    'perihal_surat_reviu' => $reviewAktif?->perihal_surat,
                                                     'review_deliverables' => $reviewAktif?->deliverables,
                                                     'komite' => $reviewAktif?->komite?->kode_komite ?? '-',
                                                     'selesai' => $reviewAktif?->status === 'selesai_tuntas',
@@ -271,7 +276,7 @@
                                             @if ($review->dokumen_memo)
                                                 <a href="{{ route('snp.reviu.dokumen-memo', $review->id) }}"
                                                     class="snp-workflow-link">
-                                                    Download Memo Reviu
+                                                    Memo Reviu (Komite Kepada Ketua Dewas)
                                                 </a>
                                             @endif
                                         </div>
@@ -283,8 +288,15 @@
                                 <td class="px-6 py-6 align-top">
                                     <span class="snp-workflow-mobile-label" aria-hidden="true">Hasil Reviu</span>
                                     <span class="snp-workflow-badge snp-workflow-desktop-status" data-status="{{ $review->status }}">{{ $reviewLabel }}</span>
-                                    @if (filled($review->nomor_surat_direksi))
-                                        <p class="mt-2 text-xs text-slate-600">Nomor Surat dari Direksi {{ $review->nomor_surat_direksi }}</p>
+                                    @if (filled($nomorSuratDireksi))
+                                        <p class="mt-2 text-xs text-slate-600">{{ $isTanggapan ? 'Nomor Surat dari Direksi yang Akan Direviu' : 'Nomor Surat dari Direksi' }} {{ $nomorSuratDireksi }}</p>
+                                    @endif
+                                    @if ($isTanggapan)
+                                        @include('layouts.snp.partials.letter-details', ['details' => [
+                                            'Nomor Surat Reviu' => $review->nomor_surat_reviu,
+                                            'Tanggal Surat Reviu' => $review->tanggal_surat_reviu?->format('d/m/Y'),
+                                            'Perihal Surat' => $review->perihal_surat,
+                                        ]])
                                     @endif
 
                                     <x-snp-workflow-preview :expandable="!$hasReviewDetail" label="hasil reviu">
@@ -317,7 +329,11 @@
                                                     butir_snp: @js($review->butir?->butir_snp),
                                                     tahap_review: @js($review->tahap_review),
                                                     status: @js($review->status),
-                                                    nomor_surat_direksi: @js($review->nomor_surat_direksi ?? ''),
+                                                    nomor_surat_direksi: @js($nomorSuratDireksi ?? ''),
+                                                    nomor_surat_direksi_dari_kompilasi: @js($nomorDariKompilasi !== null),
+                                                    nomor_surat_reviu: @js($review->nomor_surat_reviu ?? ''),
+                                                    tanggal_surat_reviu: @js($review->tanggal_surat_reviu?->toDateString() ?? ''),
+                                                    perihal_surat: @js($review->perihal_surat ?? ''),
                                                     status_pengajuan_tgl: @js($kompilasi?->status_pengajuan_tgl ?? 'pending'),
                                                     hasil_review: @js($review->hasil_review ?? ''),
                                                     record_id: {{ $review->butir?->record?->id ?? 'null' }},
@@ -469,9 +485,26 @@
 
                                     <template x-if="selectedDetailButir.nomor_surat_direksi">
                                         <div class="contents">
-                                            <p class="font-bold text-slate-600">Nomor Surat dari Direksi</p>
+                                            <p class="font-bold text-slate-600" x-text="selectedDetailButir.tahap === 'tanggapan' ? 'Nomor Surat dari Direksi yang Akan Direviu' : 'Nomor Surat dari Direksi'"></p>
                                             <p class="text-slate-700" x-text="selectedDetailButir.nomor_surat_direksi"></p>
                                         </div>
+                                    </template>
+
+                                    <template x-if="selectedDetailButir.nomor_surat_reviu || selectedDetailButir.tanggal_surat_reviu || selectedDetailButir.perihal_surat_reviu">
+                                        <dl class="space-y-2 text-sm">
+                                            <div x-show="selectedDetailButir.nomor_surat_reviu">
+                                                <dt class="font-bold text-slate-600">Nomor Surat Reviu</dt>
+                                                <dd x-text="selectedDetailButir.nomor_surat_reviu"></dd>
+                                            </div>
+                                            <div x-show="selectedDetailButir.tanggal_surat_reviu">
+                                                <dt class="font-bold text-slate-600">Tanggal Surat Reviu</dt>
+                                                <dd x-text="selectedDetailButir.tanggal_surat_reviu"></dd>
+                                            </div>
+                                            <div x-show="selectedDetailButir.perihal_surat_reviu">
+                                                <dt class="font-bold text-slate-600">Perihal Surat</dt>
+                                                <dd x-text="selectedDetailButir.perihal_surat_reviu"></dd>
+                                            </div>
+                                        </dl>
                                     </template>
 
                                     <p class="font-bold text-slate-600">Hasil Reviu</p>
@@ -536,11 +569,7 @@
                     @method('PATCH')
 
                     <div class="grid gap-5">
-                        <div>
-                            <label for="nomor-surat-direksi" class="mb-2 block text-sm font-semibold text-slate-700">Nomor Surat dari Direksi</label>
-                            <input id="nomor-surat-direksi" type="text" name="nomor_surat_direksi" maxlength="255" required
-                                x-model="selectedReview.nomor_surat_direksi" class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
-                        </div>
+                        @include('layouts.snp.partials.review-letter-fields', ['state' => 'selectedReview'])
                         <div>
                             <label class="mb-2 block text-sm font-semibold text-slate-700">
                                 Hasil Reviu
@@ -550,7 +579,6 @@
                                 record-expression="selectedReview?.record_id"
                                 key-expression="openModal ? selectedReview?.id : 'closed'"
                                 upload-url-expression="selectedReview?.image_upload_url" />
-                            <p class="mt-2 text-xs text-slate-500">Cantumkan nomor surat reviu Dewas, tanggal, dan isi hasil reviu.</p>
                         </div>
 
                         <div>
@@ -577,7 +605,7 @@
 
                         <div>
                             <label class="mb-2 block text-sm font-semibold text-slate-700">
-                                Dokumen Memo Reviu
+                                Memo Reviu (Komite Kepada Ketua Dewas)
                             </label>
 
                             <input type="file" name="dokumen_memo"

@@ -495,7 +495,7 @@ test('R2 browser menampilkan tombol unit yang benar dan edit hanya melalui Detai
     $this->actingAs($f['a']);
     $initialRoute = route($module.'.tanggapan.index');
     $tlRoute = route($module.'.tindak-lanjut.index');
-    $payload = stageUnitPayload($f, $f['picA']);
+    $payload = stageUnitPayload($f, $f['picA']) + ($module === 'snp' ? ['perihal_memo' => 'Perihal memo unit A'] : []);
     $dates = array_intersect_key($payload, array_flip(['tanggal_surat_direksi', 'batas_waktu'])) ?: null;
     $pages = [['mode' => 'pending', 'canCreate' => true, 'canEdit' => false, 'butirId' => $f['butir']->id, 'picId' => $f['picA'],
         'stageId' => $f['butir']->record->fresh()->tahapanProses->firstWhere('nomor_putaran', 0)?->id,
@@ -504,7 +504,8 @@ test('R2 browser menampilkan tombol unit yang benar dan edit hanya melalui Detai
     $responseClass = $module === 'snp' ? SnpTanggapan::class : DjsnTanggapan::class;
     $source = $responseClass::firstOrFail();
     $pages[] = ['mode' => 'answered', 'canCreate' => false, 'canEdit' => true, 'content' => 'Jawaban unit A',
-        'editPath' => '/'.$module.'/tanggapan/'.$source->id, 'responseDates' => $dates, 'html' => $this->get($initialRoute)->assertOk()->getContent()];
+        'editPath' => '/'.$module.'/tanggapan/'.$source->id, 'responseDates' => $dates,
+        'memoSubject' => $payload['perihal_memo'] ?? null, 'html' => $this->get($initialRoute)->assertOk()->getContent()];
     $deadline = now('Asia/Jakarta')->addDays(14);
     $stage1 = stageUnitOpenFollowUp($f, 1, [
         'mulai_at' => now(), 'jatuh_tempo' => $deadline->toDateString(), 'tanggal_ditetapkan_at' => now(),

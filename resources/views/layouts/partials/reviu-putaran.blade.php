@@ -52,9 +52,11 @@
                             @php
                                 $materials = $previewBahan[$review->id];
                                 $perButir = $module === 'snp' && \App\Services\SnpButirWorkflow::enabled();
-                                $nomorSuratDireksi = $perButir
+                                $nomorDariKompilasi = $module === 'snp' ? $review->nomorSuratDireksiDariKompilasi() : null;
+                                $nomorSuratDireksi = $nomorDariKompilasi ?? ($perButir
                                     ? app(\App\Services\SnpButirWorkflow::class)->reviewLetterNumber($review)
-                                    : ($module === 'snp' ? $review->nomor_surat_direksi : null);
+                                    : ($module === 'snp' ? $review->nomor_surat_direksi : null));
+                                $isInitialSnp = $module === 'snp' && $review->tahap_review === 'tanggapan';
                                 $correction = $perButir ? app(\App\Services\SnpReviewCorrection::class) : null;
                                 $canCorrect = $correction?->canCorrect(auth()->user(), $review) ?? false;
                                 $canReview = $workflow->canReview(auth()->user(), $review);
@@ -73,7 +75,14 @@
                                     'butir_id' => $review->{'id_butir_'.$module}, 'butir' => $butirContent,
                                     'round_label' => $roundLabel, 'record_id' => $review->butir?->record?->id,
                                     'status' => $review->status, 'hasil_review' => $review->hasil_review ?? '', 'deliverables' => $review->deliverables ?? '',
+                                    'tahap_review' => $review->tahap_review,
                                     'nomor_surat_direksi' => $nomorSuratDireksi ?? '',
+                                    'nomor_surat_direksi_dari_kompilasi' => $nomorDariKompilasi !== null,
+                                    ...($isInitialSnp ? [
+                                        'nomor_surat_reviu' => $review->nomor_surat_reviu ?? '',
+                                        'tanggal_surat_reviu' => $review->tanggal_surat_reviu?->toDateString() ?? '',
+                                        'perihal_surat' => $review->perihal_surat ?? '',
+                                    ] : []),
                                     'tanggal_reviu' => $module === 'snp' ? $review->tanggal_reviu?->toDateString() : null,
                                     'compilation' => $materials['compilation']['content'] ?? '', 'compilation_deliverables' => $materials['compilation']['deliverables'] ?? '',
                                     'ubah_tgl' => $compilation?->ubah_tgl?->format('d/m/Y'),
@@ -171,7 +180,14 @@
                                     <p @class(['snp-workflow-badge snp-workflow-desktop-status' => $grouped, 'font-semibold text-blue-700' => ! $grouped])
                                         @if ($grouped) data-status="{{ $review->status }}" @endif>{{ $reviewLabel }}</p>
                                     @if (filled($nomorSuratDireksi))
-                                        <p class="mt-2 text-xs text-slate-600">Nomor Surat dari Direksi {{ $nomorSuratDireksi }}</p>
+                                        <p class="mt-2 text-xs text-slate-600">{{ $isInitialSnp ? 'Nomor Surat dari Direksi yang Akan Direviu' : 'Nomor Surat dari Direksi' }} {{ $nomorSuratDireksi }}</p>
+                                    @endif
+                                    @if ($isInitialSnp)
+                                        @include('layouts.snp.partials.letter-details', ['details' => [
+                                            'Nomor Surat Reviu' => $review->nomor_surat_reviu,
+                                            'Tanggal Surat Reviu' => $review->tanggal_surat_reviu?->format('d/m/Y'),
+                                            'Perihal Surat' => $review->perihal_surat,
+                                        ]])
                                     @endif
                                     @if ($revised && (!$perButir || $review->status === \App\Enums\ReviuStatus::TindakLanjutBelumSesuai->value))
                                         @php($penetapan = $review->riwayatTanggal->where('jenis', 'penetapan_tindak_lanjut'))
@@ -194,7 +210,7 @@
                                         <a href="{{ route($module.'.reviu.hasil-dokumen', $review) }}" class="mt-3 inline-block text-blue-700 underline">Dokumen Hasil Reviu</a>
                                     @endif
                                     @if ($module === 'snp' && $review->dokumen_memo && auth()->user()->canReviewSnpByKomite($review->komite_id))
-                                        <a href="{{ route('snp.reviu.dokumen-memo', $review) }}" class="mt-3 inline-block text-blue-700 underline">Dokumen Memo Reviu</a>
+                                        <a href="{{ route('snp.reviu.dokumen-memo', $review) }}" class="mt-3 inline-block text-blue-700 underline">Memo Reviu (Komite Kepada Ketua Dewas)</a>
                                     @endif
                                 </td>
                                 <td class="px-6 py-5 align-top">
@@ -247,9 +263,9 @@
                     @endif
                     <x-butir-preview class="mb-5" content-expression="selected.butir" id-expression="selected.butir_id" />
                     @if ($module === 'snp')
-                        <label for="nomor-surat-direksi" class="mb-2 block text-sm font-semibold">Nomor Surat dari Direksi</label>
-                        <input id="nomor-surat-direksi" type="text" name="nomor_surat_direksi" maxlength="255" required
-                            x-model="selected.nomor_surat_direksi" class="mb-5 w-full rounded-xl border-slate-300">
+                        <div class="mb-5">
+                            @include('layouts.snp.partials.review-letter-fields', ['state' => 'selected'])
+                        </div>
                     @endif
                     <label class="mb-2 block text-sm font-semibold">Hasil Reviu</label>
                     <x-snp-butir-editor name="hasil_review" label="Hasil Reviu" :module="$module"
@@ -258,7 +274,7 @@
                         allow-empty-expression="selected.is_correction && !selected.has_review_result" />
                     <label class="mb-2 mt-5 block text-sm font-semibold">Deliverables Reviu</label>
                     <textarea name="deliverables" rows="3" x-model="selected.deliverables" class="w-full rounded-xl border-slate-300"></textarea>
-                    @foreach ($module === 'snp' ? ['dokumen' => 'Dokumen Reviu', 'dokumen_memo' => 'Memo Reviu'] : ['dokumen' => 'Dokumen Reviu'] as $field => $label)
+                    @foreach ($module === 'snp' ? ['dokumen' => 'Dokumen Reviu', 'dokumen_memo' => 'Memo Reviu (Komite Kepada Ketua Dewas)'] : ['dokumen' => 'Dokumen Reviu'] as $field => $label)
                         <label for="reviu-{{ $field }}" class="mb-2 mt-5 block text-sm font-semibold">{{ $label }}</label>
                         @if ($module === 'snp')
                             <template x-if="selected.is_correction && selected.attachments[@js($field)]">

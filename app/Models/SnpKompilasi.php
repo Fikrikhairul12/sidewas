@@ -14,6 +14,8 @@ class SnpKompilasi extends Model
     use HasKompilasiSalinan;
     use TracksUser;
 
+    public const LETTER_FIELDS = ['nomor_surat_direksi', 'tanggal_surat', 'perihal_surat'];
+
     protected $connection = 'mysql_snp';
 
     protected $table = 'tb_kompilasi';
@@ -24,6 +26,7 @@ class SnpKompilasi extends Model
         'putaran_tl',
         'tahap_kompilasi',
         'hasil_kompilasi',
+        ...self::LETTER_FIELDS,
         'deliverables',
         'dokumen',
         'ubah_tgl',
@@ -35,6 +38,7 @@ class SnpKompilasi extends Model
 
     protected $casts = [
         'ubah_tgl' => 'date',
+        'tanggal_surat' => 'date',
     ];
 
     public function butir()

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Snp;
 use App\Enums\TahapProses;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\IsianUnitTahapController;
+use App\Http\Requests\SnpCorrespondenceFields;
 use App\Models\Direktorat;
 use App\Models\Komite;
 use App\Models\SnpButir;
@@ -179,8 +180,11 @@ class TanggapanSnpController extends Controller
             'putaran_id' => ['nullable', 'integer'],
             'tanggapan' => ['required', 'string'],
             'deliverables' => ['required', 'string'],
+            'nomor_surat_direksi' => ['nullable', 'string', 'max:255'],
+            'tanggal_surat_direksi' => ['nullable', 'date_format:Y-m-d'],
+            'perihal_memo' => ['nullable', 'string', 'max:255'],
             'dokumen' => ['nullable', 'file', 'mimes:pdf,doc,docx,xls,xlsx,png,jpg,jpeg', 'max:5120'],
-        ]);
+        ], [], SnpCorrespondenceFields::MEMO_LABELS);
         app(TanggapanUnitService::class)->create($butir, $user, $validated, $request);
 
         return redirect()->route('snp.tanggapan.index')->with('success', 'Tanggapan SNP berhasil disimpan.');
@@ -196,8 +200,11 @@ class TanggapanSnpController extends Controller
         $validated = $request->validate([
             'tanggapan' => ['required', 'string'],
             'deliverables' => ['required', 'string'],
+            'nomor_surat_direksi' => ['nullable', 'string', 'max:255'],
+            'tanggal_surat_direksi' => ['nullable', 'date_format:Y-m-d'],
+            'perihal_memo' => ['nullable', 'string', 'max:255'],
             'dokumen' => ['nullable', 'file', 'mimes:pdf,doc,docx,xls,xlsx,png,jpg,jpeg', 'max:5120'],
-        ]);
+        ], [], SnpCorrespondenceFields::MEMO_LABELS);
         app(TanggapanUnitService::class)->update($tanggapan, $user, $validated, $request);
 
         return redirect()->route('snp.tanggapan.index')->with('success', 'Tanggapan SNP berhasil diperbarui.');

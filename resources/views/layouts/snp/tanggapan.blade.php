@@ -309,13 +309,15 @@
                             </p>
                         </div>
 
+                        @include('layouts.snp.partials.memo-fields')
+
                         <div>
                             <label class="mb-2 block text-sm font-semibold text-slate-700">
                                 Tanggapan SNP
                             </label>
                             <textarea name="tanggapan" rows="4" required
                                 class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                                placeholder="Nomor memo tanggapan (ME/XXXX/MMYYYY)&#10;Tanggal (DD-MM-YYYY)&#10;&#10;Isi tanggapan...">{{ old('tanggapan') }}</textarea>
+                                placeholder="Isi tanggapan...">{{ old('tanggapan') }}</textarea>
                         </div>
 
                         <div>

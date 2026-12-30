@@ -13,6 +13,7 @@ use App\Models\SuratTahap;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -106,6 +107,8 @@ class KompilasiTahapService
                     'deliverables' => $data['deliverables'] ?? null, 'dokumen' => $upload ?? $compilation->dokumen,
                     'ubah_tgl' => $data['ubah_tgl'] ?? null, 'status_pengajuan_tgl' => empty($data['ubah_tgl']) ? null : 'pending',
                     'alasan_pengajuan_tgl' => $data['alasan_pengajuan_tgl'] ?? null,
+                    ...($compilation instanceof SnpKompilasi && $stage->tahap_proses === TahapProses::TanggapanAwal
+                        ? Arr::only($data, SnpKompilasi::LETTER_FIELDS) : []),
                     'status' => 'dalam_proses_reviu_dewas', 'status_bahan' => 'menyiapkan_salinan',
                     'created_by' => $compilation->created_by ?? $user->id, 'updated_by' => $user->id,
                 ])->save();
@@ -125,6 +128,9 @@ class KompilasiTahapService
                     'kompilasi_id' => $compilation->id, 'komite_id' => $butir->butirPics->firstWhere('jenis_pic', 'komite')?->komite_id,
                     'status' => ReviuStatus::BelumDitanggapi->value, 'created_by' => $user->id, 'updated_by' => $user->id,
                 ]);
+                if ($compilation instanceof SnpKompilasi && filled($compilation->nomor_surat_direksi)) {
+                    $review->nomor_surat_direksi = $compilation->nomor_surat_direksi;
+                }
                 if ($review->getConnection()->getSchemaBuilder()->hasColumn($review->getTable(), 'putaran_tl')) {
                     $review->setAttribute('putaran_tl', max(1, $stage->nomor_putaran));
                 }

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\TahapProses;
+use App\Http\Requests\SnpCorrespondenceFields;
 use App\Models\Direktorat;
 use App\Models\DjsnButir;
 use App\Models\Komite;
@@ -23,9 +24,8 @@ use Illuminate\View\View;
 
 class IsianUnitTahapController extends Controller
 {
-    private const ISIAN_ATTRIBUTES = [
+    private const INPUT_LABELS = [
         'nomor_surat_direksi' => 'Nomor Surat dari Direksi',
-        'tanggal_surat_direksi' => 'Tanggal Surat dari Direksi',
         'batas_waktu' => 'Batas Waktu',
     ];
 
@@ -135,10 +135,14 @@ class IsianUnitTahapController extends Controller
             $rules['nomor_surat_direksi'] = ['required', 'string', 'max:255'];
             if ($type === TahapProses::TanggapanAwal) {
                 $rules['tanggal_surat_direksi'] = ['required', 'date_format:Y-m-d'];
+                $rules['perihal_memo'] = ['nullable', 'string', 'max:255'];
                 $rules['batas_waktu'] = ['required', 'date_format:Y-m-d'];
             }
         }
-        $data = $request->validate($rules, [], self::ISIAN_ATTRIBUTES);
+        $labels = $module === 'snp' && $type === TahapProses::TanggapanAwal
+            ? SnpCorrespondenceFields::MEMO_LABELS + self::INPUT_LABELS
+            : self::INPUT_LABELS;
+        $data = $request->validate($rules, [], $labels);
         $class = $module === 'snp' ? SnpButir::class : DjsnButir::class;
         $butir ??= $class::findOrFail($data['butir_id']);
         app(IsianUnitTahapService::class)->create($butir, $request->user(), $type, $data, $request);
@@ -157,10 +161,14 @@ class IsianUnitTahapController extends Controller
             $rules['nomor_surat_direksi'] = ['sometimes', filled($source->nomor_surat_direksi) ? 'required' : 'nullable', 'string', 'max:255'];
             if ($source instanceof SnpTanggapan && $type === TahapProses::TanggapanAwal) {
                 $rules['tanggal_surat_direksi'] = ['sometimes', $source->tanggal_surat_direksi ? 'required' : 'nullable', 'date_format:Y-m-d'];
+                $rules['perihal_memo'] = ['nullable', 'string', 'max:255'];
                 $rules['batas_waktu'] = ['sometimes', $source->batas_waktu ? 'required' : 'nullable', 'date_format:Y-m-d'];
             }
         }
-        $data = $request->validate($rules, [], self::ISIAN_ATTRIBUTES);
+        $labels = $module === 'snp' && $type === TahapProses::TanggapanAwal
+            ? SnpCorrespondenceFields::MEMO_LABELS + self::INPUT_LABELS
+            : self::INPUT_LABELS;
+        $data = $request->validate($rules, [], $labels);
         app(IsianUnitTahapService::class)->update($source, $request->user(), $data, $request);
 
         return redirect()->route($module.($type === TahapProses::TanggapanAwal ? '.tanggapan.index' : '.tindak-lanjut.index'))->with('success', 'Isian berhasil diperbarui melalui Detail.');

@@ -7,6 +7,8 @@ use App\Models\DjsnKompilasi;
 use App\Models\DjsnReview;
 use App\Models\SnpKompilasi;
 use App\Models\SnpReview;
+use App\Models\SnpTanggapan;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -127,6 +129,9 @@ class KompilasiBahanReader
                         'unit_id' => $material->unit_kerja_id, 'unit' => $copy['unit']['nama'] ?? 'Unit #'.$material->unit_kerja_id,
                         'unit_code' => $copy['unit']['kode'] ?? null, 'late_at_submission' => $this->date(data_get($copy, 'keterlambatan.ditandai_at')),
                         'deadline_at_submission' => data_get($copy, 'keterlambatan.batas_saat_pengisian'),
+                        ...($kind === 'Tanggapan' && $compilation instanceof SnpKompilasi ? [
+                            'memo' => Arr::only((array) data_get($copy, 'sumber.data_asal'), SnpTanggapan::MEMO_FIELDS),
+                        ] : []),
                     ];
             })->values();
         $result = $this->entry($compilation->id, 'Kompilasi '.$label, 'hasil_kompilasi', $context['kompilasi']['isi'],
@@ -157,6 +162,7 @@ class KompilasiBahanReader
             'author' => $entry['author'], 'date' => $entry['created_at']?->format('d/m/Y H:i') ?? '-',
             'content' => $entry['content'], 'deliverables' => $entry['deliverables'], 'documents' => $entry['documents']->all(),
             'after_close' => false,
+            ...Arr::only($entry, ['memo']),
         ] + $identity;
 
         return $identity + [

@@ -23,6 +23,9 @@
                     <x-rich-content content-expression="previewResponse.content" />
                     <p class="mt-3 whitespace-pre-line break-words text-sm text-slate-600" x-text="'Deliverables: ' + (previewResponse.deliverables || '-')"></p>
                 </div>
+                @if ($module === 'snp')
+                    @include('layouts.snp.partials.memo-details', ['memo' => 'previewResponse?.memo'])
+                @endif
             </article>
         </template>
         <p data-preview-empty x-show="previewResponses.length === 0" class="mt-3 rounded-lg bg-white p-4 text-sm text-slate-500">

@@ -24,12 +24,12 @@ beforeEach(function () {
     Storage::fake('public');
 });
 
-function prepareCompilation(string $module): array
+function prepareCompilation(string $module, array $extra = []): array
 {
     $actor = workflowUser('super_admin');
     test()->actingAs($actor);
     $butir = workflowButir($module);
-    test()->post(route($module.'.kompilasi.store', $butir), [
+    test()->post(route($module.'.kompilasi.store', $butir), $extra + [
         'tahap_kompilasi' => 'tanggapan', 'hasil_kompilasi' => 'Kompilasi sumber',
         'dokumen' => UploadedFile::fake()->create('sumber.pdf', 1, 'application/pdf'),
     ])->assertRedirect()->assertSessionHasNoErrors();
@@ -73,9 +73,35 @@ test('the legacy SNP review form requires and stores the Direksi letter number f
         ->assertRedirect($index)->assertSessionHasErrors('nomor_surat_direksi');
     $this->get($index)->assertOk()
         ->assertSee('name="nomor_surat_direksi" maxlength="255" required', false)
-        ->assertSee('Nomor Surat dari Direksi DIR/UJI')
-        ->assertSee(trans('validation.required', ['attribute' => 'Nomor Surat dari Direksi']));
+        ->assertSee('Nomor Surat dari Direksi yang Akan Direviu DIR/UJI')
+        ->assertSee(trans('validation.required', ['attribute' => 'Nomor Surat dari Direksi yang Akan Direviu']));
 });
+
+test('SNP links the Direksi letter to the review in both older route configurations', function (bool $useRounds): void {
+    config(['sidewas.reviu_putaran_enabled' => $useRounds, 'sidewas.alur_revisi_enabled' => false]);
+    [$actor, $butir, $review] = prepareCompilation('snp', [
+        'nomor_surat_direksi' => 'DIR/ALUR-LAMA',
+        'tanggal_surat' => '2026-10-22',
+        'perihal_surat' => 'Kompilasi tanggapan SNP',
+    ]);
+
+    expect($review->kompilasiPutaran->perihal_surat)->toBe('Kompilasi tanggapan SNP')
+        ->and($review->nomorSuratDireksiDariKompilasi())->toBe('DIR/ALUR-LAMA');
+    $this->get(route('snp.reviu.index'))->assertOk()->assertSee('Nomor Surat dari Direksi yang Akan Direviu DIR/ALUR-LAMA');
+    $this->patchJson(route('snp.reviu.update', $review), [
+        'status' => 'belum_ditanggapi',
+        'hasil_review' => 'Hasil reviu komite',
+        'nomor_surat_reviu' => 'RV/ALUR-LAMA',
+        'tanggal_surat_reviu' => '2026-10-23',
+        'perihal_surat' => 'Perihal surat hasil reviu',
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    $saved = $review->fresh();
+    expect($saved->nomor_surat_direksi)->toBe('DIR/ALUR-LAMA')
+        ->and($saved->nomor_surat_reviu)->toBe('RV/ALUR-LAMA')
+        ->and($saved->tanggal_surat_reviu->toDateString())->toBe('2026-10-23')
+        ->and($saved->perihal_surat)->toBe('Perihal surat hasil reviu');
+})->with([false, true]);
 
 test('both modules compile with zero or partial unit responses and create one linked review only after compilation', function (string $module, int $responseCount) {
     $actor = workflowUser('super_admin');
@@ -301,11 +327,12 @@ test('inactive roles or committees and search filters cannot bypass review autho
 })->with(['snp', 'djsn']);
 
 test('the actual compilation and review modals keep toolbar content and post the correct form', function (string $module) {
-    [$user, $butir, $review] = prepareCompilation($module);
+    $number = $module === 'snp' ? 'DIR/TERKOMPILASI' : null;
+    [$user, $butir, $review] = prepareCompilation($module, $number === null ? [] : ['nomor_surat_direksi' => $number]);
     $other = workflowButir($module);
     $pages = [
-        ['kind' => 'kompilasi', 'action' => '/'.$module.'/kompilasi/'.$other->id, 'html' => $this->get(route($module.'.kompilasi.index'))->assertOk()->getContent()],
-        ['kind' => 'reviu', 'action' => '/'.$module.'/reviu/'.$review->id, 'html' => $this->get(route($module.'.reviu.index'))->assertOk()->getContent()],
+        ['kind' => 'kompilasi', 'action' => '/'.$module.'/kompilasi/'.$other->id, 'html' => $this->get(route($module.'.kompilasi.index'))->assertOk()->getContent(), 'letterFields' => $module === 'snp'],
+        ['kind' => 'reviu', 'action' => '/'.$module.'/reviu/'.$review->id, 'html' => $this->get(route($module.'.reviu.index'))->assertOk()->getContent(), 'letterFields' => $module === 'snp', 'directorNumber' => $number],
     ];
     $manifest = json_decode(file_get_contents(public_path('build/manifest.json')), true);
     $process = new Process(['node', base_path('tests/Unit/ReviuPutaran.browser.mjs')], base_path());

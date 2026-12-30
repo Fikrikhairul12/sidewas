@@ -14,6 +14,7 @@ use App\Models\SuratPutaran;
 use App\Models\SuratTahap;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use LogicException;
@@ -153,11 +154,9 @@ class ReviuTahapService
                     'hasil_review' => app(SnpButirContent::class)->normalize($data['hasil_review'], $butir->record->id, $this->inputs->module($review), 'hasil_review', 'Hasil reviu'),
                     'deliverables' => $data['deliverables'] ?? null, 'status' => $status->value, 'updated_by' => $user->id,
                 ]);
-                if ($review instanceof SnpReview && isset($data['nomor_surat_direksi'])) {
-                    $review->nomor_surat_direksi = $data['nomor_surat_direksi'];
-                }
-                if ($review instanceof SnpReview && isset($data['tanggal_reviu'])) {
-                    $review->tanggal_reviu = $data['tanggal_reviu'];
+                if ($review instanceof SnpReview) {
+                    $data = $review->withCompilationLetterNumber($data);
+                    $review->fill(Arr::only($data, [...SnpReview::LETTER_FIELDS, 'nomor_surat_direksi', 'tanggal_reviu']));
                 }
                 foreach ($this->inputs->module($review) === 'snp' ? ['dokumen', 'dokumen_memo'] : ['dokumen'] as $field) {
                     if ($request->hasFile($field)) {

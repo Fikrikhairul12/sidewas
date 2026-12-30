@@ -7,6 +7,7 @@ use App\Models\DjsnButir;
 use App\Models\DjsnReview;
 use App\Models\SnpButir;
 use App\Models\SnpReview;
+use App\Models\SnpTanggapan;
 use App\Models\SuratPutaran;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
@@ -130,6 +131,11 @@ class ReviuBahanPreviewService
             'author' => $row->creator?->name ?? 'Pengisi tidak tercatat (data lama)',
             'date' => $row->created_at?->format('d/m/Y H:i') ?? '-',
             'content' => $row->getTable() === 'tb_tindak_lanjut' ? $row->tindak_lanjut : $row->tanggapan, 'deliverables' => $row->deliverables,
+            ...($row instanceof SnpTanggapan ? ['memo' => [
+                'nomor_surat_direksi' => $row->nomor_surat_direksi,
+                'tanggal_surat_direksi' => $row->tanggal_surat_direksi?->toDateString(),
+                'perihal_memo' => $row->perihal_memo,
+            ]] : []),
             'after_close' => $row->submitted_after_close_at !== null,
             'after_close_at' => $row->submitted_after_close_at?->format('d/m/Y H:i'),
             'butir_id' => $context['butir_id'], 'round_label' => $context['round_label'],

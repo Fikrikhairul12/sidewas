@@ -258,6 +258,13 @@
                                         {{ $statusLabel }}
                                     </span>
 
+                                    @if ($item->tahap === 'tanggapan')
+                                        @include('layouts.snp.partials.letter-details', ['details' => [
+                                            'Nomor Surat Dari Direksi' => $kompilasi?->nomor_surat_direksi,
+                                            'Tanggal Surat' => $kompilasi?->tanggal_surat?->format('d/m/Y'),
+                                            'Perihal Surat' => $kompilasi?->perihal_surat,
+                                        ]])
+                                    @endif
                                     @if ($kompilasi?->hasil_kompilasi || $kompilasi?->deliverables)
                                         <x-snp-workflow-preview :expandable="!$canOpenCompilation" label="hasil kompilasi">
                                             @if ($kompilasi->hasil_kompilasi)
@@ -325,6 +332,9 @@
                                                     record_id: {{ $butir->record?->id ?? 'null' }},
                                                     image_upload_url: @js(route('snp.kompilasi.images.store', ['butir' => $butir->id, 'tahap_kompilasi' => $item->tahap, 'putaran_tl' => $item->putaran_tl ?? 1], false)),
                                                     deliverables: @js($kompilasi?->deliverables ?? ''),
+                                                    nomor_surat_direksi: @js($kompilasi?->nomor_surat_direksi ?? ''),
+                                                    tanggal_surat: @js($kompilasi?->tanggal_surat?->toDateString() ?? ''),
+                                                    perihal_surat: @js($kompilasi?->perihal_surat ?? ''),
                                                     ubah_tgl: @js($kompilasi?->ubah_tgl ? \Carbon\Carbon::parse($kompilasi->ubah_tgl)->format('Y-m-d') : ''),
                                                 }; openModal = true"
                                                 class="snp-workflow-button snp-workflow-button--primary snp-kompilasi__action">
@@ -382,6 +392,16 @@
                     <input type="hidden" name="tahap_kompilasi" :value="selectedItem?.tahap">
 
                     <input type="hidden" name="putaran_tl" :value="selectedItem?.putaran_tl ?? 1">
+
+                    <template x-if="selectedItem?.tahap === 'tanggapan'">
+                        <div class="mb-5">
+                            @include('layouts.snp.partials.letter-fields', [
+                                'state' => 'selectedItem',
+                                'numberField' => 'nomor_surat_direksi', 'numberLabel' => 'Nomor Surat Dari Direksi',
+                                'dateField' => 'tanggal_surat', 'dateLabel' => 'Tanggal Surat',
+                            ])
+                        </div>
+                    </template>
 
                     <div class="grid gap-5">
                         <div>

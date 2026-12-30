@@ -14,6 +14,8 @@ class SnpTanggapan extends Model
     use SyncsSuratAwalStatus;
     use TracksUser;
 
+    public const MEMO_FIELDS = ['nomor_surat_direksi', 'tanggal_surat_direksi', 'perihal_memo'];
+
     protected $connection = 'mysql_snp';
 
     protected $table = 'tb_tanggapan';
@@ -27,6 +29,7 @@ class SnpTanggapan extends Model
         'tanggapan',
         'nomor_surat_direksi',
         'tanggal_surat_direksi',
+        'perihal_memo',
         'batas_waktu',
         'deliverables',
         'dokumen',

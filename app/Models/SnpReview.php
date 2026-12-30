@@ -20,6 +20,8 @@ class SnpReview extends Model
         ReviuStatus::TidakDapatDitindaklanjuti->value,
     ];
 
+    public const LETTER_FIELDS = ['nomor_surat_reviu', 'tanggal_surat_reviu', 'perihal_surat'];
+
     protected $connection = 'mysql_snp';
 
     protected $table = 'tb_review';
@@ -35,6 +37,7 @@ class SnpReview extends Model
         'komite_id',
         'hasil_review',
         'nomor_surat_direksi',
+        ...self::LETTER_FIELDS,
         'deliverables',
         'dokumen',
         'dokumen_memo',
@@ -46,7 +49,7 @@ class SnpReview extends Model
 
     protected function casts(): array
     {
-        return ['tanggal_reviu' => 'date'];
+        return ['tanggal_reviu' => 'date', 'tanggal_surat_reviu' => 'date'];
     }
 
     public function butir()
@@ -57,6 +60,36 @@ class SnpReview extends Model
     public function kompilasiPutaran(): BelongsTo
     {
         return $this->belongsTo(SnpKompilasi::class, 'kompilasi_id');
+    }
+
+    public function nomorSuratDireksiDariKompilasi(): ?string
+    {
+        if ($this->tahap_review !== 'tanggapan' || $this->kompilasi_id === null) {
+            return null;
+        }
+
+        $compilation = $this->kompilasiPutaran;
+
+        return $compilation !== null
+            && $compilation->id_butir_snp === $this->id_butir_snp
+            && $compilation->tahap_kompilasi === $this->tahap_review
+            && (int) $compilation->putaran_id === (int) $this->putaran_id
+            && (int) $compilation->tahap_id === (int) $this->tahap_id
+            && filled($compilation->nomor_surat_direksi) ? $compilation->nomor_surat_direksi : null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function withCompilationLetterNumber(array $data): array
+    {
+        $number = $this->nomorSuratDireksiDariKompilasi();
+        if ($number !== null) {
+            $data['nomor_surat_direksi'] = $number;
+        }
+
+        return $data;
     }
 
     public function tanggapan()

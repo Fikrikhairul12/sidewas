@@ -90,12 +90,26 @@ try {
         await page.type(`${form} textarea[name="deliverables"]`, 'Teks <literal>', { delay: 10 });
         const field = data.kind === 'kompilasi' ? 'hasil_kompilasi' : 'hasil_review';
         await page.waitForFunction((selector, name) => document.querySelector(`${selector} input[name="${name}"]`).value.includes('<strong>'), {}, form, field);
+        if (data.letterFields) {
+            const numberName = data.kind === 'kompilasi' ? 'nomor_surat_direksi' : 'nomor_surat_reviu';
+            const dateName = data.kind === 'kompilasi' ? 'tanggal_surat' : 'tanggal_surat_reviu';
+            await page.type(form + ' input[name="' + numberName + '"]', 'NO/SURAT/01');
+            await page.type(form + ' input[name="perihal_surat"]', 'Perihal surat dari formulir');
+            await page.$eval(form + ' input[name="' + dateName + '"]', input => {
+                input.value = '2026-10-24';
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+            });
+        }
         if (data.kind === 'reviu') {
             assert.deepEqual(await page.$$eval('#status-reviu option', nodes => nodes.map(node => node.value)), fixture.statuses);
             assert.equal(await page.$eval('#status-reviu', node => node.disabled), false);
             assert.equal(await page.$eval(form + ' input[name="dokumen"]', node => node.disabled), false);
             const numberSelector = form + ' input[name="nomor_surat_direksi"]';
-            if (data.action.startsWith('/snp/')) {
+            if (data.directorNumber) {
+                const number = await page.waitForSelector(numberSelector, { visible: true });
+                assert.equal(await number.evaluate(input => input.readOnly), true);
+                assert.equal(await number.evaluate(input => input.value), data.directorNumber);
+            } else if (data.action.startsWith('/snp/')) {
                 for (const status of fixture.statuses) {
                     await page.select('#status-reviu', status);
                     const number = await page.waitForSelector(numberSelector, { visible: true });
@@ -126,6 +140,13 @@ try {
         assert.ok(posted[field].includes('<strong>'));
         assert.equal(posted.deliverables, 'Teks <literal>');
         if (hasCompilationLoading) assert.deepEqual(loading, { disabled: true, label: 'Mengirim…', busy: 'true' });
+        if (data.letterFields) {
+            const numberName = data.kind === 'kompilasi' ? 'nomor_surat_direksi' : 'nomor_surat_reviu';
+            const dateName = data.kind === 'kompilasi' ? 'tanggal_surat' : 'tanggal_surat_reviu';
+            assert.equal(posted[numberName], 'NO/SURAT/01');
+            assert.equal(posted[dateName], '2026-10-24');
+            assert.equal(posted.perihal_surat, 'Perihal surat dari formulir');
+        }
         if (data.kind === 'kompilasi') {
             assert.equal(posted.tahap_kompilasi, data.stageType ?? 'tanggapan');
             if (data.stageId !== undefined) assert.equal(posted.tahap_id, String(data.stageId ?? ''));
@@ -133,7 +154,7 @@ try {
         }
         else {
             assert.equal(posted.status, 'tindak_lanjut_belum_sesuai');
-            assert.equal(posted.nomor_surat_direksi, data.action.startsWith('/snp/') ? 'DIR/UJI' : undefined);
+            assert.equal(posted.nomor_surat_direksi, data.directorNumber ?? (data.action.startsWith('/snp/') ? 'DIR/UJI' : undefined));
         }
         assert.deepEqual(errors, [], 'The modal and toolbar must run without Alpine errors');
         if (fixture.screenshot && data.kind === 'reviu') await page.screenshot({ path: fixture.screenshot });

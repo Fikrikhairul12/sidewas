@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\ReviuStatus;
+use App\Http\Requests\SnpCorrespondenceFields;
 use App\Models\Direktorat;
 use App\Models\DjsnCluster;
 use App\Models\DjsnKompilasi;
@@ -91,7 +92,8 @@ class ReviuPutaranController extends Controller
             'dokumen' => ['nullable', 'file', 'mimes:pdf,doc,docx,xls,xlsx,png,jpg,jpeg', 'max:5120'],
             'ubah_tgl' => ['nullable', 'date'],
             'alasan_pengajuan_tgl' => ['nullable', 'string', 'max:2000'],
-        ]);
+            ...($module === 'snp' && $request->input('tahap_kompilasi') === 'tanggapan' ? SnpCorrespondenceFields::compilationRules() : []),
+        ], [], $module === 'snp' ? SnpCorrespondenceFields::COMPILATION_LABELS : []);
         $this->workflow->compile($class::findOrFail($butir), $request->user(), $validated, $request);
 
         return redirect()->route($module.'.kompilasi.index')->with('success', 'Kompilasi berhasil disimpan dan dikirim ke proses reviu Dewas.');
@@ -164,16 +166,17 @@ class ReviuPutaranController extends Controller
         ];
         if ($review instanceof SnpReview) {
             $rules['dokumen_memo'] = $rules['dokumen'];
-            $rules['nomor_surat_direksi'] = ['required', 'string', 'max:255'];
+            $rules += SnpCorrespondenceFields::reviewRules($review);
             $rules['tanggal_reviu'] = [
                 'exclude_unless:status,'.implode(',', SnpReview::CLOSING_STATUSES),
                 'required',
                 'date_format:Y-m-d',
             ];
         }
-        $nextRound = $this->workflow->review($review, $request->user(), $request->validate($rules, [], [
-            'nomor_surat_direksi' => 'Nomor Surat dari Direksi',
-        ]), $request);
+        $labels = $review instanceof SnpReview && $review->tahap_review === 'tanggapan'
+            ? SnpCorrespondenceFields::REVIEW_LABELS
+            : ['nomor_surat_direksi' => 'Nomor Surat dari Direksi'];
+        $nextRound = $this->workflow->review($review, $request->user(), $request->validate($rules, [], $labels), $request);
 
         if ($review instanceof SnpReview && SnpButirWorkflow::enabled()) {
             $butir = $review->fresh()->butir;

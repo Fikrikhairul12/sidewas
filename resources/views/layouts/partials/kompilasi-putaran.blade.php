@@ -99,6 +99,11 @@
                                     'butir_id' => $butir->{'id_butir_'.$module}, 'butir' => $butir->{'butir_'.$module},
                                     'round_label' => $stageLabel, 'record_id' => $butir->record->id,
                                     'hasil_kompilasi' => $compilation?->hasil_kompilasi ?? '', 'deliverables' => $compilation?->deliverables ?? '',
+                                    ...($grouped && $stageType === 'tanggapan' ? [
+                                        'nomor_surat_direksi' => $compilation?->nomor_surat_direksi ?? '',
+                                        'tanggal_surat' => $compilation?->tanggal_surat?->toDateString() ?? '',
+                                        'perihal_surat' => $compilation?->perihal_surat ?? '',
+                                    ] : []),
                                     'ubah_tgl' => $compilation?->ubah_tgl?->format('Y-m-d') ?? '',
                                     'alasan_pengajuan_tgl' => $compilation?->alasan_pengajuan_tgl ?? '',
                                     'image_upload_url' => route($module.'.kompilasi.images.store', ['butir' => $butir, 'putaran_id' => $roundId]
@@ -155,6 +160,13 @@
                                                 <p class="mt-2 whitespace-pre-line">{{ $responseContent }}</p>
                                             @endif
                                             <p class="mt-2">Deliverables: {{ $response->deliverables ?? '-' }}</p>
+                                            @if ($response instanceof \App\Models\SnpTanggapan)
+                                                @include('layouts.snp.partials.letter-details', ['details' => [
+                                                    'Nomor Memo' => $response->nomor_surat_direksi,
+                                                    'Tanggal Memo dari Direksi' => $response->tanggal_surat_direksi?->format('d/m/Y'),
+                                                    'Perihal Memo' => $response->perihal_memo,
+                                                ]])
+                                            @endif
                                             @if ($revision && $response->submitted_after_compilation_at !== null)
                                                 <p class="mt-2 text-xs font-semibold text-amber-800">Tidak termasuk kompilasi</p>
                                             @endif
@@ -173,6 +185,13 @@
                                         <p class="snp-workflow-badge snp-workflow-desktop-status" data-status="{{ $compilationStatus }}">{{ $compilationLabel }}</p>
                                     @else
                                         <p class="font-semibold text-slate-600">{{ $compilationLabel }}</p>
+                                    @endif
+                                    @if ($grouped && $stageType === 'tanggapan')
+                                        @include('layouts.snp.partials.letter-details', ['details' => [
+                                            'Nomor Surat Dari Direksi' => $compilation?->nomor_surat_direksi,
+                                            'Tanggal Surat' => $compilation?->tanggal_surat?->format('d/m/Y'),
+                                            'Perihal Surat' => $compilation?->perihal_surat,
+                                        ]])
                                     @endif
                                     @if (! $grouped || $compilation?->hasil_kompilasi || $compilation?->deliverables)
                                         <x-snp-workflow-preview :enabled="$grouped" :expandable="!$canCompile" label="hasil kompilasi">
@@ -238,6 +257,17 @@
                     @endif
                     <input type="hidden" name="putaran_id" :value="selected.putaran_id ?? ''">
                     <x-butir-preview class="mb-5" content-expression="selected.butir" id-expression="selected.butir_id" />
+                    @if ($grouped)
+                        <template x-if="selected.tahap_kompilasi === 'tanggapan'">
+                            <div class="mb-5">
+                                @include('layouts.snp.partials.letter-fields', [
+                                    'state' => 'selected',
+                                    'numberField' => 'nomor_surat_direksi', 'numberLabel' => 'Nomor Surat Dari Direksi',
+                                    'dateField' => 'tanggal_surat', 'dateLabel' => 'Tanggal Surat',
+                                ])
+                            </div>
+                        </template>
+                    @endif
                     <label class="mb-2 block text-sm font-semibold">Hasil Kompilasi</label>
                     <x-snp-butir-editor name="hasil_kompilasi" label="Hasil Kompilasi" :module="$module"
                         content-expression="selected.hasil_kompilasi" record-expression="selected.record_id"

@@ -116,6 +116,10 @@
                                     <p class="whitespace-pre-line leading-relaxed text-slate-700"
                                         x-text="selectedDetailPic.tanggapan ?? '-'"></p>
 
+                                    @if ($module === 'snp')
+                                        @include('layouts.snp.partials.memo-details', ['memo' => 'selectedDetailPic'])
+                                    @endif
+
                                     <p class="font-bold text-slate-600">Deliverables</p>
                                     <p class="whitespace-pre-line leading-relaxed text-slate-700"
                                         x-text="selectedDetailPic.deliverables ?? '-'"></p>
@@ -222,6 +226,9 @@
                     @method('PATCH')
                     <label class="block text-sm font-semibold text-slate-700">Tanggapan</label>
                     <textarea name="tanggapan" rows="5" required x-model="editTanggapan.tanggapan" class="w-full rounded-xl border-slate-300"></textarea>
+                    @if ($module === 'snp')
+                        @include('layouts.snp.partials.memo-fields', ['state' => 'editTanggapan'])
+                    @endif
                     <label class="block text-sm font-semibold text-slate-700">Deliverables</label>
                     <textarea name="deliverables" rows="3" required x-model="editTanggapan.deliverables" class="w-full rounded-xl border-slate-300"></textarea>
                     @if ($module === 'djsn')

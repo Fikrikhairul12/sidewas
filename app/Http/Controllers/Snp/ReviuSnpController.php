@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Snp;
 use App\Enums\ReviuStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\ReviuPutaranController;
+use App\Http\Requests\SnpCorrespondenceFields;
 use App\Models\Direktorat;
 use App\Models\Komite;
 use App\Models\LogActivity;
@@ -21,6 +22,7 @@ use App\Services\SnpReviewCorrection;
 use App\Services\SnpSuratIndex;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -53,6 +55,7 @@ class ReviuSnpController extends Controller
             'butir.tindakLanjuts.butirPic.unitKerja',
             'tanggapan.creator',
             'tindakLanjut.creator',
+            'kompilasiPutaran',
             'kompilasiTanggapan',
             'kompilasiTindakLanjut',
             'komite',
@@ -189,6 +192,7 @@ class ReviuSnpController extends Controller
     public function correct(Request $request, SnpReview $review, SnpReviewCorrection $correction): RedirectResponse
     {
         abort_unless($request->user()?->isSuperAdmin(), 403);
+        $labels = $review->tahap_review === 'tanggapan' ? SnpCorrespondenceFields::REVIEW_LABELS : ['nomor_surat_direksi' => 'Nomor Surat dari Direksi'];
         $attachmentRules = ['nullable', 'file', 'mimes:pdf,doc,docx,xls,xlsx,png,jpg,jpeg', 'max:5120'];
         $data = $request->validate([
             'versi_reviu' => ['required', 'string', 'size:64'],
@@ -199,11 +203,11 @@ class ReviuSnpController extends Controller
             'lepas_dokumen' => ['sometimes', 'boolean'],
             'lepas_dokumen_memo' => ['sometimes', 'boolean'],
             'status' => ['sometimes', 'required', Rule::enum(ReviuStatus::class)],
-            'nomor_surat_direksi' => ['required', 'string', 'max:255'],
+            ...SnpCorrespondenceFields::reviewRules($review),
             'tanggal_reviu' => ['nullable', 'date_format:Y-m-d'],
             'jatuh_tempo_tl' => ['nullable', 'date_format:Y-m-d'],
             'alasan_jatuh_tempo' => ['nullable', 'string', 'max:2000'],
-        ], [], ['nomor_surat_direksi' => 'Nomor Surat dari Direksi']);
+        ], [], $labels);
 
         $next = $correction->correct($review, $request->user(), $data, $request);
         $message = $next !== null
@@ -229,6 +233,7 @@ class ReviuSnpController extends Controller
             'tanggapan',
             'tindakLanjut',
             'butir.record',
+            'kompilasiPutaran',
             'kompilasiTanggapan',
             'kompilasiTindakLanjut',
         ]);
@@ -241,9 +246,10 @@ class ReviuSnpController extends Controller
             return back()->with('error', 'Reviu ini sudah selesai diproses dan tidak dapat diubah.');
         }
 
+        $labels = $review->tahap_review === 'tanggapan' ? SnpCorrespondenceFields::REVIEW_LABELS : ['nomor_surat_direksi' => 'Nomor Surat dari Direksi'];
         $validated = $request->validate([
             'hasil_review' => ['required', 'string'],
-            'nomor_surat_direksi' => ['required', 'string', 'max:255'],
+            ...SnpCorrespondenceFields::reviewRules($review),
             'deliverables' => ['nullable', 'string'],
             'dokumen' => ['nullable', 'file', 'mimes:pdf,doc,docx,xls,xlsx,png,jpg,jpeg', 'max:5120'],
             'dokumen_memo' => ['nullable', 'file', 'mimes:pdf,doc,docx,xls,xlsx,png,jpg,jpeg', 'max:5120'],
@@ -252,7 +258,7 @@ class ReviuSnpController extends Controller
                 'in:belum_ditanggapi,dalam_proses_reviu_dewas,dalam_proses_tindak_lanjut_direksi,selesai_tuntas',
             ],
             'status_pengajuan_tgl' => ['nullable', 'in:pending,disetujui,ditolak'],
-        ], [], ['nomor_surat_direksi' => 'Nomor Surat dari Direksi']);
+        ], [], $labels);
 
         $validated['hasil_review'] = app(SnpButirContent::class)->normalize(
             $validated['hasil_review'], $review->butir->record->id, 'snp', 'hasil_review', 'Hasil reviu'
@@ -284,14 +290,14 @@ class ReviuSnpController extends Controller
                 $dokumenMemoPath = $request->file('dokumen_memo')->store('dokumen/memo-reviu-snp', 'public');
             }
 
-            $review->update([
+            $review->update($review->withCompilationLetterNumber([
                 'hasil_review' => $validated['hasil_review'],
-                'nomor_surat_direksi' => $validated['nomor_surat_direksi'],
+                ...Arr::only($validated, [...SnpReview::LETTER_FIELDS, 'nomor_surat_direksi']),
                 'deliverables' => $validated['deliverables'] ?? null,
                 'dokumen' => $dokumenPath,
                 'dokumen_memo' => $dokumenMemoPath,
                 'status' => $validated['status'],
-            ]);
+            ]));
 
             if ($validated['status'] === 'dalam_proses_tindak_lanjut_direksi' && $review->butir) {
                 $review->butir->markDalamProses($user->id);

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Snp;
 
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\ReviuPutaranController;
+use App\Http\Requests\SnpCorrespondenceFields;
 use App\Models\Direktorat;
 use App\Models\Komite;
 use App\Models\LogActivity;
@@ -17,6 +18,7 @@ use App\Services\ReviuPutaranService;
 use App\Services\SnpButirContent;
 use App\Services\SnpSuratIndex;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -248,7 +250,8 @@ class KompilasiSnpController extends Controller
             'dokumen' => ['nullable', 'file', 'mimes:pdf,doc,docx,xls,xlsx,png,jpg,jpeg', 'max:5120'],
             'ubah_tgl' => ['nullable', 'date'],
             'status_pengajuan_tgl' => ['nullable', 'in:pending,disetujui,ditolak'],
-        ]);
+            ...($request->input('tahap_kompilasi') === 'tanggapan' ? SnpCorrespondenceFields::compilationRules() : []),
+        ], [], SnpCorrespondenceFields::COMPILATION_LABELS);
 
         $validated['hasil_kompilasi'] = app(SnpButirContent::class)->normalize(
             $validated['hasil_kompilasi'], $butir->record->id, 'snp', 'hasil_kompilasi', 'Hasil kompilasi'
@@ -278,6 +281,7 @@ class KompilasiSnpController extends Controller
 
             $kompilasi->fill([
                 'hasil_kompilasi' => $validated['hasil_kompilasi'],
+                ...Arr::only($validated, SnpKompilasi::LETTER_FIELDS),
                 'deliverables' => $validated['deliverables'] ?? null,
                 'dokumen' => $dokumenPath,
                 'ubah_tgl' => $validated['tahap_kompilasi'] === 'tanggapan'
@@ -310,6 +314,8 @@ class KompilasiSnpController extends Controller
                 [
                     'id_tanggapan' => null,
                     'id_tindak_lanjut' => null,
+                    ...($kompilasi->tahap_kompilasi === 'tanggapan' ? ['kompilasi_id' => $kompilasi->id] : []),
+                    ...(filled($kompilasi->nomor_surat_direksi) ? ['nomor_surat_direksi' => $kompilasi->nomor_surat_direksi] : []),
                     'komite_id' => $komitePic?->komite_id,
                     'hasil_review' => null,
                     'deliverables' => null,

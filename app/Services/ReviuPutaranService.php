@@ -15,6 +15,7 @@ use App\Models\SuratPutaran;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -134,6 +135,7 @@ class ReviuPutaranService
                     'hasil_kompilasi' => app(SnpButirContent::class)->normalize($data['hasil_kompilasi'], $butir->record->id, $module, 'hasil_kompilasi', 'Hasil kompilasi'),
                     'deliverables' => $data['deliverables'] ?? null, 'ubah_tgl' => $data['ubah_tgl'] ?? null,
                     'status_pengajuan_tgl' => empty($data['ubah_tgl']) ? null : 'pending',
+                    ...($compilation instanceof SnpKompilasi ? Arr::only($data, SnpKompilasi::LETTER_FIELDS) : []),
                     'status' => 'dalam_proses_reviu_dewas', 'updated_by' => $user->id,
                 ]);
                 $this->replaceFile($request, $compilation, 'dokumen', 'dokumen/kompilasi-'.$module, $newFiles);
@@ -145,6 +147,9 @@ class ReviuPutaranService
                     'komite_id' => $butir->butirPics->firstWhere('jenis_pic', 'komite')?->komite_id,
                     'status' => ReviuStatus::BelumDitanggapi->value, 'created_by' => $user->id, 'updated_by' => $user->id,
                 ]);
+                if ($compilation instanceof SnpKompilasi && filled($compilation->nomor_surat_direksi)) {
+                    $review->nomor_surat_direksi = $compilation->nomor_surat_direksi;
+                }
                 $review->save();
                 $this->log($request, $user, $compilation, 'kompilasi_tanggapan_putaran', $old);
 
@@ -186,11 +191,9 @@ class ReviuPutaranService
                     'deliverables' => $data['deliverables'] ?? null,
                     'status' => ReviuStatus::from($data['status'])->value, 'updated_by' => $user->id,
                 ]);
-                if ($review instanceof SnpReview && isset($data['nomor_surat_direksi'])) {
-                    $review->nomor_surat_direksi = $data['nomor_surat_direksi'];
-                }
-                if ($review instanceof SnpReview && isset($data['tanggal_reviu'])) {
-                    $review->tanggal_reviu = $data['tanggal_reviu'];
+                if ($review instanceof SnpReview) {
+                    $data = $review->withCompilationLetterNumber($data);
+                    $review->fill(Arr::only($data, [...SnpReview::LETTER_FIELDS, 'nomor_surat_direksi', 'tanggal_reviu']));
                 }
                 foreach ($this->module($review) === 'snp' ? ['dokumen', 'dokumen_memo'] : ['dokumen'] as $field) {
                     $this->replaceFile($request, $review, $field, 'dokumen/reviu-'.$this->module($review), $newFiles);

@@ -8,6 +8,7 @@ use App\Models\SnpReview;
 use App\Models\SuratPutaran;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Throwable;
@@ -82,7 +83,8 @@ class SnpReviewCorrection
                     'butir' => $butir->getRawOriginal(),
                     'record' => $butir->record->getRawOriginal(),
                 ];
-                $changes = array_intersect_key($data, ['deliverables' => true, 'nomor_surat_direksi' => true]);
+                $data = $review->withCompilationLetterNumber($data);
+                $changes = Arr::only($data, [...SnpReview::LETTER_FIELDS, 'deliverables', 'nomor_surat_direksi']);
                 if (array_key_exists('hasil_review', $data) && ($data['hasil_review'] ?? '') !== trim($review->hasil_review ?? '')) {
                     validator($data, ['hasil_review' => ['required']])->validate();
                     $changes['hasil_review'] = app(SnpButirContent::class)->normalize(

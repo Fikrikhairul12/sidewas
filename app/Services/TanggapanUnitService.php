@@ -14,6 +14,7 @@ use App\Models\SnpTanggapan;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -145,6 +146,11 @@ class TanggapanUnitService
                 'submitted_after_close' => $response->submitted_after_close_at !== null,
                 'submitted_after_close_at' => $response->submitted_after_close_at?->format('d/m/Y H:i'),
                 'tanggapan' => $response->tanggapan,
+                ...($response instanceof SnpTanggapan ? [
+                    'nomor_surat_direksi' => $response->nomor_surat_direksi,
+                    'tanggal_surat_direksi' => $response->tanggal_surat_direksi?->toDateString(),
+                    'perihal_memo' => $response->perihal_memo,
+                ] : []),
                 'tanggapan_singkat' => Str::limit($response->tanggapan ?? '', 110),
                 'deliverables' => $response->deliverables,
                 'dokumen_url' => $response->dokumen ? asset('storage/'.$response->dokumen) : null,
@@ -274,6 +280,7 @@ class TanggapanUnitService
                     'tanggapan' => $data['tanggapan'],
                     'deliverables' => $data['deliverables'],
                     'dokumen' => $newFile,
+                    ...($module === 'snp' ? Arr::only($data, SnpTanggapan::MEMO_FIELDS) : []),
                     ...($module === 'djsn' ? ['ubah_tgl' => $data['ubah_tgl'] ?? null, 'status_pengajuan_tgl' => 'pending'] : []),
                     'created_by' => $user->id,
                     'updated_by' => $user->id,
@@ -315,6 +322,7 @@ class TanggapanUnitService
                     'tanggapan' => $data['tanggapan'],
                     'deliverables' => $data['deliverables'],
                     'dokumen' => $newFile ?? $oldFile,
+                    ...($response instanceof SnpTanggapan ? Arr::only($data, SnpTanggapan::MEMO_FIELDS) : []),
                     ...($module === 'djsn' ? [
                         'ubah_tgl' => $requestedDate,
                         'status_pengajuan_tgl' => $requestedDate != $response->ubah_tgl ? 'pending' : $response->status_pengajuan_tgl,

@@ -373,6 +373,9 @@ try {
                     { name: 'tanggal_surat_direksi', required: true, value: '' },
                     { name: 'batas_waktu', required: true, value: '' },
                 ]);
+                const memoLabels = await page.$eval('[data-isian-create]', form => ['nomor_surat_direksi', 'tanggal_surat_direksi', 'perihal_memo']
+                    .map(name => form.elements.namedItem(name).closest('label').textContent.trim()));
+                assert.deepEqual(memoLabels, ['Nomor Memo', 'Tanggal Memo dari Direksi', 'Perihal Memo']);
                 const measure = () => page.$eval('[data-isian-create]', form => {
                     const labelBounds = name => form.elements.namedItem(name).closest('label').getBoundingClientRect().toJSON();
                     return {
@@ -416,6 +419,9 @@ try {
                     dates.map(node => ({ date: node.dateTime, text: node.textContent.trim() }))),
                 Object.values(data.responseDates).map(date => ({ date, text: date.split('-').reverse().join('/') })));
             }
+            if (data.memoSubject) {
+                assert.ok(await page.$eval('[data-isian-detail-modal]', (modal, subject) => modal.innerText.includes(subject), data.memoSubject));
+            }
             await page.waitForSelector('[data-edit-via-detail]', { visible: true });
             await page.click('[data-edit-via-detail]');
             await page.waitForSelector('[data-isian-edit-modal]', { visible: true });
@@ -424,6 +430,9 @@ try {
             const dates = await page.$$eval('[data-isian-edit] input[type="date"]', inputs =>
                 Object.fromEntries(inputs.map(({ name, value }) => [name, value])));
             assert.deepEqual(dates, data.responseDates ?? {});
+            if (data.memoSubject) {
+                assert.equal(await page.$eval('[data-isian-edit] input[name="perihal_memo"]', input => input.value), data.memoSubject);
+            }
             await page.keyboard.press('Escape');
             await page.waitForSelector('[data-isian-edit-modal]', { hidden: true });
             await clickVisible(page, '[data-isian-detail]');
