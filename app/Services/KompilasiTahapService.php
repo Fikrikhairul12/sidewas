@@ -107,8 +107,7 @@ class KompilasiTahapService
                     'deliverables' => $data['deliverables'] ?? null, 'dokumen' => $upload ?? $compilation->dokumen,
                     'ubah_tgl' => $data['ubah_tgl'] ?? null, 'status_pengajuan_tgl' => empty($data['ubah_tgl']) ? null : 'pending',
                     'alasan_pengajuan_tgl' => $data['alasan_pengajuan_tgl'] ?? null,
-                    ...($compilation instanceof SnpKompilasi && $stage->tahap_proses === TahapProses::TanggapanAwal
-                        ? Arr::only($data, SnpKompilasi::LETTER_FIELDS) : []),
+                    ...($compilation instanceof SnpKompilasi ? Arr::only($data, SnpKompilasi::LETTER_FIELDS) : []),
                     'status' => 'dalam_proses_reviu_dewas', 'status_bahan' => 'menyiapkan_salinan',
                     'created_by' => $compilation->created_by ?? $user->id, 'updated_by' => $user->id,
                 ])->save();

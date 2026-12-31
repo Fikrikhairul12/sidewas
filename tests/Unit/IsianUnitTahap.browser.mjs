@@ -21,7 +21,7 @@ const server = createServer((request, response) => {
             return;
         }
         response.setHeader('Content-Type', 'text/html; charset=utf-8');
-        const styles = [fixture.css, fixture.snpCss].filter(Boolean)
+        const styles = [fixture.css, fixture.workspaceCss, fixture.snpCss].filter(Boolean)
             .map(css => `<link rel="stylesheet" href="/build/${css}">`).join('');
         const saved = savedPages.has(index);
         let html = data.mode === 'tanggapan-ui'
@@ -369,13 +369,12 @@ try {
             const dateFields = await page.$$eval('[data-isian-create] input[type="date"]', inputs =>
                 inputs.map(({ name, required, value }) => ({ name, required, value })));
             if (data.responseDates) {
-                assert.deepEqual(dateFields, [
-                    { name: 'tanggal_surat_direksi', required: true, value: '' },
-                    { name: 'batas_waktu', required: true, value: '' },
-                ]);
+                assert.deepEqual(dateFields, Object.keys(data.responseDates).map(name => ({ name, required: true, value: '' })));
                 const memoLabels = await page.$eval('[data-isian-create]', form => ['nomor_surat_direksi', 'tanggal_surat_direksi', 'perihal_memo']
                     .map(name => form.elements.namedItem(name).closest('label').textContent.trim()));
                 assert.deepEqual(memoLabels, ['Nomor Memo', 'Tanggal Memo dari Direksi', 'Perihal Memo']);
+            }
+            if (data.responseDates?.batas_waktu) {
                 const measure = () => page.$eval('[data-isian-create]', form => {
                     const labelBounds = name => form.elements.namedItem(name).closest('label').getBoundingClientRect().toJSON();
                     return {
@@ -394,9 +393,8 @@ try {
                 assert.ok(mobile.letterDate.top > mobile.number.bottom && mobile.deadline.top > mobile.document.bottom);
                 assert.ok(mobile.letterDate.right <= 390 && mobile.deadline.right <= 390);
                 await page.setViewport({ width: 1366, height: 900 });
-            } else {
-                assert.deepEqual(dateFields, []);
             }
+            if (!data.responseDates) assert.deepEqual(dateFields, []);
             await page.keyboard.press('Escape');
             await page.waitForSelector('[data-isian-create-modal]', { hidden: true });
         }
@@ -416,7 +414,7 @@ try {
         if (data.canEdit) {
             if (data.responseDates) {
                 assert.deepEqual(await page.$$eval('[data-isian-detail-modal] time', dates =>
-                    dates.map(node => ({ date: node.dateTime, text: node.textContent.trim() }))),
+                    dates.filter(node => node.dateTime).map(node => ({ date: node.dateTime, text: node.textContent.trim() }))),
                 Object.values(data.responseDates).map(date => ({ date, text: date.split('-').reverse().join('/') })));
             }
             if (data.memoSubject) {

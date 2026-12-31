@@ -50,7 +50,7 @@ class SnpKompilasi extends Model
     public function canEditLetter(User $user): bool
     {
         return $user->isSuperAdmin()
-            && $this->tahap_kompilasi === 'tanggapan'
+            && in_array($this->tahap_kompilasi, ['tanggapan', 'tindak_lanjut'], true)
             && $this->status === 'dalam_proses_reviu_dewas';
     }
 

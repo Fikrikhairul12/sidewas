@@ -101,15 +101,13 @@
                     <input type="hidden" name="putaran_id" :value="selected.putaran_id ?? ''">
                     <x-butir-preview class="mb-5" content-expression="selected.butir" id-expression="selected.butir_id" />
                     @if ($grouped)
-                        <template x-if="selected.tahap_kompilasi === 'tanggapan'">
-                            <div class="mb-5">
-                                @include('layouts.snp.partials.letter-fields', [
-                                    'state' => 'selected',
-                                    'numberField' => 'nomor_surat_direksi', 'numberLabel' => 'Nomor Surat Dari Direksi',
-                                    'dateField' => 'tanggal_surat', 'dateLabel' => 'Tanggal Surat',
-                                ])
-                            </div>
-                        </template>
+                        <div class="mb-5">
+                            @include('layouts.snp.partials.letter-fields', [
+                                'state' => 'selected',
+                                'numberField' => 'nomor_surat_direksi', 'numberLabel' => 'Nomor Surat Dari Direksi',
+                                'dateField' => 'tanggal_surat', 'dateLabel' => 'Tanggal Surat',
+                            ])
+                        </div>
                     @endif
                     <label class="mb-2 block text-sm font-semibold">Hasil Kompilasi</label>
                     <x-snp-butir-editor name="hasil_kompilasi" label="Hasil Kompilasi" :module="$module"

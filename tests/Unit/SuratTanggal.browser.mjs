@@ -9,8 +9,15 @@ for await (const chunk of process.stdin) input += chunk;
 const fixture = JSON.parse(input);
 const root = resolve('public/build');
 const server = createServer((request, response) => {
-    const index = /^\/(\d+)$/.exec(request.url)?.[1];
+    const url = new URL(request.url, 'http://localhost');
+    const index = /^\/(\d+)$/.exec(url.pathname)?.[1];
     if (index !== undefined) {
+        const details = fixture.pages[Number(index)].details;
+        if (url.searchParams.has('rincian_surat[]')) {
+            response.setHeader('Content-Type', 'application/json');
+            response.end(JSON.stringify({ surat: details ?? {} }));
+            return;
+        }
         response.setHeader('Content-Type', 'text/html; charset=utf-8');
         const styles = [fixture.css, fixture.snpCss].filter(Boolean).map(css => `<link rel="stylesheet" href="/build/${css}">`).join('');
         response.end(fixture.pages[Number(index)].html.replace('</head>', `${styles}<script type="module" src="/build/${fixture.js}"></script></head>`));
@@ -50,10 +57,12 @@ try {
     });
     for (const [index, data] of fixture.pages.entries()) {
         await page.goto(`http://127.0.0.1:${server.address().port}/${index}`, { waitUntil: 'networkidle0' });
+        if (data.details) assert.equal(await page.$('[data-edit-reviu]'), null);
         const closedLetters = await page.$$('details[data-snp-surat]:not([open]) > summary');
         for (const summary of closedLetters) {
             await summary.click();
         }
+        const reviewDate = '[name="tanggal_surat_reviu"]';
         if (data.kind === 'detail') {
             await page.click('[data-isian-detail]');
             await page.waitForSelector('[data-isian-detail-modal]', { visible: true });
@@ -67,6 +76,7 @@ try {
             await page.setViewport({ width: 1366, height: 1100 });
         } else if (data.kind === 'correction-review' || data.kind === 'correction-history') {
             const form = '[data-reviu-form]';
+            await page.waitForSelector('[data-edit-reviu]', { visible: true });
             await page.click('[data-edit-reviu]');
             await page.waitForSelector(form + ' .tiptap', { visible: true });
             await page.waitForSelector(form + ' input[name="versi_reviu"]');
@@ -80,7 +90,7 @@ try {
             if (data.kind === 'correction-history') {
                 assert.equal(await page.$eval('#status-reviu', node => node.disabled), true);
                 assert.ok(await page.$eval(form, node => node.innerText.includes('Status terkunci')));
-                assert.equal(await page.$eval('#tanggal-reviu', node => node.required), false);
+                assert.equal(await page.$eval(reviewDate, node => node.required), false);
                 assert.equal(await letterNumber.evaluate(input => input.validity.valueMissing), true);
                 await letterNumber.type('DIR/RIWAYAT/01');
                 await page.focus(form + ' textarea[name="deliverables"]');
@@ -94,7 +104,7 @@ try {
             } else {
                 assert.ok((await page.$eval(form, node => node.action)).endsWith(data.action));
                 assert.equal(await page.$eval('#status-reviu', node => node.value), 'tindak_lanjut_sesuai');
-                assert.equal(await page.$eval('#tanggal-reviu', node => node.value), '2025-12-10');
+                assert.equal(await page.$eval(reviewDate, node => node.value), '2025-12-10');
                 assert.ok((await page.$eval(form + ' a[target="_blank"]', node => node.href)).endsWith(data.memo));
 
                 await page.click(form + ' .tiptap');
@@ -103,7 +113,7 @@ try {
                 await page.focus(form + ' textarea[name="deliverables"]');
                 await page.keyboard.press('End');
                 await page.keyboard.type(' diperbarui');
-                await setDate('#tanggal-reviu', '2025-12-12');
+                await setDate(reviewDate, '2025-12-12');
 
                 await page.$eval(form + ' input[name="dokumen"]', node => {
                     const transfer = new DataTransfer();
@@ -116,7 +126,8 @@ try {
 
                 const content = await postData(form);
                 assert.equal(content.status, 'tindak_lanjut_sesuai');
-                assert.equal(content.tanggal_reviu, '2025-12-12');
+                assert.equal(content.tanggal_surat_reviu, '2025-12-12');
+                assert.equal(content.tanggal_reviu, undefined);
                 assert.equal(content.nomor_surat_direksi, data.letterNumber);
                 assert.equal(content.jatuh_tempo_tl, undefined);
                 assert.match(content.hasil_review, /Keputusan reviu diperbaiki/);
@@ -156,7 +167,11 @@ try {
                 assert.equal((await page.$$(`${form} input[name="ubah_tgl"]`)).length, 0);
             } else if (data.kind === 'open-review') {
                 assert.equal((await page.$$('input[name="jatuh_tempo_tl"]')).length, 0);
-                assert.equal(await page.$('#tanggal-reviu'), null);
+                assert.equal(await page.$('[name="tanggal_reviu"]'), null);
+                if (fixture.module === 'snp') {
+                    assert.equal((await page.$$(form + ' ' + reviewDate)).length, 1);
+                    assert.equal(await page.$eval(reviewDate, node => node.required), false);
+                }
                 await page.select('#status-reviu', 'tindak_lanjut_belum_sesuai');
                 await page.waitForSelector('[data-next-deadline]', { visible: true });
                 assert.equal(await page.$eval('[name="jatuh_tempo_tl"]', node => node.value), '2026-11-15');
@@ -173,18 +188,21 @@ try {
                     await page.select('#status-reviu', status);
                     await page.waitForFunction(() => !document.querySelector('[name="jatuh_tempo_tl"]'));
                     if (fixture.module === 'snp') {
-                        await page.waitForSelector('#tanggal-reviu', { visible: true });
-                        assert.equal(await page.$eval('#tanggal-reviu', node => node.required), true);
-                        await setDate('#tanggal-reviu', '2026-10-25');
+                        await page.waitForSelector(reviewDate, { visible: true });
+                        assert.equal(await page.$eval(reviewDate, node => node.required), true);
+                        await setDate(reviewDate, '2026-10-25');
                     } else {
-                        assert.equal(await page.$('#tanggal-reviu'), null);
+                        assert.equal(await page.$(reviewDate), null);
                     }
                     const decision = await postData(form);
                     assert.equal(decision.jatuh_tempo_tl, undefined);
-                    assert.equal(decision.tanggal_reviu, fixture.module === 'snp' ? '2026-10-25' : undefined);
+                    assert.equal(decision.tanggal_surat_reviu, fixture.module === 'snp' ? '2026-10-25' : undefined);
+                    assert.equal(decision.tanggal_reviu, undefined);
                 }
                 await page.select('#status-reviu', 'belum_ditanggapi');
-                await page.waitForFunction(() => !document.querySelector('#tanggal-reviu'));
+                if (fixture.module === 'snp') {
+                    await page.waitForFunction(selector => !document.querySelector(selector).required, {}, reviewDate);
+                }
                 assert.equal((await postData(form)).tanggal_reviu, undefined);
             } else if (data.kind === 'follow-compile') {
                 await setDate('[name="ubah_tgl"]', '2026-11-30');

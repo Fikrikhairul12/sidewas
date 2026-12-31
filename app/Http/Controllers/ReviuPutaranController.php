@@ -73,14 +73,7 @@ class ReviuPutaranController extends Controller
             };
         }
 
-        $recordIds = null;
-        if ($request->has('rincian_surat')) {
-            abort_unless($perButir, 404);
-            $recordIds = $request->validate([
-                'rincian_surat' => ['required', 'list', 'min:1', 'max:'.max(SnpSuratIndex::PAGE_SIZES)],
-                'rincian_surat.*' => ['required', 'integer', 'min:1', 'distinct'],
-            ])['rincian_surat'];
-        }
+        $recordIds = $this->detailRecordIds($request, $perButir);
         $deferred = $perButir && $recordIds === null && ! $request->filled('keyword');
         if ($deferred) {
             $query->select(['id', 'id_snp', 'id_butir_snp', 'tahap_aktif_id'])->with([
@@ -107,7 +100,7 @@ class ReviuPutaranController extends Controller
             'statusOptions' => ['belum_dikompilasi' => 'Belum Dikompilasi', 'dalam_proses_reviu_dewas' => 'Dalam Proses Reviu Dewas'],
         ];
         if ($recordIds !== null) {
-            return $this->compilationDetails($query, $recordIds, $data);
+            return $this->suratDetails($query, $recordIds, 'kompilasi-putaran-table', $data);
         }
 
         $butirs = $grouped ? app(SnpSuratIndex::class)->paginate($query, $request) : $query->latest('id')->paginate(2)->withQueryString();
@@ -122,18 +115,34 @@ class ReviuPutaranController extends Controller
         ]);
     }
 
+    /** @return list<int>|null */
+    private function detailRecordIds(Request $request, bool $perButir): ?array
+    {
+        if (! $request->has('rincian_surat')) {
+            return null;
+        }
+
+        abort_unless($perButir, 404);
+
+        return $request->validate([
+            'rincian_surat' => ['required', 'list', 'min:1', 'max:'.max(SnpSuratIndex::PAGE_SIZES)],
+            'rincian_surat.*' => ['required', 'integer', 'min:1', 'distinct'],
+        ])['rincian_surat'];
+    }
+
     /**
      * @param  list<int>  $recordIds
      * @param  array<string, mixed>  $data
      */
-    private function compilationDetails(Builder $query, array $recordIds, array $data): JsonResponse
+    private function suratDetails(Builder $query, array $recordIds, string $tableView, array $data): JsonResponse
     {
-        $groups = $query->whereHas('record', fn (Builder $record) => $record->whereKey($recordIds))
-            ->latest('id')->get()->groupBy('id_snp');
+        $reviews = $query->getModel() instanceof SnpReview;
+        $groups = $query->whereHas($reviews ? 'butir.record' : 'record', fn (Builder $record) => $record->whereKey($recordIds))
+            ->latest('id')->get()->groupBy($reviews ? 'butir.id_snp' : 'id_snp');
         $details = [];
         foreach ($groups as $items) {
-            $record = $items->first()->record;
-            $details[$record->id] = view('layouts.partials.kompilasi-putaran-table', $data + [
+            $record = $reviews ? $items->first()->butir->record : $items->first()->record;
+            $details[$record->id] = view('layouts.partials.'.$tableView, $data + [
                 'group' => ['record' => $record, 'items' => $items], 'previewBahan' => [],
             ])->render();
         }
@@ -155,35 +164,30 @@ class ReviuPutaranController extends Controller
             'dokumen' => ['nullable', 'file', 'mimes:pdf,doc,docx,xls,xlsx,png,jpg,jpeg', 'max:5120'],
             'ubah_tgl' => ['nullable', 'date'],
             'alasan_pengajuan_tgl' => ['nullable', 'string', 'max:2000'],
-            ...($module === 'snp' && $request->input('tahap_kompilasi') === 'tanggapan' ? SnpCorrespondenceFields::compilationRules() : []),
+            ...($module === 'snp' ? SnpCorrespondenceFields::compilationRules() : []),
         ], [], $module === 'snp' ? SnpCorrespondenceFields::COMPILATION_LABELS : []);
         $this->workflow->compile($class::findOrFail($butir), $request->user(), $validated, $request);
 
         return redirect()->route($module.'.kompilasi.index')->with('success', 'Kompilasi berhasil disimpan dan dikirim ke proses reviu Dewas.');
     }
 
-    public function reviewIndex(Request $request, string $module): View
+    public function reviewIndex(Request $request, string $module): View|JsonResponse
     {
         abort_unless(ReviuPutaranService::enabled($module), 404);
         $permission = 'canAccess'.ucfirst($module).'Review';
         abort_unless($request->user()?->{$permission}(), 403);
-        if (IsianUnitTahapService::enabled($module)) {
+        $grouped = $module === 'snp';
+        $perButir = $grouped && SnpButirWorkflow::enabled();
+        $revision = IsianUnitTahapService::enabled($module);
+        if ($revision && ! $perButir) {
             app(SuratAwalStatusService::class)->synchronizeModule($module);
         }
+
         $class = $this->workflow->reviewClass($module);
-        $query = $class::with([
-            'butir.record.putaran', 'butir.tanggapanUnit.unitKerja', 'butir.tanggapanUnit.creator',
-            'kompilasiPutaran.creator', 'kompilasiPutaran.updater', 'putaran', 'komite', 'creator', 'updater', 'tanggapan', 'tindakLanjut',
-        ])->whereHas('butir.record');
-        if (IsianUnitTahapService::enabled($module)) {
-            $query->with(['tahapProses', 'butir.record.tahapanProses', 'kompilasiPutaran.bahan', 'riwayatTanggal']);
-        }
-        if ($module === 'snp' && SnpButirWorkflow::enabled()) {
-            $query->with(['butir.tahapAktif', 'butir.kompilasis', 'butir.reviews', 'butir.tindakLanjuts', 'butir.butirPics', 'butir.record.tahapanProses.putaranAsal']);
-            if ($request->input('status') === ReviuStatus::BelumDitanggapi->value) {
-                $query->whereHas('butir', fn (Builder $butir) => $butir->whereNull('closed_review_id')
-                    ->whereColumn('tb_butir_snp.tahap_aktif_id', 'tb_review.tahap_id'));
-            }
+        $query = $class::query()->whereHas('butir.record');
+        if ($perButir && $request->input('status') === ReviuStatus::BelumDitanggapi->value) {
+            $query->whereHas('butir', fn (Builder $butir) => $butir->whereNull('closed_review_id')
+                ->whereColumn('tb_butir_snp.tahap_aktif_id', 'tb_review.tahap_id'));
         }
         if (! $request->user()->isSuperAdmin()) {
             $query->whereIn('komite_id', $request->user()->komiteIds());
@@ -200,14 +204,42 @@ class ReviuPutaranController extends Controller
             }
         }
 
-        $grouped = $module === 'snp';
-        $reviews = $grouped ? app(SnpSuratIndex::class)->paginate($query, $request) : $query->latest('id')->paginate(2)->withQueryString();
-        $visibleReviews = $grouped ? SnpSuratIndex::items($reviews) : $reviews->getCollection();
+        $recordIds = $this->detailRecordIds($request, $perButir);
+        $deferred = $perButir && $recordIds === null && ! $request->filled('keyword');
+        if ($deferred) {
+            $query->select(['id', 'id_butir_snp'])->with([
+                'butir:id,id_butir_snp,id_snp', 'butir.record:id,id_snp,nomor_surat,perihal_surat,tanggal_surat,status',
+            ]);
+        } else {
+            $query->with([
+                'butir.record.putaran', 'butir.tanggapanUnit.unitKerja', 'butir.tanggapanUnit.creator',
+                'kompilasiPutaran.creator', 'kompilasiPutaran.updater', 'putaran', 'komite', 'creator', 'updater', 'tanggapan', 'tindakLanjut',
+            ]);
+            if ($revision) {
+                $query->with(['tahapProses', 'butir.record.tahapanProses', 'kompilasiPutaran.bahan', 'riwayatTanggal']);
+            }
+            if ($perButir) {
+                $query->with(['butir.tahapAktif', 'butir.kompilasis', 'butir.reviews', 'butir.tindakLanjuts', 'butir.butirPics', 'butir.record.tahapanProses.putaranAsal']);
+            }
+        }
 
-        return view('layouts.partials.reviu-putaran', $this->viewData($module) + [
-            'reviews' => $reviews, 'grouped' => $grouped,
-            'previewBahan' => $visibleReviews->mapWithKeys(fn ($review): array => [$review->id => $this->preview->forReview($review, $request->user())])->all(),
-            'workflow' => $this->workflow, 'statusOptions' => ReviuStatus::options(),
+        $data = [
+            'module' => $module, 'grouped' => $grouped, 'perButir' => $perButir, 'revision' => $revision,
+            'workflow' => $this->workflow, 'materialPreview' => $this->preview,
+        ];
+        if ($recordIds !== null) {
+            return $this->suratDetails($query, $recordIds, 'reviu-putaran-table', $data);
+        }
+
+        $reviews = $grouped ? app(SnpSuratIndex::class)->paginate($query, $request) : $query->latest('id')->paginate(2)->withQueryString();
+        $previewBahan = [];
+        if (! $deferred) {
+            $visibleReviews = $grouped ? SnpSuratIndex::items($reviews) : $reviews->getCollection();
+            $previewBahan = $visibleReviews->mapWithKeys(fn ($review): array => [$review->id => $this->preview->forReview($review, $request->user())])->all();
+        }
+
+        return view('layouts.partials.reviu-putaran', $this->viewData($module) + $data + [
+            'reviews' => $reviews, 'deferred' => $deferred, 'previewBahan' => $previewBahan, 'statusOptions' => ReviuStatus::options(),
         ]);
     }
 
@@ -232,14 +264,17 @@ class ReviuPutaranController extends Controller
             $rules += SnpCorrespondenceFields::reviewRules($review);
             $rules['tanggal_reviu'] = [
                 'exclude_unless:status,'.implode(',', SnpReview::CLOSING_STATUSES),
-                'required',
+                'required_without:tanggal_surat_reviu',
+                'nullable',
                 'date_format:Y-m-d',
             ];
         }
-        $labels = $review instanceof SnpReview && $review->tahap_review === 'tanggapan'
-            ? SnpCorrespondenceFields::REVIEW_LABELS
-            : ['nomor_surat_direksi' => 'Nomor Surat dari Direksi'];
-        $nextRound = $this->workflow->review($review, $request->user(), $request->validate($rules, [], $labels), $request);
+        $labels = $review instanceof SnpReview ? SnpCorrespondenceFields::REVIEW_LABELS : [];
+        $data = $request->validate($rules, [], $labels);
+        if ($review instanceof SnpReview && in_array($data['status'], SnpReview::CLOSING_STATUSES, true)) {
+            $data['tanggal_reviu'] = $data['tanggal_surat_reviu'] ?? $data['tanggal_reviu'];
+        }
+        $nextRound = $this->workflow->review($review, $request->user(), $data, $request);
 
         if ($review instanceof SnpReview && SnpButirWorkflow::enabled()) {
             $butir = $review->fresh()->butir;

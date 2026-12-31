@@ -32,7 +32,7 @@
                         'butir_id' => $butir->{'id_butir_'.$module}, 'butir' => $butir->{'butir_'.$module},
                         'round_label' => $stageLabel, 'record_id' => $butir->record->id,
                         'hasil_kompilasi' => $compilation?->hasil_kompilasi ?? '', 'deliverables' => $compilation?->deliverables ?? '',
-                        ...($grouped && $stageType === 'tanggapan' ? [
+                        ...($grouped ? [
                             'nomor_surat_direksi' => $compilation?->nomor_surat_direksi ?? '',
                             'tanggal_surat' => $compilation?->tanggal_surat?->toDateString() ?? '',
                             'perihal_surat' => $compilation?->perihal_surat ?? '',
@@ -93,7 +93,7 @@
                                     <p class="mt-2 whitespace-pre-line">{{ $responseContent }}</p>
                                 @endif
                                 <p class="mt-2">Deliverables: {{ $response->deliverables ?? '-' }}</p>
-                                @if ($response instanceof \App\Models\SnpTanggapan)
+                                @if ($response instanceof \App\Models\SnpTanggapan || $response instanceof \App\Models\SnpTindakLanjut)
                                     @include('layouts.snp.partials.letter-details', ['details' => [
                                         'Nomor Memo' => $response->nomor_surat_direksi,
                                         'Tanggal Memo dari Direksi' => $response->tanggal_surat_direksi?->format('d/m/Y'),
@@ -119,7 +119,7 @@
                         @else
                             <p class="font-semibold text-slate-600">{{ $compilationLabel }}</p>
                         @endif
-                        @if ($grouped && $stageType === 'tanggapan')
+                        @if ($grouped)
                             @include('layouts.snp.partials.letter-details', ['details' => [
                                 'Nomor Surat Dari Direksi' => $compilation?->nomor_surat_direksi,
                                 'Tanggal Surat' => $compilation?->tanggal_surat?->format('d/m/Y'),

@@ -129,7 +129,7 @@ class KompilasiBahanReader
                         'unit_id' => $material->unit_kerja_id, 'unit' => $copy['unit']['nama'] ?? 'Unit #'.$material->unit_kerja_id,
                         'unit_code' => $copy['unit']['kode'] ?? null, 'late_at_submission' => $this->date(data_get($copy, 'keterlambatan.ditandai_at')),
                         'deadline_at_submission' => data_get($copy, 'keterlambatan.batas_saat_pengisian'),
-                        ...($kind === 'Tanggapan' && $compilation instanceof SnpKompilasi ? [
+                        ...($compilation instanceof SnpKompilasi ? [
                             'memo' => Arr::only((array) data_get($copy, 'sumber.data_asal'), SnpTanggapan::MEMO_FIELDS),
                         ] : []),
                     ];

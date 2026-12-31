@@ -220,12 +220,13 @@ class IsianUnitTahapService
                 'unit_label' => $source->unitKerja?->nama_unit ?? $pic?->unitKerja?->nama_unit ?? 'Unit tidak tercatat (data lama)',
                 'isi' => $isResponse ? $source->tanggapan : $source->tindak_lanjut,
                 'deliverables' => $source->deliverables,
-                ...($module === 'snp' ? ['nomor_surat_direksi' => $source->nomor_surat_direksi] : []),
-                ...($source instanceof SnpTanggapan && $stage->tahap_proses === TahapProses::TanggapanAwal ? [
+                ...($module === 'snp' ? [
+                    'nomor_surat_direksi' => $source->nomor_surat_direksi,
                     'tanggal_surat_direksi' => $source->tanggal_surat_direksi?->toDateString(),
                     'perihal_memo' => $source->perihal_memo,
-                    'batas_waktu' => $source->batas_waktu?->toDateString(),
                 ] : []),
+                ...($source instanceof SnpTanggapan && $stage->tahap_proses === TahapProses::TanggapanAwal
+                    ? ['batas_waktu' => $source->batas_waktu?->toDateString()] : []),
                 'document_url' => $source->dokumen ? asset('storage/'.$source->dokumen) : null,
                 'creator' => $source->creator?->name ?? '-', 'created_at' => $source->created_at?->format('d/m/Y H:i') ?? '-',
                 'updater' => $source->updater?->name ?? '-', 'updated_at' => $source->updated_at?->format('d/m/Y H:i') ?? '-',
@@ -327,8 +328,8 @@ class IsianUnitTahapService
                     'unit_kerja_id' => $pic->unit_kerja_id, 'butir_pic_id' => $pic->id,
                     $type === TahapProses::TanggapanAwal ? 'tanggapan' : 'tindak_lanjut' => $data['isi'],
                     'deliverables' => $data['deliverables'], 'dokumen' => $newFile, 'created_by' => $user->id, 'updated_by' => $user->id,
-                    ...($module === 'snp' && isset($data['nomor_surat_direksi']) ? ['nomor_surat_direksi' => $data['nomor_surat_direksi']] : []),
-                    ...($module === 'snp' && $type === TahapProses::TanggapanAwal ? Arr::only($data, ['tanggal_surat_direksi', 'batas_waktu', 'perihal_memo']) : []),
+                    ...($module === 'snp' ? Arr::only($data, SnpTanggapan::MEMO_FIELDS) : []),
+                    ...($module === 'snp' && $type === TahapProses::TanggapanAwal ? Arr::only($data, ['batas_waktu']) : []),
                     ...($type === TahapProses::TindakLanjut ? ['putaran_tl' => $stage->nomor_putaran] : []),
                 ]);
                 $model->save();
@@ -363,13 +364,16 @@ class IsianUnitTahapService
                 abort_unless($stage && $this->canEdit($user, $source, $butir, $stage), 403, 'Isian terkunci atau unit pengisi tidak sesuai.');
                 $old = $source->getRawOriginal();
                 $newFile = $request->file('dokumen')?->store('dokumen/isian-'.$this->module($source), 'public');
-                $memoDetails = $source instanceof SnpTanggapan && $stage->tahap_proses === TahapProses::TanggapanAwal
-                    ? array_filter(Arr::only($data, ['tanggal_surat_direksi', 'batas_waktu'])) + Arr::only($data, ['perihal_memo'])
+                $memoDetails = $this->module($source) === 'snp'
+                    ? array_filter(Arr::only($data, ['nomor_surat_direksi', 'tanggal_surat_direksi']), fn ($value) => $value !== null)
+                        + Arr::only($data, ['perihal_memo'])
                     : [];
+                if ($source instanceof SnpTanggapan && $stage->tahap_proses === TahapProses::TanggapanAwal && isset($data['batas_waktu'])) {
+                    $memoDetails['batas_waktu'] = $data['batas_waktu'];
+                }
                 $source->fill([
                     $source->getTable() === 'tb_tanggapan' ? 'tanggapan' : 'tindak_lanjut' => $data['isi'],
                     'deliverables' => $data['deliverables'], 'dokumen' => $newFile ?? $source->dokumen, 'updated_by' => $user->id,
-                    ...($this->module($source) === 'snp' && isset($data['nomor_surat_direksi']) ? ['nomor_surat_direksi' => $data['nomor_surat_direksi']] : []),
                     ...$memoDetails,
                 ])->save();
                 $this->log($request, $user, $source, 'update_isian_tahap', $old);

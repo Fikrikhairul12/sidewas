@@ -88,7 +88,7 @@ class User extends Authenticatable
     {
         $request = app()->bound('request') ? request() : null;
         if (! $this->exists || ! $request?->isMethod('GET')
-            || ! $request->routeIs('snp.tanggapan.index', 'snp.kompilasi.index', 'snp.reviu.index')) {
+            || ! $request->routeIs('snp.tanggapan.index', 'snp.tindak-lanjut.index', 'snp.kompilasi.index', 'snp.reviu.index')) {
             return $check();
         }
 

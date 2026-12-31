@@ -55,7 +55,8 @@ function compiledReportInput(array $f, int $unit, string $content, bool $documen
         'butir_id' => $f['butir']->id, 'tahap_id' => $stage?->id,
         'butir_pic_id' => $f['butir']->butirPics()->where('unit_kerja_id', $unit)->firstOrFail()->id,
         'isi' => $content, 'deliverables' => 'HASIL-UNIT-'.$unit,
-        ...($f['module'] === 'snp' ? ['nomor_surat_direksi' => 'DIR/ISIAN/'.$unit] : []),
+        ...($f['module'] === 'snp' ? ['nomor_surat_direksi' => 'DIR/ISIAN/'.$unit, 'tanggal_surat_direksi' => '2026-10-25'] : []),
+        ...($f['module'] === 'snp' && ! $followUp ? ['batas_waktu' => '2026-11-08'] : []),
         ...($document ? ['dokumen' => UploadedFile::fake()->create('sumber.pdf', 1, 'application/pdf')] : []),
     ])->assertRedirect()->assertSessionHasNoErrors();
 

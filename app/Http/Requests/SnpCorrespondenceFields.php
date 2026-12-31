@@ -22,6 +22,7 @@ class SnpCorrespondenceFields
         'nomor_surat_direksi' => 'Nomor Surat dari Direksi yang Akan Direviu',
         'nomor_surat_reviu' => 'Nomor Surat Reviu',
         'tanggal_surat_reviu' => 'Tanggal Surat Reviu',
+        'tanggal_reviu' => 'Tanggal Surat Reviu',
         'perihal_surat' => 'Perihal Surat',
     ];
 
@@ -38,10 +39,6 @@ class SnpCorrespondenceFields
     /** @return array<string, list<string>> */
     public static function reviewRules(SnpReview $review): array
     {
-        if ($review->tahap_review !== 'tanggapan') {
-            return ['nomor_surat_direksi' => ['required', 'string', 'max:255']];
-        }
-
         return [
             'nomor_surat_direksi' => $review->nomorSuratDireksiDariKompilasi() !== null ? ['exclude'] : ['required', 'string', 'max:255'],
             'nomor_surat_reviu' => ['nullable', 'string', 'max:255'],

@@ -192,7 +192,6 @@ class ReviuSnpController extends Controller
     public function correct(Request $request, SnpReview $review, SnpReviewCorrection $correction): RedirectResponse
     {
         abort_unless($request->user()?->isSuperAdmin(), 403);
-        $labels = $review->tahap_review === 'tanggapan' ? SnpCorrespondenceFields::REVIEW_LABELS : ['nomor_surat_direksi' => 'Nomor Surat dari Direksi'];
         $attachmentRules = ['nullable', 'file', 'mimes:pdf,doc,docx,xls,xlsx,png,jpg,jpeg', 'max:5120'];
         $data = $request->validate([
             'versi_reviu' => ['required', 'string', 'size:64'],
@@ -207,7 +206,7 @@ class ReviuSnpController extends Controller
             'tanggal_reviu' => ['nullable', 'date_format:Y-m-d'],
             'jatuh_tempo_tl' => ['nullable', 'date_format:Y-m-d'],
             'alasan_jatuh_tempo' => ['nullable', 'string', 'max:2000'],
-        ], [], $labels);
+        ], [], SnpCorrespondenceFields::REVIEW_LABELS);
 
         $next = $correction->correct($review, $request->user(), $data, $request);
         $message = $next !== null

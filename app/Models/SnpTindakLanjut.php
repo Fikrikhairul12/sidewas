@@ -25,6 +25,8 @@ class SnpTindakLanjut extends Model
         'putaran_tl',
         'tindak_lanjut',
         'nomor_surat_direksi',
+        'tanggal_surat_direksi',
+        'perihal_memo',
         'deliverables',
         'dokumen',
         'jth_tempo',
@@ -33,6 +35,7 @@ class SnpTindakLanjut extends Model
     ];
 
     protected $casts = [
+        'tanggal_surat_direksi' => 'date',
         'jth_tempo' => 'date',
         'submitted_after_close_at' => 'datetime',
         'submitted_after_compilation_at' => 'datetime',

@@ -145,6 +145,7 @@ test('daftar surat dan tampilan Kompilasi serta Reviu SNP dapat digunakan pada d
     $process->setInput(json_encode([
         'pages' => $pages,
         'css' => $manifest['resources/css/app.css']['file'],
+        'workspaceCss' => $manifest['resources/css/workspace-navbar.css']['file'],
         'snpCss' => $manifest['resources/css/snp.css']['file'],
         'js' => $manifest['resources/js/app.js']['file'],
         'logo' => $manifest['resources/js/kunjungan/logo-sidewas.png']['file'],

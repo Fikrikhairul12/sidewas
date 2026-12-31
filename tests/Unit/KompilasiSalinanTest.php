@@ -47,9 +47,9 @@ function compilationRespond(array $f, int $unit, ?SuratTahap $stage = null, ?arr
     $data = ['butir_id' => $f['butir']->id, 'tahap_id' => $stage?->id, 'butir_pic_id' => $f['pics'][$unit],
         'isi' => 'Jawaban Unit '.chr(64 + $unit), 'deliverables' => 'Hasil Unit '.chr(64 + $unit)];
     if ($f['module'] === 'snp') {
-        $data['nomor_surat_direksi'] = 'DIR/UJI/'.$unit;
+        $data += ['nomor_surat_direksi' => 'DIR/UJI/'.$unit, 'tanggal_surat_direksi' => '2026-10-22'];
         if (! $followUp) {
-            $data += ['tanggal_surat_direksi' => '2026-10-22', 'batas_waktu' => '2026-11-05'];
+            $data['batas_waktu'] = '2026-11-05';
         }
     }
     test()->actingAs($f['users'][$unit])->post($followUp ? route($f['module'].'.tindak-lanjut.store') : route($f['module'].'.tanggapan.store', $f['butir']),

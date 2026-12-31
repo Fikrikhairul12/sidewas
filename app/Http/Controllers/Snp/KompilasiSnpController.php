@@ -368,7 +368,7 @@ class KompilasiSnpController extends Controller
             abort_unless($butir !== null, 422, 'Butir SNP untuk kompilasi ini tidak tersedia.');
             $record = $butir->record()->lockForUpdate()->firstOrFail();
             $kompilasi = $kompilasi->newQuery()->lockForUpdate()->findOrFail($kompilasi->id);
-            abort_unless($kompilasi->canEditLetter($user), 422, 'Data surat hanya bisa dikoreksi pada Kompilasi Tanggapan yang sudah dikirim ke Reviu.');
+            abort_unless($kompilasi->canEditLetter($user), 422, 'Data surat hanya bisa dikoreksi pada kompilasi yang sudah dikirim ke Reviu.');
 
             if (! hash_equals($kompilasi->letterVersion(), $data['versi_surat'])) {
                 throw ValidationException::withMessages(['versi_surat' => 'Data surat sudah berubah. Buka kembali Edit Data Surat untuk melihat isian terbaru.']);

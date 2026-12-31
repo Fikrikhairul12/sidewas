@@ -11,16 +11,7 @@
         $reader = request()->user();
         $readerUnitIds = $reader->isSuperAdmin() || $reader->hasRoleType('admin_snp') ? null : $reader->unitKerjaIds();
     }
-    $suratGroups = match (true) {
-        $grouped => $entries,
-        $isSnpFollowUp => $entries->getCollection()->groupBy(fn (array $entry) => $entry['butir']->record->id)
-            ->map(fn ($items): array => [
-                'record' => $items->first()['butir']->record,
-                'items' => $items,
-                'butirCount' => $items->count(),
-            ]),
-        default => [['record' => null, 'items' => $entries]],
-    };
+    $suratGroups = $grouped ? $entries : [['record' => null, 'items' => $entries]];
 @endphp
 
 <x-app-layout :compact-header="true">
@@ -239,13 +230,8 @@
                     <label class="block text-sm font-semibold text-slate-700">{{ $typeLabel }}
                         <textarea name="isi" rows="5" required x-model="createData.isi" class="mt-2 w-full rounded-xl border-slate-300"></textarea>
                     </label>
-                    @if ($isSnpResponse)
+                    @if ($snpLayout)
                         @include('layouts.snp.partials.memo-fields', ['state' => 'createData', 'required' => true])
-                    @elseif ($isSnpFollowUp)
-                        <label class="block min-w-0 text-sm font-semibold text-slate-700">Nomor Surat dari Direksi
-                            <input type="text" name="nomor_surat_direksi" maxlength="255" required
-                                x-model="createData.nomor_surat_direksi" class="mt-2 w-full rounded-xl border-slate-300">
-                        </label>
                     @endif
                     <label class="block text-sm font-semibold text-slate-700">Deliverables
                         <textarea name="deliverables" rows="3" required x-model="createData.deliverables" class="mt-2 w-full rounded-xl border-slate-300"></textarea>
@@ -314,13 +300,8 @@
                             <p x-show="selectedItem.not_compiled" data-isian-not-compiled class="text-sm font-semibold text-amber-800">Tidak termasuk kompilasi</p>
                             <p x-show="selectedItem.changed_after_compilation" class="text-sm text-amber-800">Diubah setelah kompilasi</p>
                             <div><p class="text-sm font-semibold text-slate-600">{{ $typeLabel }}</p><p class="mt-2 whitespace-pre-line text-sm leading-relaxed" x-text="selectedItem.isi"></p></div>
-                            @if ($isSnpResponse)
+                            @if ($snpLayout)
                                 @include('layouts.snp.partials.memo-details', ['memo' => 'selectedItem'])
-                            @elseif ($isSnpFollowUp)
-                                <div x-show="selectedItem.nomor_surat_direksi" class="text-sm">
-                                    <p class="font-semibold text-slate-600">Nomor Surat dari Direksi</p>
-                                    <p x-text="selectedItem.nomor_surat_direksi"></p>
-                                </div>
                             @endif
                             <div><p class="text-sm font-semibold text-slate-600">Deliverables</p><p class="mt-2 whitespace-pre-line text-sm leading-relaxed" x-text="selectedItem.deliverables"></p></div>
                             <p class="text-xs text-slate-500" x-text="'Diisi oleh ' + selectedItem.creator + ' pada ' + selectedItem.created_at"></p>
@@ -363,13 +344,8 @@
                     @csrf
                     @method('PATCH')
                     <label class="block text-sm font-semibold text-slate-700">Isi<textarea name="isi" rows="5" required x-model="editEntry.isi" class="mt-2 w-full rounded-xl border-slate-300"></textarea></label>
-                    @if ($isSnpResponse)
+                    @if ($snpLayout)
                         @include('layouts.snp.partials.memo-fields', ['state' => 'editEntry', 'previous' => 'selectedItem'])
-                    @elseif ($isSnpFollowUp)
-                        <label class="block min-w-0 text-sm font-semibold text-slate-700">Nomor Surat dari Direksi
-                            <input type="text" name="nomor_surat_direksi" maxlength="255" :required="Boolean(selectedItem?.nomor_surat_direksi)"
-                                x-model="editEntry.nomor_surat_direksi" class="mt-2 w-full rounded-xl border-slate-300">
-                        </label>
                     @endif
                     <label class="block text-sm font-semibold text-slate-700">Deliverables<textarea name="deliverables" rows="3" required x-model="editEntry.deliverables" class="mt-2 w-full rounded-xl border-slate-300"></textarea></label>
                     <label class="block text-sm font-semibold text-slate-700">Dokumen Pengganti<input type="file" name="dokumen" class="mt-2 w-full rounded-xl border border-slate-300 p-3 text-sm"></label>

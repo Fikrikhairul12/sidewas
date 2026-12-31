@@ -66,8 +66,8 @@ function tanggalInput(array $f, int $unit = 1): Model
     test()->actingAs($f['users'][$unit])->post($followUp ? route($f['module'].'.tindak-lanjut.store') : route($f['module'].'.tanggapan.store', $f['butir']), [
         'butir_id' => $f['butir']->id, 'tahap_id' => $stage->id, 'isi' => 'Isian unit '.$unit, 'deliverables' => 'Hasil unit',
         'butir_pic_id' => $f['butir']->butirPics()->where('unit_kerja_id', $unit)->firstOrFail()->id,
-        ...($f['module'] === 'snp' ? ['nomor_surat_direksi' => 'DIR/ISIAN/'.$unit] : []),
-        ...($f['module'] === 'snp' && ! $followUp ? ['tanggal_surat_direksi' => '2026-10-25', 'batas_waktu' => '2026-11-08'] : []),
+        ...($f['module'] === 'snp' ? ['nomor_surat_direksi' => 'DIR/ISIAN/'.$unit, 'tanggal_surat_direksi' => '2026-10-25'] : []),
+        ...($f['module'] === 'snp' && ! $followUp ? ['batas_waktu' => '2026-11-08'] : []),
     ])->assertRedirect()->assertSessionHasNoErrors();
 
     return ($followUp ? $f['butir']->tindakLanjuts() : $f['butir']->tanggapanUnit())->where('tahap_id', $stage->id)->where('unit_kerja_id', $unit)->firstOrFail();

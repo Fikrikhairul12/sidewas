@@ -45,8 +45,8 @@ function revisionJourneyInput(array $f, int $unit, string $body, ?User $writer =
         'butir_id' => $f['butir']->id, 'tahap_id' => $stage->id, 'putaran_id' => $stage->putaran_asal_id,
         'butir_pic_id' => $f['butir']->butirPics()->where('unit_kerja_id', $unit)->firstOrFail()->id,
         'isi' => $body, 'deliverables' => 'Hasil unit '.$unit,
-        ...($f['module'] === 'snp' ? ['nomor_surat_direksi' => 'DIR/ISIAN/'.$unit] : []),
-        ...($f['module'] === 'snp' && ! $followUp ? ['tanggal_surat_direksi' => '2026-10-25', 'batas_waktu' => '2026-11-08'] : []),
+        ...($f['module'] === 'snp' ? ['nomor_surat_direksi' => 'DIR/ISIAN/'.$unit, 'tanggal_surat_direksi' => '2026-10-25'] : []),
+        ...($f['module'] === 'snp' && ! $followUp ? ['batas_waktu' => '2026-11-08'] : []),
     ]);
     if ($duplicate) {
         $response->assertUnprocessable();

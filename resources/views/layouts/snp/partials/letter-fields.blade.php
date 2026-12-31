@@ -6,6 +6,7 @@
         </label>
         <label class="block min-w-0 text-sm font-semibold text-slate-700">{{ $dateLabel }}
             <input type="date" name="{{ $dateField }}" x-model="{{ $state }}.{{ $dateField }}"
+                @isset($dateRequiredExpression) :required="{{ $dateRequiredExpression }}" @endisset
                 class="mt-2 w-full min-w-0 rounded-xl border-slate-300">
         </label>
     </div>

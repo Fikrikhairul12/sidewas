@@ -44,7 +44,8 @@ function bugReportSubmission(array $f, string $label): Model
         'butir_id' => $f['butir']->id, 'tahap_id' => $stage?->id,
         'butir_pic_id' => $f['butir']->butirPics()->where('jenis_pic', 'utama')->firstOrFail()->id,
         'isi' => 'Tanggapan '.$label, 'deliverables' => 'Hasil '.$label,
-        ...($f['module'] === 'snp' ? ['nomor_surat_direksi' => 'DIR/ISIAN'] : []),
+        ...($f['module'] === 'snp' ? ['nomor_surat_direksi' => 'DIR/ISIAN', 'tanggal_surat_direksi' => '2026-10-25'] : []),
+        ...($f['module'] === 'snp' && ! $followUp ? ['batas_waktu' => '2026-11-08'] : []),
         'dokumen' => UploadedFile::fake()->createWithContent('bukti.pdf', bugReportPdf($label)),
     ])->assertRedirect()->assertSessionHasNoErrors();
 

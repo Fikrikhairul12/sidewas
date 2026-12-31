@@ -64,7 +64,7 @@ class SnpReview extends Model
 
     public function nomorSuratDireksiDariKompilasi(): ?string
     {
-        if ($this->tahap_review !== 'tanggapan' || $this->kompilasi_id === null) {
+        if ($this->kompilasi_id === null || ! in_array($this->tahap_review, ['tanggapan', 'tindak_lanjut'], true)) {
             return null;
         }
 

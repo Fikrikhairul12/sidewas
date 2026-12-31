@@ -91,9 +91,21 @@ class SnpReviewCorrection
                         $data['hasil_review'], $butir->record->id, 'snp', 'hasil_review', 'Hasil reviu',
                     );
                 }
-                if ($willClose && ($statusChanged || isset($data['tanggal_reviu']))) {
-                    validator($data, ['tanggal_reviu' => ['required', 'date_format:Y-m-d']])->validate();
-                    $changes['tanggal_reviu'] = $data['tanggal_reviu'];
+                if ($willClose) {
+                    $letterDate = $data['tanggal_surat_reviu'] ?? null;
+                    $originalLetterDate = $review->tanggal_surat_reviu?->toDateString();
+                    $originalReviewDate = $review->tanggal_reviu?->toDateString();
+                    $displayDate = $originalLetterDate ?? $originalReviewDate;
+                    if ($originalLetterDate === null && $letterDate === $originalReviewDate && ! $statusChanged) {
+                        unset($changes['tanggal_surat_reviu']);
+                    }
+                    if ($statusChanged || isset($data['tanggal_reviu']) || ($letterDate !== null && $letterDate !== $displayDate)) {
+                        $date = $data['tanggal_reviu'] ?? $letterDate;
+                        validator(['tanggal_reviu' => $date], ['tanggal_reviu' => ['required', 'date_format:Y-m-d']], [], [
+                            'tanggal_reviu' => 'Tanggal Surat Reviu',
+                        ])->validate();
+                        $changes['tanggal_reviu'] = $date;
+                    }
                 }
                 if ($statusChanged) {
                     $this->dates->validateReview($review, $data);

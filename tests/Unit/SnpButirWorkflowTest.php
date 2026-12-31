@@ -8,6 +8,7 @@ use App\Models\SnpReview;
 use App\Models\SuratTahap;
 use App\Models\User;
 use App\Services\KompilasiTahapService;
+use App\Services\ReviuBahanPreviewService;
 use App\Services\SnpButirContent;
 use App\Services\SnpDashboard;
 use App\Services\SnpReviewCorrection;
@@ -56,8 +57,8 @@ function snpWorkflowInput(User $actor, SnpButir $butir, SuratTahap $stage): void
         'butir_id' => $butir->id, 'tahap_id' => $stage->id,
         'butir_pic_id' => $butir->butirPics()->firstWhere('jenis_pic', 'utama')->id,
         'isi' => 'Jawaban '.$butir->butir_snp, 'deliverables' => 'Bukti',
-        'nomor_surat_direksi' => 'DIR/ISIAN/'.$stage->id,
-        ...($isFollowUp ? [] : ['tanggal_surat_direksi' => '2025-12-02', 'batas_waktu' => '2025-12-16']),
+        'nomor_surat_direksi' => 'DIR/ISIAN/'.$stage->id, 'tanggal_surat_direksi' => '2025-12-02',
+        ...($isFollowUp ? [] : ['batas_waktu' => '2025-12-16']),
     ])->assertRedirect()->assertSessionHasNoErrors();
 }
 
@@ -144,6 +145,39 @@ test('Kompilasi SNP memuat ringkasan dahulu dan membatasi rincian sesuai surat, 
         ->getJson(route($index, ['rincian_surat' => [$record->id]]))->assertForbidden();
 });
 
+test('Reviu SNP memuat rincian hanya untuk surat dan komite yang diminta', function (): void {
+    migrateSnpButirWorkflow();
+    [$admin, $record, $first, $otherCommittee] = snpWorkflowLetter();
+    DB::table('tb_komite')->insert(['id' => 2, 'nama_komite' => 'Komite lain']);
+    $otherCommittee->butirPics()->where('jenis_pic', 'komite')->update(['komite_id' => 2]);
+    $second = workflowButir('snp');
+    snpWorkflowCompile($admin, $first, $first->tahapAktif, ['hasil_kompilasi' => 'Bahan Rincian Reviu']);
+    snpWorkflowCompile($admin, $otherCommittee, $otherCommittee->tahapAktif, ['hasil_kompilasi' => 'Bahan Komite Lain']);
+    snpWorkflowCompile($admin, $second, $second->tahapAktif);
+    $index = 'snp.reviu.index';
+
+    $snp = DB::connection('mysql_snp');
+    $snp->enableQueryLog();
+    $this->actingAs(workflowUser('pic_snp'))->get(route($index))->assertOk()
+        ->assertSee('data-snp-surat-detail="'.$record->id.'"', false)
+        ->assertSee('1 butir')
+        ->assertDontSee($first->id_butir_snp)
+        ->assertDontSee('Bahan Rincian Reviu');
+    $summaryQueries = collect($snp->getQueryLog())->pluck('query')->implode("\n");
+    expect($summaryQueries)->not->toContain('tb_tanggapan', 'tb_tindak_lanjut', 'tb_kompilasi_bahan', 'hasil_kompilasi', 'hasil_review');
+
+    $batch = $this->getJson(route($index, ['rincian_surat' => [$record->id, $second->record->id]]))
+        ->assertOk()->assertHeader('Cache-Control', 'no-store, private')->assertJsonCount(2, 'surat');
+    expect($batch->json('surat.'.$record->id))->toContain($first->id_butir_snp, 'Bahan Rincian Reviu')
+        ->not->toContain($otherCommittee->id_butir_snp, 'Bahan Komite Lain', $second->id_butir_snp)
+        ->and($batch->json('surat.'.$second->record->id))->toContain($second->id_butir_snp);
+    $this->getJson(route($index, ['rincian_surat' => [$record->id], 'komite_id' => 2]))->assertOk()->assertJsonCount(0, 'surat');
+
+    $this->get(route($index, ['keyword' => $first->id_butir_snp]))->assertOk()->assertSee('Bahan Rincian Reviu');
+    $this->actingAs(workflowUser('viewer_djsn'))
+        ->getJson(route($index, ['rincian_surat' => [$record->id]]))->assertForbidden();
+});
+
 test('SNP menyimpan tiga memo PIC dan mengambil nomor surat Direksi dari kompilasi butir terkait', function (): void {
     migrateSnpButirWorkflow();
     [$admin, $record, $butir] = snpWorkflowLetter();
@@ -204,7 +238,7 @@ test('SNP menyimpan tiga memo PIC dan mengambil nomor surat Direksi dari kompila
 
     $dewas = workflowUser('pic_snp');
     $dewas->unitKerja()->detach();
-    $this->actingAs($dewas)->get(route('snp.reviu.index'))->assertOk()
+    $this->actingAs($dewas)->get(route('snp.reviu.index', ['keyword' => $butir->id_butir_snp]))->assertOk()
         ->assertSee('Nomor Surat dari Direksi yang Akan Direviu SURAT/DIR/01')
         ->assertSee('Nomor Surat Reviu')->assertSee('Tanggal Surat Reviu')->assertSee('Perihal Surat')
         ->assertSee('Memo Reviu (Komite Kepada Ketua Dewas)');
@@ -236,9 +270,11 @@ test('SNP menyimpan tiga memo PIC dan mengambil nomor surat Direksi dari kompila
     $this->actingAs($admin)->patchJson(route('snp.reviu.correct', $review), [
         'versi_reviu' => app(SnpReviewCorrection::class)->version($saved),
         'nomor_surat_direksi' => 'NOMOR/KOREKSI',
+        'tanggal_surat_reviu' => '2026-11-06',
         'perihal_surat' => 'Perihal surat reviu dikoreksi',
     ])->assertRedirect()->assertSessionHasNoErrors();
     expect($review->fresh()->nomor_surat_direksi)->toBe('SURAT/DIR/01')
+        ->and($review->fresh()->tanggal_reviu->toDateString())->toBe('2026-11-07')
         ->and($review->fresh()->perihal_surat)->toBe('Perihal surat reviu dikoreksi');
 });
 
@@ -290,7 +326,7 @@ test('hanya Super Admin dapat mengoreksi data surat Kompilasi yang sudah terkiri
         ->and($review->fresh()->status)->toBe($review->status)
         ->and($review->fresh()->nomor_surat_direksi)->toBe('DIR/DIKOREKSI')
         ->and($otherReview->fresh()->nomor_surat_direksi)->toBe('DIR/BUTIR-LAIN');
-    $this->get(route('snp.reviu.index'))->assertOk()
+    $this->get(route('snp.reviu.index', ['keyword' => $butir->id_butir_snp]))->assertOk()
         ->assertSee('Nomor Surat dari Direksi yang Akan Direviu DIR/DIKOREKSI');
     $audit = LogActivity::where('action', 'koreksi_data_surat_kompilasi')->sole();
     expect($audit->user_id)->toBe($admin->id)
@@ -306,6 +342,8 @@ test('SNP A, B dan C menempuh jumlah putaran berbeda melalui formulir aktif', fu
     config(['sidewas.alur_revisi_enabled' => false, 'sidewas.reviu_putaran_enabled' => false]);
     migrateSnpButirWorkflow();
     [$actor, $record, $a, $b, $c] = snpWorkflowLetter();
+    DB::table('tb_unit_kerja')->insert(['id' => 2, 'nama_unit' => 'Unit B', 'kode_unit' => 'B', 'direktorat_id' => 1, 'status' => 'active']);
+    $picB = $b->butirPics()->create(['jenis_pic' => 'pendukung', 'unit_kerja_id' => 2]);
     $initials = collect([$a, $b, $c])->map->tahapAktif;
     expect($initials->pluck('id')->unique()->count())->toBe(3)
         ->and($initials->every(fn (SuratTahap $stage) => $stage->jatuh_tempo !== null))->toBeTrue()
@@ -354,31 +392,78 @@ test('SNP A, B dan C menempuh jumlah putaran berbeda melalui formulir aktif', fu
     $this->postJson(route('snp.tindak-lanjut.store'), [
         'butir_id' => $c->id, 'butir_pic_id' => $c->butirPics()->firstWhere('jenis_pic', 'utama')->id,
         'tahap_id' => $b1->id, 'isi' => 'Salah tahap', 'deliverables' => 'salah',
-        'nomor_surat_direksi' => 'DIR/UJI',
-    ])->assertUnprocessable();
+        'nomor_surat_direksi' => 'DIR/UJI', 'tanggal_surat_direksi' => '2025-12-02',
+    ])->assertUnprocessable()->assertJsonValidationErrors('tahap_id');
     $this->get(route('snp.tindak-lanjut.index', ['status' => 'belum']))->assertOk()->assertSee($c->id_butir_snp)
         ->assertSee($b->id_butir_snp)->assertDontSee($a->id_butir_snp);
     $details = $this->getJson(route('snp.kompilasi.index', ['status' => 'belum_dikompilasi', 'rincian_surat' => [$record->id]]))
         ->assertOk()->json('surat.'.$record->id);
     expect($details)->toContain($b->id_butir_snp, $c->id_butir_snp)->not->toContain($a->id_butir_snp);
 
+    $unitB = workflowUser('pic_snp');
+    $unitB->unitKerja()->sync([2 => ['status' => 'active']]);
+    $memoB = [
+        'butir_id' => $b->id, 'butir_pic_id' => $picB->id, 'tahap_id' => $b1->id,
+        'nomor_surat_direksi' => 'MEMO/PIC-B/01', 'tanggal_surat_direksi' => '2025-12-11', 'perihal_memo' => 'Perbaikan PIC B',
+        'isi' => 'Jawaban lanjutan PIC B', 'deliverables' => 'Bukti B',
+    ];
+    $this->actingAs($unitB)->postJson(route('snp.tindak-lanjut.store'), array_diff_key($memoB, ['tanggal_surat_direksi' => true]))
+        ->assertUnprocessable()->assertJsonValidationErrors('tanggal_surat_direksi');
+    $this->post(route('snp.tindak-lanjut.store'), $memoB)->assertRedirect()->assertSessionHasNoErrors();
+    $inputB = $b->tindakLanjuts()->where('unit_kerja_id', 2)->sole();
+    $this->patch(route('snp.tindak-lanjut.update', $inputB), [
+        'tanggal_surat_direksi' => '2025-12-12', 'perihal_memo' => 'Perbaikan PIC B diperbarui',
+    ] + $memoB)->assertRedirect()->assertSessionHasNoErrors();
+    expect($inputB->fresh()->tanggal_surat_direksi->toDateString())->toBe('2025-12-12')
+        ->and($inputB->fresh()->perihal_memo)->toBe('Perbaikan PIC B diperbarui');
+
     snpWorkflowInput($actor, $b, $b1);
-    expect($b->tindakLanjuts()->sole()->nomor_surat_direksi)->toBe('DIR/ISIAN/'.$b1->id);
-    $reviewB1 = snpWorkflowCompile($actor, $b, $b1);
-    snpWorkflowDecide($actor, $reviewB1, 'tindak_lanjut_belum_sesuai');
+    $reviewB1 = snpWorkflowCompile($actor, $b, $b1, [
+        'nomor_surat_direksi' => 'DIR/TL/01', 'tanggal_surat' => '2025-12-13', 'perihal_surat' => 'Kompilasi memo putaran 1',
+    ]);
+    $preview = app(ReviuBahanPreviewService::class)->forReview($reviewB1, $actor);
+    expect(collect($preview['responses'])->pluck('memo.nomor_surat_direksi')->sort()->values()->all())
+        ->toBe(['DIR/ISIAN/'.$b1->id, 'MEMO/PIC-B/01'])
+        ->and(collect($preview['responses'])->where('memo.nomor_surat_direksi', 'MEMO/PIC-B/01')->sole()['memo'])->toMatchArray([
+            'perihal_memo' => 'Perbaikan PIC B diperbarui',
+            'tanggal_surat_direksi' => '2025-12-12 00:00:00',
+        ])
+        ->and($reviewB1->kompilasiPutaran->perihal_surat)->toBe('Kompilasi memo putaran 1')
+        ->and($reviewB1->kompilasiPutaran->tanggal_surat->toDateString())->toBe('2025-12-13')
+        ->and($reviewB1->nomorSuratDireksiDariKompilasi())->toBe('DIR/TL/01');
+    snpWorkflowDecide($actor, $reviewB1, 'tindak_lanjut_belum_sesuai', [
+        'nomor_surat_direksi' => 'NOMOR/KELIRU', 'nomor_surat_reviu' => 'REV/TL/01', 'tanggal_surat_reviu' => '2025-12-14',
+        'perihal_surat' => 'Hasil reviu putaran 1',
+    ]);
+    expect($reviewB1->fresh()->nomor_surat_direksi)->toBe('DIR/TL/01')
+        ->and($reviewB1->fresh()->nomor_surat_reviu)->toBe('REV/TL/01')
+        ->and($reviewB1->fresh()->tanggal_surat_reviu->toDateString())->toBe('2025-12-14')
+        ->and($reviewB1->fresh()->tanggal_reviu)->toBeNull();
     $b2 = $b->fresh()->tahapAktif;
     expect($b2->nomor_putaran)->toBe(2)->and($c->fresh()->tahap_aktif_id)->toBe($c1->id)
-        ->and($b2->putaranAsal->nomor_surat_direksi)->toBe('DIR/PUTARAN/'.$reviewB1->id);
+        ->and($b2->putaranAsal->nomor_surat_direksi)->toBe('DIR/TL/01');
     $this->get(route('snp.tindak-lanjut.index'))->assertOk()
         ->assertSee('Tindak Lanjut Putaran 1')->assertSee('Tindak Lanjut Putaran 2')
         ->assertSee('0 dari 2 butir terisi');
-    snpWorkflowDecide($actor, snpWorkflowCompile($actor, $c, $c1), 'tidak_dapat_ditindaklanjuti');
-    expect($record->fresh()->status)->toBe('proses');
+    $reviewC1 = snpWorkflowCompile($actor, $c, $c1);
+    $this->patch(route('snp.reviu.update', $reviewC1), [
+        'status' => 'tidak_dapat_ditindaklanjuti', 'hasil_review' => 'Butir tidak bisa dilanjutkan',
+        'nomor_surat_direksi' => 'DIR/C/01', 'tanggal_surat_reviu' => '2025-12-15',
+    ])->assertRedirect()->assertSessionHasNoErrors();
+    expect($record->fresh()->status)->toBe('proses')
+        ->and($reviewC1->fresh()->tanggal_reviu->toDateString())->toBe('2025-12-15');
     $this->get(route('snp.tindak-lanjut.index'))->assertOk()
         ->assertSee('Ditutup')->assertSee('0 dari 1 butir terisi');
 
-    $last = snpWorkflowCompile($actor, $b, $b2);
-    snpWorkflowDecide($actor, $last, 'tindak_lanjut_sesuai');
+    snpWorkflowInput($actor, $b, $b2);
+    $last = snpWorkflowCompile($actor, $b, $b2, ['nomor_surat_direksi' => 'DIR/TL/02']);
+    $preview = app(ReviuBahanPreviewService::class)->forReview($last, $actor);
+    expect(collect($preview['responses'])->pluck('memo.nomor_surat_direksi')->all())->toBe(['DIR/ISIAN/'.$b2->id]);
+    $this->patch(route('snp.reviu.update', $last), [
+        'status' => 'tindak_lanjut_sesuai', 'hasil_review' => 'Perbaikan sesuai', 'tanggal_surat_reviu' => '2025-12-16',
+    ])->assertRedirect()->assertSessionHasNoErrors();
+    expect($last->fresh()->tanggal_reviu->toDateString())->toBe('2025-12-16')
+        ->and($last->fresh()->nomor_surat_direksi)->toBe('DIR/TL/02');
     expect($record->fresh()->status)->toBe('selesai')->and($record->fresh()->closed_review_id)->toBe($last->id)
         ->and($a->reviews()->count())->toBe(1)->and($b->reviews()->count())->toBe(3)->and($c->reviews()->count())->toBe(2);
     $this->get(route('snp.tindak-lanjut.index'))->assertOk()->assertSee('Tidak ada putaran aktif');
@@ -409,7 +494,9 @@ test('migrasi membuka kembali butir yang ikut tertutup dan mempertahankan kompil
         ->and($c->fresh()->tahap_aktif_id)->toBe($initial->id)
         ->and($initial->fresh()->archived_at)->not->toBeNull()
         ->and($pendingB->kompilasiPutaran->fresh()->salinan_konteks)->toBe($snapshot);
-    $this->get(route('snp.reviu.index', ['status' => 'belum_ditanggapi']))->assertOk()->assertSee($b->id_butir_snp);
+    $filtered = $this->getJson(route('snp.reviu.index', ['status' => 'belum_ditanggapi', 'rincian_surat' => [$record->id]]))
+        ->assertOk()->json('surat.'.$record->id);
+    expect($filtered)->toContain($b->id_butir_snp);
     snpWorkflowDecide($actor, $pendingB, 'tindak_lanjut_belum_sesuai');
     expect($b->fresh()->tahapAktif->nomor_putaran)->toBe(1)
         ->and($b->fresh()->tahap_aktif_id)->not->toBe($oldFollowUp->id)
@@ -547,7 +634,7 @@ test('Super Admin memperbarui hasil, deliverables, lampiran dan tanggal tanpa me
         'deliverables' => 'Bukti hasil koreksi',
         'dokumen' => UploadedFile::fake()->create('hasil-koreksi.pdf', 7, 'application/pdf'),
         'dokumen_memo' => UploadedFile::fake()->create('memo-koreksi.pdf', 8, 'application/pdf'),
-        'tanggal_reviu' => '2025-12-12',
+        'tanggal_surat_reviu' => '2025-12-12',
     ])->assertRedirect()->assertSessionHasNoErrors();
 
     $updated = $review->fresh();
@@ -559,6 +646,7 @@ test('Super Admin memperbarui hasil, deliverables, lampiran dan tanggal tanpa me
         ->and($updated->dokumen)->not->toBe($old['dokumen'])
         ->and($updated->dokumen_memo)->not->toBe($old['dokumen_memo'])
         ->and($updated->tanggal_reviu->toDateString())->toBe('2025-12-12')
+        ->and($updated->tanggal_surat_reviu->toDateString())->toBe('2025-12-12')
         ->and($updated->status)->toBe($old['status'])
         ->and($a->fresh()->getRawOriginal())->toBe($beforeButir)
         ->and($record->fresh()->getRawOriginal())->toBe($beforeLetter)
@@ -734,7 +822,8 @@ test('tombol Edit Reviu membuka formulir lengkap di browser', function (): void 
         'deliverables' => 'Bukti awal',
         'dokumen_memo' => UploadedFile::fake()->create('memo-tes.pdf', 3, 'application/pdf'),
     ]);
-    $page = $this->get(route('snp.reviu.index', ['keyword' => $a->id_butir_snp]))->assertOk();
+    $page = $this->get(route('snp.reviu.index'))->assertOk();
+    $details = $this->getJson(route('snp.reviu.index', ['rincian_surat' => [$record->id]]))->assertOk()->json('surat');
     $version = app(SnpReviewCorrection::class)->version($review->fresh());
     $review->newQuery()->whereKey($review->id)->update([
         'tahap_id' => null, 'status' => 'selesai_tuntas', 'hasil_review' => null, 'tanggal_reviu' => null,
@@ -748,6 +837,7 @@ test('tombol Edit Reviu membuka formulir lengkap di browser', function (): void 
         'pages' => [[
             'kind' => 'correction-review',
             'html' => $page->getContent(),
+            'details' => $details,
             'action' => route('snp.reviu.correct', $review, false),
             'suggestedDate' => app(SuratTanggalService::class)->suggestedDate(),
             'version' => $version,
