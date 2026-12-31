@@ -5,10 +5,12 @@ namespace App\Http\Controllers;
 use App\Enums\ReviuStatus;
 use App\Http\Requests\SnpCorrespondenceFields;
 use App\Models\Direktorat;
+use App\Models\DjsnButir;
 use App\Models\DjsnCluster;
 use App\Models\DjsnKompilasi;
 use App\Models\DjsnReview;
 use App\Models\Komite;
+use App\Models\SnpButir;
 use App\Models\SnpCluster;
 use App\Models\SnpKompilasi;
 use App\Models\SnpReview;
@@ -22,6 +24,8 @@ use App\Services\SnpSuratIndex;
 use App\Services\SuratAwalStatusService;
 use App\Services\SuratTanggalService;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -33,22 +37,23 @@ class ReviuPutaranController extends Controller
 {
     public function __construct(private ReviuPutaranService $workflow, private ReviuBahanPreviewService $preview) {}
 
-    public function kompilasiIndex(Request $request, string $module = 'djsn'): View
+    public function kompilasiIndex(Request $request, string $module = 'djsn'): View|JsonResponse
     {
         abort_unless(ReviuPutaranService::enabled($module), 404);
-        $class = $this->workflow->butirClass($module);
         $permission = 'canAccess'.ucfirst($module).'Kompilasi';
         abort_unless($request->user()?->{$permission}(), 403);
-        if (IsianUnitTahapService::enabled($module)) {
+
+        $grouped = $module === 'snp';
+        $perButir = $grouped && SnpButirWorkflow::enabled();
+        $revision = IsianUnitTahapService::enabled($module);
+        if ($revision && ! $perButir) {
             app(SuratAwalStatusService::class)->synchronizeModule($module);
         }
-        $query = $class::with(['record.putaran', 'butirPics.unitKerja', 'kompilasis', 'reviews', 'tanggapanAktif.unitKerja', 'tanggapanAktif.creator'])->whereHas('record');
-        if (IsianUnitTahapService::enabled($module)) {
-            $query->with(['record.tahapanProses', 'record.tahapAktif', 'tanggapanUnit.unitKerja', 'tanggapanUnit.creator', 'tindakLanjuts.unitKerja', 'tindakLanjuts.creator']);
-        }
-        $perButir = $module === 'snp' && SnpButirWorkflow::enabled();
+
+        $class = $this->workflow->butirClass($module);
+        $query = $class::query()->whereHas('record');
         if ($perButir) {
-            $query->with(['tahapAktif.riwayatTanggal', 'keputusanPenutupan'])->where('status', '!=', 'draft');
+            $query->where('status', '!=', 'draft');
         }
         $this->filters($query, $request, $module, false);
         if ($request->filled('status')) {
@@ -67,15 +72,73 @@ class ReviuPutaranController extends Controller
                 default => $query->whereRaw('0 = 1'),
             };
         }
-        $grouped = $module === 'snp';
-        $butirs = $grouped ? app(SnpSuratIndex::class)->paginate($query, $request) : $query->latest('id')->paginate(2)->withQueryString();
-        $visibleButirs = $grouped ? SnpSuratIndex::items($butirs) : $butirs->getCollection();
 
-        return view('layouts.partials.kompilasi-putaran', $this->viewData($module) + [
-            'butirs' => $butirs, 'grouped' => $grouped, 'workflow' => $this->workflow, 'snapshotWorkflow' => app(KompilasiTahapService::class),
-            'previewBahan' => $visibleButirs->mapWithKeys(fn ($butir): array => [$butir->id => $this->preview->forCompilation($butir, $request->user())])->all(),
+        $recordIds = null;
+        if ($request->has('rincian_surat')) {
+            abort_unless($perButir, 404);
+            $recordIds = $request->validate([
+                'rincian_surat' => ['required', 'list', 'min:1', 'max:'.max(SnpSuratIndex::PAGE_SIZES)],
+                'rincian_surat.*' => ['required', 'integer', 'min:1', 'distinct'],
+            ])['rincian_surat'];
+        }
+        $deferred = $perButir && $recordIds === null && ! $request->filled('keyword');
+        if ($deferred) {
+            $query->select(['id', 'id_snp', 'id_butir_snp', 'tahap_aktif_id'])->with([
+                'record:id,id_snp,nomor_surat,perihal_surat,tanggal_surat,status',
+                'tahapAktif:id,record_id,butir_snp_id', 'kompilasis:id,id_butir_snp,tahap_id,status',
+            ]);
+        } else {
+            $query->with(['record.putaran', 'butirPics.unitKerja', 'kompilasis', 'reviews']);
+            $query->with($revision
+                ? ['record.tahapanProses', 'record.tahapAktif', 'tanggapanUnit.unitKerja', 'tanggapanUnit.creator', 'tindakLanjuts.unitKerja', 'tindakLanjuts.creator']
+                : ['tanggapanAktif.unitKerja', 'tanggapanAktif.creator']);
+            if ($perButir) {
+                $query->with(['tahapAktif.riwayatTanggal', 'keputusanPenutupan']);
+            }
+        }
+
+        $snapshotWorkflow = app(KompilasiTahapService::class);
+        $data = [
+            'module' => $module, 'grouped' => $grouped, 'revision' => $revision, 'workflow' => $this->workflow,
+            'snapshotWorkflow' => $snapshotWorkflow, 'materialPreview' => $this->preview,
+            'compilationFor' => fn (SnpButir|DjsnButir $butir): ?Model => $revision
+                ? $snapshotWorkflow->compilation($butir)
+                : $this->workflow->current($butir->kompilasis, $butir)->firstWhere('tahap_kompilasi', 'tanggapan'),
             'statusOptions' => ['belum_dikompilasi' => 'Belum Dikompilasi', 'dalam_proses_reviu_dewas' => 'Dalam Proses Reviu Dewas'],
+        ];
+        if ($recordIds !== null) {
+            return $this->compilationDetails($query, $recordIds, $data);
+        }
+
+        $butirs = $grouped ? app(SnpSuratIndex::class)->paginate($query, $request) : $query->latest('id')->paginate(2)->withQueryString();
+        $previewBahan = [];
+        if (! $perButir) {
+            $visibleButirs = $grouped ? SnpSuratIndex::items($butirs) : $butirs->getCollection();
+            $previewBahan = $visibleButirs->mapWithKeys(fn ($butir): array => [$butir->id => $this->preview->forCompilation($butir, $request->user())])->all();
+        }
+
+        return view('layouts.partials.kompilasi-putaran', $this->viewData($module) + $data + [
+            'butirs' => $butirs, 'deferred' => $deferred, 'previewBahan' => $previewBahan,
         ]);
+    }
+
+    /**
+     * @param  list<int>  $recordIds
+     * @param  array<string, mixed>  $data
+     */
+    private function compilationDetails(Builder $query, array $recordIds, array $data): JsonResponse
+    {
+        $groups = $query->whereHas('record', fn (Builder $record) => $record->whereKey($recordIds))
+            ->latest('id')->get()->groupBy('id_snp');
+        $details = [];
+        foreach ($groups as $items) {
+            $record = $items->first()->record;
+            $details[$record->id] = view('layouts.partials.kompilasi-putaran-table', $data + [
+                'group' => ['record' => $record, 'items' => $items], 'previewBahan' => [],
+            ])->render();
+        }
+
+        return response()->json(['surat' => (object) $details])->header('Cache-Control', 'private, no-store');
     }
 
     public function kompilasiStore(Request $request, int $butir, string $module = 'djsn'): RedirectResponse

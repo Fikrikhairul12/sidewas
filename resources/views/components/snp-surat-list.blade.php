@@ -20,7 +20,7 @@
     <div class="min-w-0 space-y-3" data-snp-surat-list
         @if ($enhanced)
             x-data="snpSuratList(@js(request()->user()->id))"
-            @toggle.capture="if ($event.target.matches('details[data-snp-surat]')) syncCards()"
+            @toggle.capture="onCardToggle($event)"
             @snp-surat-submitting.window="rememberView()"
             @submit="if (!$event.defaultPrevented && (!@js($showLoadingRows) || $event.target.method === 'get')) loading = true"
             @click="startLinkNavigation($event)"

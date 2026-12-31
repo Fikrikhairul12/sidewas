@@ -108,6 +108,42 @@ test('halaman SNP memakai ulang hasil cek skema dan peran dalam satu permintaan'
     $this->get(route('snp.kompilasi.index'))->assertForbidden();
 });
 
+test('Kompilasi SNP memuat ringkasan dahulu dan membatasi rincian sesuai surat, filter dan akses', function (): void {
+    migrateSnpButirWorkflow();
+    [$admin, $record, $submitted, $pending] = snpWorkflowLetter();
+    snpWorkflowInput($admin, $submitted, $submitted->tahapAktif);
+    snpWorkflowCompile($admin, $submitted, $submitted->fresh()->tahapAktif, ['nomor_surat_direksi' => 'DIR/RINCIAN-UJI']);
+    $other = workflowButir('snp');
+    $index = 'snp.kompilasi.index';
+
+    $snp = DB::connection('mysql_snp');
+    $snp->enableQueryLog();
+    $this->actingAs($admin)->get(route($index))->assertOk()
+        ->assertSee('data-snp-surat-detail="'.$record->id.'"', false)
+        ->assertSee('1 dari 3 butir dikompilasi')->assertDontSee('DIR/RINCIAN-UJI')->assertDontSee($submitted->id_butir_snp);
+    $summaryQueries = collect($snp->getQueryLog())->pluck('query')->implode('\n');
+    expect($summaryQueries)->not->toContain('tb_tanggapan', 'tb_tindak_lanjut', 'tb_review');
+
+    $rincian = $this->getJson(route($index, ['rincian_surat' => [$record->id]]))->assertOk()
+        ->assertJsonCount(1, 'surat')->json('surat.'.$record->id);
+    expect($rincian)->toContain($submitted->id_butir_snp, $pending->id_butir_snp, 'DIR/RINCIAN-UJI', 'Edit Data Surat')
+        ->not->toContain($other->id_butir_snp);
+
+    $batch = $this->getJson(route($index, ['rincian_surat' => [$record->id, $other->record->id]]))
+        ->assertOk()->assertJsonCount(2, 'surat');
+    expect($batch->json('surat.'.$other->record->id))->toContain($other->id_butir_snp);
+
+    $filtered = $this->getJson(route($index, ['rincian_surat' => [$record->id], 'status' => 'dalam_proses_reviu_dewas']))
+        ->assertOk()->json('surat.'.$record->id);
+    expect($filtered)->toContain($submitted->id_butir_snp)->not->toContain($pending->id_butir_snp);
+
+    $this->get(route($index, ['keyword' => $record->nomor_surat]))->assertOk()
+        ->assertSee('DIR/RINCIAN-UJI')->assertSee($submitted->id_butir_snp);
+    $this->getJson(route($index, ['rincian_surat' => $record->id]))->assertUnprocessable();
+    $this->actingAs(workflowUser('viewer_djsn'))
+        ->getJson(route($index, ['rincian_surat' => [$record->id]]))->assertForbidden();
+});
+
 test('SNP menyimpan tiga memo PIC dan mengambil nomor surat Direksi dari kompilasi butir terkait', function (): void {
     migrateSnpButirWorkflow();
     [$admin, $record, $butir] = snpWorkflowLetter();
@@ -148,9 +184,11 @@ test('SNP menyimpan tiga memo PIC dan mengambil nomor surat Direksi dari kompila
     $type = DB::table('tb_type')->insertGetId(['code' => 'snp', 'name' => 'SNP']);
     DB::table('tb_role_type')->where('name', 'admin_snp')->update(['type_id' => $type]);
     $sbd->unitKerja()->sync([4 => ['status' => 'active']]);
-    $this->actingAs($sbd)->get(route('snp.kompilasi.index'))->assertOk()
-        ->assertSee('3 dari 3 unit telah menanggapi')->assertSee('MEMO/PIC/1')->assertSee('MEMO/PIC/2')
-        ->assertSee('MEMO/PIC/3')->assertSee('Perihal PIC 3 diperbarui')->assertSee('Nomor Surat Dari Direksi')->assertSee('Tanggal Surat');
+    $details = $this->actingAs($sbd)->getJson(route('snp.kompilasi.index', ['rincian_surat' => [$record->id]]))
+        ->assertOk()->json('surat.'.$record->id);
+    expect($details)->toContain('3 dari 3 unit telah menanggapi', 'MEMO/PIC/1', 'MEMO/PIC/2', 'MEMO/PIC/3',
+        'Perihal PIC 3 diperbarui');
+    $this->get(route('snp.kompilasi.index'))->assertOk()->assertSee('Nomor Surat Dari Direksi')->assertSee('Tanggal Surat');
     $review = snpWorkflowCompile($sbd, $butir, $butir->fresh()->tahapAktif, [
         'nomor_surat_direksi' => 'SURAT/DIR/01',
         'tanggal_surat' => '2026-11-05',
@@ -224,15 +262,16 @@ test('hanya Super Admin dapat mengoreksi data surat Kompilasi yang sudah terkiri
         'status' => 'belum_dikompilasi',
     ];
 
-    $this->actingAs($admin)->get(route('snp.kompilasi.index'))->assertOk()
-        ->assertSee('data-edit-compilation-letter', false)
-        ->assertSee('Edit Data Surat');
+    $details = route('snp.kompilasi.index', ['rincian_surat' => [$record->id]]);
+    $adminDetails = $this->actingAs($admin)->getJson($details)->assertOk()->json('surat.'.$record->id);
+    expect($adminDetails)->toContain('data-edit-compilation-letter', 'Edit Data Surat');
     DB::table('tb_unit_kerja')->where('id', 1)->update(['kode_unit' => 'SBD']);
     $sbd = workflowUser('admin_snp');
     $type = DB::table('tb_type')->insertGetId(['code' => 'snp', 'name' => 'SNP']);
     DB::table('tb_role_type')->where('name', 'admin_snp')->update(['type_id' => $type]);
     expect($sbd->canCreateSnpKompilasi())->toBeTrue();
-    $this->actingAs($sbd)->get(route('snp.kompilasi.index'))->assertOk()->assertDontSee('data-edit-compilation-letter', false);
+    $sbdDetails = $this->actingAs($sbd)->getJson($details)->assertOk()->json('surat.'.$record->id);
+    expect($sbdDetails)->not->toContain('data-edit-compilation-letter');
     $this->patchJson($url, $data)->assertForbidden();
     expect($compilation->fresh()->nomor_surat_direksi)->toBeNull();
 
@@ -319,7 +358,9 @@ test('SNP A, B dan C menempuh jumlah putaran berbeda melalui formulir aktif', fu
     ])->assertUnprocessable();
     $this->get(route('snp.tindak-lanjut.index', ['status' => 'belum']))->assertOk()->assertSee($c->id_butir_snp)
         ->assertSee($b->id_butir_snp)->assertDontSee($a->id_butir_snp);
-    $this->get(route('snp.kompilasi.index', ['status' => 'belum_dikompilasi']))->assertOk()->assertDontSee($a->id_butir_snp);
+    $details = $this->getJson(route('snp.kompilasi.index', ['status' => 'belum_dikompilasi', 'rincian_surat' => [$record->id]]))
+        ->assertOk()->json('surat.'.$record->id);
+    expect($details)->toContain($b->id_butir_snp, $c->id_butir_snp)->not->toContain($a->id_butir_snp);
 
     snpWorkflowInput($actor, $b, $b1);
     expect($b->tindakLanjuts()->sole()->nomor_surat_direksi)->toBe('DIR/ISIAN/'.$b1->id);

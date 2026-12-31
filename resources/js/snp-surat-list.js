@@ -2,6 +2,8 @@ export function snpSuratList(userId) {
     const stateKey = `sidewas:snp-surat:${userId}:${window.location.pathname}`;
     const cardSelector = 'details[data-snp-surat]';
     let page;
+    let prefetchTimer;
+    let prefetching = false;
 
     const cards = () => [...page.querySelectorAll(cardSelector)];
 
@@ -29,10 +31,14 @@ export function snpSuratList(userId) {
         openCount: 0,
         loading: false,
         restoredSuccess: '',
+        suratDetails: {},
 
         init() {
             page = this.$el.closest('.snp-workflow--letters');
-            this.$nextTick(() => this.syncCards());
+            this.$nextTick(() => {
+                this.syncCards();
+                this.loadSuratDetails(cards().filter(card => card.open));
+            });
             const view = takeView();
             if (!view) return;
 
@@ -62,8 +68,54 @@ export function snpSuratList(userId) {
         },
 
         setAll(open) {
-            for (const card of cards()) card.open = open;
+            const letters = cards();
+            if (open) this.loadSuratDetails(letters);
+            for (const card of letters) card.open = open;
             this.syncCards();
+        },
+
+        onCardToggle(event) {
+            if (!event.target.matches(cardSelector)) return;
+            this.syncCards();
+            if (event.target.open) this.loadSuratDetails([event.target]);
+        },
+
+        prefetchSuratDetails(card) {
+            this.cancelSuratDetailsPrefetch();
+            if (prefetching || this.suratDetails[card.dataset.snpSuratDetail]) return;
+
+            prefetchTimer = setTimeout(() => {
+                prefetching = true;
+                this.loadSuratDetails([card]).finally(() => { prefetching = false; });
+            }, 150);
+        },
+
+        cancelSuratDetailsPrefetch() {
+            clearTimeout(prefetchTimer);
+        },
+
+        async loadSuratDetails(letters) {
+            const ids = letters.map(card => card.dataset.snpSuratDetail)
+                .filter(id => id && !['loading', 'ready'].includes(this.suratDetails[id]?.state));
+            if (!ids.length) return;
+
+            const url = new URL(window.location.href);
+            for (const id of ids) {
+                this.suratDetails[id] = { state: 'loading' };
+                url.searchParams.append('rincian_surat[]', id);
+            }
+
+            try {
+                const response = await fetch(url, { headers: { Accept: 'application/json' } });
+                if (!response.ok) throw new Error('Surat details request failed');
+                const { surat } = await response.json();
+                for (const id of ids) {
+                    const html = surat?.[id];
+                    this.suratDetails[id] = typeof html === 'string' ? { state: 'ready', html } : { state: 'error' };
+                }
+            } catch {
+                for (const id of ids) this.suratDetails[id] = { state: 'error' };
+            }
         },
 
         rememberView() {
@@ -91,6 +143,7 @@ export function snpSuratList(userId) {
                 }
             }
             this.syncCards();
+            this.loadSuratDetails(cards().filter(card => card.open));
         },
 
         startLinkNavigation(event) {
