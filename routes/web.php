@@ -258,6 +258,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/snp/perekaman/cek-nomor-surat', [PerekamanSnpController::class, 'checkLetterNumber'])
         ->name('snp.perekaman.cek-nomor-surat');
 
+    Route::get('/snp/perekaman/tenggat', [PerekamanSnpController::class, 'previewDeadline'])
+        ->name('snp.perekaman.tenggat');
+
+    Route::get('/snp/perekaman/penerima-notifikasi', [PerekamanSnpController::class, 'notificationEmailOptions'])
+        ->name('snp.perekaman.penerima-notifikasi');
+
+    Route::post('/snp/perekaman/{record}/notifikasi/kirim-ulang', [PerekamanSnpController::class, 'retryNotifications'])
+        ->name('snp.perekaman.notifikasi.kirim-ulang');
+
     Route::post('/snp/perekaman/{record}/butir', [PerekamanSnpController::class, 'storeButir'])
         ->name('snp.perekaman.butir.store');
 

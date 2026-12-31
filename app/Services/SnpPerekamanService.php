@@ -15,7 +15,11 @@ use Throwable;
 
 class SnpPerekamanService
 {
-    public function __construct(private SnpLetterNumber $letterNumber) {}
+    public function __construct(
+        private SnpLetterNumber $letterNumber,
+        private SnpWorkingDays $workingDays,
+        private SnpPerekamanNotifications $notifications,
+    ) {}
 
     public function create(Request $request, User $user): SnpRecord
     {
@@ -28,13 +32,24 @@ class SnpPerekamanService
             'sub_cluster_id' => ['required', 'integer', new ClusterSelection('snp')],
             'dokumen' => ['nullable', 'file', 'mimes:pdf,doc,docx,xls,xlsx,png,jpg,jpeg', 'max:5120'],
             'dokumen_memo' => ['nullable', 'file', 'mimes:pdf,doc,docx,xls,xlsx,png,jpg,jpeg', 'max:5120'],
+            'kirim_notifikasi' => ['sometimes', 'boolean'],
+            ...($request->boolean('kirim_notifikasi') ? [
+                'penerima_notifikasi' => ['required', 'array', 'list', 'min:1'],
+                'penerima_notifikasi.*' => ['required', 'string', 'email:rfc', 'max:254'],
+            ] : []),
+        ], [], [
+            'penerima_notifikasi' => 'penerima email',
+            'penerima_notifikasi.*' => 'alamat penerima email',
         ]);
 
         $validated['nomor_surat'] = trim($validated['nomor_surat']);
+        $deadline = $this->workingDays->initialDeadline($validated['tanggal_surat']);
+        $recipients = collect($validated['penerima_notifikasi'] ?? [])
+            ->unique(fn (string $email): string => strtolower($email))->values()->all();
         $files = [];
 
         try {
-            return $this->letterNumber->save($validated['nomor_surat'], function () use ($request, $user, $validated, &$files): SnpRecord {
+            return $this->letterNumber->save($validated['nomor_surat'], function () use ($request, $user, $validated, $deadline, $recipients, &$files): SnpRecord {
                 foreach (['dokumen' => 'dokumen/record-snp', 'dokumen_memo' => 'dokumen/memo-snp'] as $field => $directory) {
                     if ($request->hasFile($field)) {
                         $path = $request->file($field)->store($directory, 'public');
@@ -50,6 +65,8 @@ class SnpPerekamanService
                     'sub_cluster_id' => $validated['sub_cluster_id'],
                     'nomor_surat' => $validated['nomor_surat'],
                     'tanggal_surat' => $validated['tanggal_surat'],
+                    'tenggat_tanggapan_awal' => $deadline,
+                    ...(! IsianUnitTahapService::enabled('snp') ? ['jth_tempo' => $deadline] : []),
                     ...Arr::only($validated, ['periode_dewas']),
                     'perihal_surat' => $validated['perihal_surat'],
                     'dokumen' => $files['dokumen'] ?? null,
@@ -58,6 +75,7 @@ class SnpPerekamanService
                     'created_by' => $user->id,
                     'updated_by' => $user->id,
                 ]);
+                $this->notifications->recordRecipients($record, $recipients);
 
                 LogActivity::create([
                     'user_id' => $user->id,

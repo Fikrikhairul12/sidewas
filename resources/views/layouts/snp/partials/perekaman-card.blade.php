@@ -26,6 +26,7 @@
                 'komite' => $komite ? trim($komite->kode_komite.' - '.$komite->nama_komite, ' -') : '-',
             ];
         })->values();
+        $notifications = $notificationHistory->get($record->id, []);
         $detailRecordPayload = [
             'id' => $record->id,
             'id_snp' => $record->id_snp,
@@ -33,7 +34,11 @@
             'status' => $record->status,
             'status_label' => $record->statusLabel(),
             'closed_count' => $butirs->where('closed', true)->count(),
-            'batas_status_awal' => $record->batasStatusAwal()?->format('d/m/Y'),
+            'batas_status_awal' => $record->tenggat_tanggapan_awal === null ? $record->batasStatusAwal()?->format('d/m/Y') : null,
+            'initial_deadline' => $record->tenggat_tanggapan_awal?->format('d/m/Y'),
+            'notifications' => $notifications,
+            'retry_notifications' => collect($notifications)->contains('retryable', true)
+                ? route('snp.perekaman.notifikasi.kirim-ulang', $record) : null,
             'dates' => $usesStages ? app(\App\Services\SuratTanggalService::class)->presentation($record) : null,
             'cluster' => $record->cluster?->nama_cluster,
             'sub_cluster' => $record->subCluster?->nama_sub_cluster,

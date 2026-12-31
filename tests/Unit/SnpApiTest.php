@@ -51,6 +51,7 @@ beforeEach(function () {
         '2026_10_23_102718_add_snp_djsn_stage_unit_entries.php',
         '2026_10_23_131534_add_snp_djsn_compilation_snapshots.php',
         '2026_10_23_143129_add_snp_djsn_stage_deadline_audit.php',
+        '2026_12_31_132356_add_snp_perekaman_notifications_and_workday_deadline.php',
     ] as $migration) {
         (require database_path('migrations/'.$migration))->up();
     }

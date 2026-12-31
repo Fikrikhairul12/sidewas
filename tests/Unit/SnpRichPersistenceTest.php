@@ -73,6 +73,7 @@ beforeEach(function () {
     DB::table('tb_komite')->insert(['id' => 1, 'nama_komite' => 'Komite Uji']);
     DB::connection('mysql_snp')->table('tb_cluster')->insert(['id' => 1, 'nama_cluster' => 'Cluster']);
     DB::connection('mysql_snp')->table('tb_sub_cluster')->insert(['id' => 1, 'cluster_id' => 1, 'nama_sub_cluster' => 'Sub Cluster']);
+    (require database_path('migrations/2026_12_31_132356_add_snp_perekaman_notifications_and_workday_deadline.php'))->up();
     Storage::fake('local');
 });
 

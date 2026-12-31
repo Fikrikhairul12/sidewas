@@ -26,8 +26,10 @@ use App\Services\SnpButirContent;
 use App\Services\SnpButirWorkflow;
 use App\Services\SnpLetterNumber;
 use App\Services\SnpPerekamanList;
+use App\Services\SnpPerekamanNotifications;
 use App\Services\SnpPerekamanService;
 use App\Services\SnpPermanentDeletion;
+use App\Services\SnpWorkingDays;
 use App\Services\SuratAwalStatusService;
 use App\Services\SuratTanggalService;
 use Illuminate\Http\JsonResponse;
@@ -41,7 +43,10 @@ use Illuminate\Validation\Rule;
 
 class PerekamanSnpController extends Controller
 {
-    public function __construct(private SnpPerekamanService $perekaman) {}
+    public function __construct(
+        private SnpPerekamanService $perekaman,
+        private SnpPerekamanNotifications $notifications,
+    ) {}
 
     public function index(Request $request, SnpPerekamanList $list)
     {
@@ -190,6 +195,7 @@ class PerekamanSnpController extends Controller
         $records = $list->paginate($recordsQuery, $request, $arsipTersedia);
         $records->appends('per_page', $records->perPage());
         $archiveDetails = $list->detailArsip($records->getCollection()->whereInstanceOf(SnpArsip::class));
+        $notificationHistory = $this->notifications->historyFor($user, $records->getCollection()->whereInstanceOf(SnpRecord::class));
 
         $clusters = SnpCluster::with('subClusters')
             ->orderBy('nama_cluster')
@@ -212,6 +218,7 @@ class PerekamanSnpController extends Controller
         return view('layouts.snp.perekaman', compact(
             'records',
             'archiveDetails',
+            'notificationHistory',
             'archiveCount',
             'clusters',
             'direktorats',
@@ -230,11 +237,40 @@ class PerekamanSnpController extends Controller
             abort(403, 'Anda tidak memiliki akses untuk menambah perekaman SNP.');
         }
 
-        $this->perekaman->create($request, $user);
+        $record = $this->perekaman->create($request, $user);
+        $response = redirect()->route('snp.perekaman')->with('success', 'Perekaman surat SNP berhasil disimpan.');
+        if ($request->boolean('kirim_notifikasi')) {
+            $response->with('perekaman_notifikasi', $this->notifications->send($record));
+        }
 
-        return redirect()
-            ->route('snp.perekaman')
-            ->with('success', 'Perekaman surat SNP berhasil disimpan.');
+        return $response;
+    }
+
+    public function previewDeadline(Request $request, SnpWorkingDays $workingDays): JsonResponse
+    {
+        abort_unless($request->user()?->canCreateSnpPerekaman(), 403);
+        $date = $request->validate(['tanggal_surat' => ['required', 'date_format:Y-m-d']])['tanggal_surat'];
+
+        return response()->json([
+            'deadline' => $workingDays->initialDeadline($date)->locale('id')->translatedFormat('l, j F Y').' pukul 23.59 WIB',
+        ]);
+    }
+
+    public function notificationEmailOptions(Request $request): JsonResponse
+    {
+        abort_unless($request->user()?->canCreateSnpPerekaman(), 403);
+
+        return response()->json(User::query()->where('status', 'active')->whereNotNull('email_verified_at')
+            ->orderBy('name')->get(['name', 'email']))->header('Cache-Control', 'private, no-store');
+    }
+
+    public function retryNotifications(Request $request, SnpRecord $record): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user?->canCreateSnpPerekaman() && ($user->isSuperAdmin() || (int) $record->created_by === $user->id), 403);
+
+        return redirect()->route('snp.perekaman', ['keyword' => $record->nomor_surat])
+            ->with('perekaman_notifikasi', $this->notifications->send($record));
     }
 
     public function checkLetterNumber(Request $request, SnpLetterNumber $letterNumber): JsonResponse
@@ -502,7 +538,7 @@ class PerekamanSnpController extends Controller
             ];
 
             if (! IsianUnitTahapService::enabled('snp') && ! empty($recordUpdates['tanggal_surat'])) {
-                $recordUpdates['jth_tempo'] = SnpRecord::hitungJatuhTempo($recordUpdates['tanggal_surat']);
+                $recordUpdates['jth_tempo'] = $record->tenggat_tanggapan_awal ?? SnpRecord::hitungJatuhTempo($recordUpdates['tanggal_surat']);
             }
 
             foreach (['dokumen', 'dokumen_memo'] as $fileField) {

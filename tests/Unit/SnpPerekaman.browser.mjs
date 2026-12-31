@@ -5,7 +5,7 @@ import puppeteer from 'puppeteer';
 
 let input = '';
 for await (const chunk of process.stdin) input += chunk;
-const { pages, recordId } = JSON.parse(input);
+const { pages, recordId, formLookups } = JSON.parse(input);
 const origin = 'http://127.0.0.1';
 const index = '/snp/perekaman';
 const cards = 'details[data-snp-jenis]';
@@ -43,6 +43,10 @@ try {
         const html = fixtures.get(pageKey(url));
         if (request.isNavigationRequest() && request.method() === 'GET' && html) {
             return request.respond({ contentType: 'text/html; charset=utf-8', body: html });
+        }
+        const lookup = formLookups[pageKey(url)];
+        if (request.method() === 'GET' && lookup) {
+            return request.respond({ contentType: 'application/json', body: JSON.stringify(lookup) });
         }
         const asset = url.pathname.match(/^\/build\/assets\/([\w.-]+)$/)?.[1];
         if (asset && mime[extname(asset)]) {
@@ -140,6 +144,39 @@ try {
         await page.waitForSelector(dialog, { hidden: true });
         await page.waitForFunction(selector => document.activeElement.matches(selector), {}, trigger);
     }
+
+    const createDialog = '[data-perekaman-dialog="create"]';
+    const createForm = createDialog + ' form';
+    const noticeFields = createForm + ' [data-perekaman-notification-fields]';
+    const check = noticeFields + ' input[name="kirim_notifikasi"]';
+    const address = noticeFields + ' input[type="email"]';
+    await page.click('.snp-perekaman-heading button');
+    await page.waitForSelector(createForm, { visible: true });
+    assert.ok(await page.$eval(noticeFields, fieldset =>
+        fieldset.nextElementSibling.querySelector('button[type="submit"]').textContent.includes('Simpan Perekaman Surat')));
+    assert.equal(await page.$eval(check, node => node.checked), false);
+    await page.waitForSelector(address, { hidden: true });
+
+    await page.$eval(createForm + ' input[name="tanggal_surat"]', node => {
+        node.value = '2027-01-04';
+        node.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await page.waitForFunction(selector => document.querySelector(selector).textContent === 'Senin, 25 Januari 2027 pukul 23.59 WIB',
+        {}, createForm + ' [data-snp-deadline-preview]');
+
+    await page.click(check);
+    await page.waitForSelector(address, { visible: true });
+    await page.waitForSelector(noticeFields + ' datalist option');
+    await page.type(address, 'pic-surat@gmail.com');
+    await page.click(noticeFields + ' > div > button:last-child');
+    await page.type(address + '[id="snp-penerima-email-1"]', 'pic-surat@example.test');
+    assert.deepEqual(await page.$eval(createForm, form => new FormData(form).getAll('penerima_notifikasi[]')),
+        ['pic-surat@gmail.com', 'pic-surat@example.test']);
+    await page.click(check);
+    await page.waitForSelector(address, { hidden: true });
+    assert.deepEqual(await page.$eval(createForm, form => new FormData(form).getAll('penerima_notifikasi[]')), []);
+    await page.keyboard.press('Escape');
+    await page.waitForSelector(createDialog, { hidden: true });
 
     const deleteTrigger = first + ' [data-perekaman-permanent-delete]';
     const deleteDialog = first + ' dialog.snp-perekaman-delete-dialog';

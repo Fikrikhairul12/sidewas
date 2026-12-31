@@ -128,6 +128,7 @@ function setUpWorkflowTestDatabase(bool $withProcessStages = true): void
     (require database_path('migrations/2026_12_09_094358_add_response_dates_to_snp_tanggapan_table.php'))->up();
     (require database_path('migrations/2026_12_30_094743_add_snp_correspondence_fields.php'))->up();
     (require database_path('migrations/2026_12_31_085737_add_memo_fields_to_snp_tindak_lanjut.php'))->up();
+    (require database_path('migrations/2026_12_31_132356_add_snp_perekaman_notifications_and_workday_deadline.php'))->up();
     Storage::fake('local');
 }
 

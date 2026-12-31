@@ -87,7 +87,7 @@
     "src": "resources/fonts/kunjungan/plus-jakarta-sans-latin.woff2"
   },
   "resources/js/app.js": {
-    "file": "assets/app-3hb7h1pJ.js",
+    "file": "assets/app-BTQAa3c9.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,
@@ -130,7 +130,7 @@
     ]
   },
   "resources/js/snp-butir-editor.js": {
-    "file": "assets/snp-butir-editor-WglgNoCk.js",
+    "file": "assets/snp-butir-editor-BLb5ORDw.js",
     "name": "snp-butir-editor",
     "src": "resources/js/snp-butir-editor.js",
     "isDynamicEntry": true,

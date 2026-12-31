@@ -38,6 +38,7 @@ class SnpRecord extends Model
         'dokumen',
         'dokumen_memo',
         'jth_tempo',
+        'tenggat_tanggapan_awal',
         'status',
         'created_by',
         'updated_by',
@@ -48,6 +49,7 @@ class SnpRecord extends Model
         'pernah_terbit' => 'boolean',
         'tanggal_surat' => 'date',
         'jth_tempo' => 'date',
+        'tenggat_tanggapan_awal' => 'date',
     ];
 
     protected static function booted(): void

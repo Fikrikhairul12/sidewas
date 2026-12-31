@@ -25,6 +25,16 @@
         @if (session('success'))
             <p role="status" class="snp-workflow-notice snp-workflow-notice--success" data-snp-workflow-success>{{ session('success') }}</p>
         @endif
+        @if ($noticeResults = session('perekaman_notifikasi'))
+            <div class="snp-workflow-notice" role="status" data-perekaman-notice-results>
+                <p class="font-semibold">Hasil pengiriman notifikasi</p>
+                <ul class="mt-1 space-y-1">
+                    @foreach ($noticeResults as $result)
+                        <li class="break-words">{{ $result['email'] }} · {{ $result['label'] }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
         @if (session('error') || $errors->any())
             <div role="alert" class="snp-workflow-notice snp-workflow-notice--error" data-snp-workflow-errors>
                 @if (session('error'))<p>{{ session('error') }}</p>@endif
@@ -412,12 +422,30 @@
                     <span class="ml-2 rounded-full bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-800"
                         x-show="detailRecord?.arsip_tag" x-text="detailRecord?.arsip_tag"></span>
                     <x-surat-tenggat-detail expression="detailRecord?.dates" />
+                    <p x-show="!detailRecord?.dates && detailRecord?.initial_deadline" class="mt-2 text-xs text-slate-600">
+                        Batas tanggapan awal <span x-text="detailRecord?.initial_deadline"></span>
+                    </p>
                     @unless (\App\Services\IsianUnitTahapService::enabled('snp'))
                         <p x-show="detailRecord?.batas_status_awal" class="mt-2 text-xs text-slate-500">
                             Batas pencatatan butir: <span x-text="detailRecord?.batas_status_awal"></span> (14 hari kalender dari tanggal surat).
                         </p>
                     @endunless
                 </div>
+
+                <details x-show="detailRecord?.notifications?.length" class="border-b border-slate-100 px-6 py-3">
+                    <summary class="cursor-pointer text-sm font-semibold text-sidewas-blue">Notifikasi email</summary>
+                    <ul class="mt-2 space-y-1 text-sm text-slate-600">
+                        <template x-for="result in detailRecord?.notifications ?? []" :key="result.email">
+                            <li class="break-words" x-text="result.email + ' · ' + result.label"></li>
+                        </template>
+                    </ul>
+                    <template x-if="detailRecord?.retry_notifications">
+                        <form method="POST" :action="detailRecord.retry_notifications" class="mt-3">
+                            @csrf
+                            <button type="submit" class="snp-workflow-button">Kirim ulang notifikasi</button>
+                        </form>
+                    </template>
+                </details>
 
                 <div class="flex max-h-[70vh] flex-col overflow-hidden">
                     <details class="shrink-0 border-b border-slate-100 px-6 py-3">
@@ -557,7 +585,7 @@
         {{-- Modal Tambah Perekaman --}}
         <div x-show="openCreateModal" x-transition.opacity x-snp-workflow-modal="openCreateModal"
             @keydown.escape.stop="openCreateModal = false" data-perekaman-dialog="create"
-            @if ($errors->has('nomor_surat'))
+            @if ($errors->has('nomor_surat') || ($errors->any() && old('perekaman_surat')))
                 x-init="openCreateModal = true; selectedClusterId = @js((string) old('cluster_id')); selectedSubClusterId = @js((string) old('sub_cluster_id'))"
             @endif
             class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/60 px-4 py-8"
@@ -577,7 +605,7 @@
                         </h2>
 
                         <p class="mt-1 text-sm text-slate-500">
-                            {{ \App\Services\IsianUnitTahapService::enabled('snp') ? 'ID SNP dan status Draft dibuat otomatis. Batas respons dimulai saat butir tersedia bagi unit.' : 'ID SNP, tanggal jatuh tempo, dan status draft akan dibuat otomatis.' }}
+                            ID SNP dan tenggat tanggapan dibuat otomatis.
                         </p>
                     </div>
 
@@ -591,8 +619,17 @@
                 </div>
 
                 <form method="POST" action="{{ route('snp.perekaman.store') }}" enctype="multipart/form-data"
+                    x-data="snpPerekamanForm(@js([
+                        'deadline' => route('snp.perekaman.tenggat'),
+                        'emails' => route('snp.perekaman.penerima-notifikasi'),
+                    ]), @js([
+                        'date' => is_string(old('tanggal_surat')) ? old('tanggal_surat') : '',
+                        'notify' => (bool) old('kirim_notifikasi'),
+                        'recipients' => collect((array) old('penerima_notifikasi', []))->filter(fn ($address) => is_string($address))->values()->all(),
+                    ]))" @submit="if (!$event.defaultPrevented) saving = true" :aria-busy="saving"
                     class="px-6 py-6">
                     @csrf
+                    <input type="hidden" name="perekaman_surat" value="1">
 
                     @php
                         $recordErrors = collect($errors->messages())->except('nomor_surat')->flatten();
@@ -623,14 +660,17 @@
                         </div>
 
                         <div>
-                            <label class="mb-2 block text-sm font-semibold text-slate-700">
+                            <label for="snp-create-letter-date" class="mb-2 block text-sm font-semibold text-slate-700">
                                 Tanggal Surat
                             </label>
-                            <input type="date" name="tanggal_surat" value="{{ old('tanggal_surat') }}" required
+                            <input id="snp-create-letter-date" type="date" name="tanggal_surat" value="{{ old('tanggal_surat') }}" required
+                                @change="previewDeadline($el.value)" aria-describedby="snp-create-deadline-rule"
                                 class="w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
-                            <p class="mt-1 text-xs text-slate-500">
-                                {{ \App\Services\IsianUnitTahapService::enabled('snp') ? 'Tanggal surat tidak menentukan batas respons. Batas Tanggapan Awal adalah 14 hari kalender sejak butir tersedia bagi unit.' : 'Tanggal jatuh tempo otomatis 14 hari kerja setelah tanggal ini, di luar Sabtu dan Minggu.' }}
+                            <p id="snp-create-deadline-rule" class="mt-1 text-xs text-slate-500">
+                                Tenggat tanggapan dihitung 14 hari kerja mulai hari kerja setelah tanggal surat.
                             </p>
+                            <p x-show="deadline" x-cloak role="status" data-snp-deadline-preview
+                                class="mt-1 text-sm font-semibold" :class="deadlineError ? 'text-red-700' : 'text-slate-700'" x-text="deadline"></p>
                         </div>
 
                         <div class="lg:col-span-2">
@@ -717,16 +757,19 @@
                         </div>
                     </div>
 
-                    <div class="mt-8 flex justify-end gap-3 border-t border-slate-100 pt-5">
+                    @include('layouts.snp.partials.perekaman-notification-fields')
+
+                    <div class="mt-5 flex justify-end gap-3">
                         <button type="button" @click="openCreateModal = false"
                             class="rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">
                             Batal
                         </button>
 
-                        <button type="submit"
-                            class="rounded-xl px-5 py-3 text-sm font-semibold text-white shadow-sm hover:opacity-90"
+                        <button type="submit" :disabled="saving"
+                            class="rounded-xl px-5 py-3 text-sm font-semibold text-white shadow-sm hover:opacity-90 disabled:opacity-50"
                             style="background-color: #2377b9;">
-                            Simpan Perekaman Surat
+                            <span x-show="!saving">Simpan Perekaman Surat</span>
+                            <span x-show="saving" x-cloak x-text="notify ? 'Menyimpan dan mengirim…' : 'Menyimpan…'"></span>
                         </button>
                     </div>
                 </form>

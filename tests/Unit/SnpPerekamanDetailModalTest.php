@@ -191,8 +191,12 @@ test('Perekaman matches the SNP toolbar and keeps cards and actions usable acros
         $pages[$path] = $this->get($url)->assertOk()->getContent();
     }
 
+    $formLookups = [
+        '/snp/perekaman/tenggat?tanggal_surat=2027-01-04' => $this->getJson(route('snp.perekaman.tenggat', ['tanggal_surat' => '2027-01-04']))->assertOk()->json(),
+        '/snp/perekaman/penerima-notifikasi' => $this->getJson(route('snp.perekaman.penerima-notifikasi'))->assertOk()->json(),
+    ];
     $process = new Process(['node', base_path('tests/Unit/SnpPerekaman.browser.mjs')], base_path());
-    $process->setInput(json_encode(['pages' => $pages, 'recordId' => $record->id], JSON_THROW_ON_ERROR));
+    $process->setInput(json_encode(['pages' => $pages, 'recordId' => $record->id, 'formLookups' => $formLookups], JSON_THROW_ON_ERROR));
     $process->setTimeout(75)->run();
     expect($process->isSuccessful())->toBeTrue($process->getOutput().$process->getErrorOutput());
 });

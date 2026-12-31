@@ -132,8 +132,9 @@ class SuratTanggalService
                 return;
             }
             $start = now('Asia/Jakarta');
+            $letterDeadline = $record instanceof SnpRecord ? $record->tenggat_tanggapan_awal : null;
             $stage->saveTanggal([
-                'mulai_at' => $start, 'jatuh_tempo' => $start->copy()->addDays(14)->toDateString(),
+                'mulai_at' => $start, 'jatuh_tempo' => ($letterDeadline ?? $start->copy()->addDays(14))->toDateString(),
                 'tanggal_ditetapkan_at' => $start, 'tanggal_ditetapkan_by' => Auth::id() ?? $pic->created_by,
                 'bukti_tanggal' => array_merge($stage->bukti_tanggal ?? [], ['aturan' => 'BRD_1_4_R5', 'menunggu_publikasi_R5' => false,
                     'butir_id' => $butir->id, 'butir_pic_id' => $pic->id, 'tersedia_at' => $start->toISOString()]),
@@ -142,7 +143,9 @@ class SuratTanggalService
                 $record->forceFill(['tahap_aktif_id' => $stage->id])->save();
             }
             $this->history($stage, 'publikasi_awal', 'publikasi:'.$stage->id, null, $stage->jatuh_tempo->toDateString(),
-                'Batas respons awal 14 hari kalender sejak butir pertama tersedia bagi unit.', Auth::id() ?? $pic->created_by, ['butir_id' => $butir->id, 'butir_pic_id' => $pic->id]);
+                $letterDeadline === null ? 'Batas respons awal 14 hari kalender sejak butir pertama tersedia bagi unit.'
+                    : 'Batas respons awal 14 hari kerja mulai hari kerja setelah tanggal surat.',
+                Auth::id() ?? $pic->created_by, ['butir_id' => $butir->id, 'butir_pic_id' => $pic->id]);
             app(SuratAwalStatusService::class)->synchronizeRecord($record);
         });
     }
@@ -246,6 +249,11 @@ class SuratTanggalService
             $stage ??= $record->tahapAktif ?? $record->tahapanProses->firstWhere('tahap_proses', TahapProses::TanggapanAwal);
         }
         $deadline = $this->deadline($stage, $butir);
+        $plannedInitial = $deadline === null && $record instanceof SnpRecord && $record->tenggat_tanggapan_awal !== null
+            && ($stage?->tahap_proses === TahapProses::TanggapanAwal || ($stage === null && $butir === null && ! $record->isWorkflowClosed()));
+        if ($plannedInitial) {
+            $deadline = $this->endOfDate($record->tenggat_tanggapan_awal->toDateString());
+        }
         $late = $scoped ? ($recordSummary
             ? $record->butirSnp->contains(fn (SnpButir $item): bool => $this->butirIsLate($item))
             : ($butir instanceof SnpButir && $this->butirIsLate($butir, $stage)))
@@ -257,8 +265,12 @@ class SuratTanggalService
             $reviewIds = $butir->reviews->pluck('id');
             $history = $history->filter(fn ($entry): bool => ! str_starts_with($entry->jenis, 'pengajuan_') || $reviewIds->contains($entry->review_id));
         }
-        $label = $stage === null ? ($record->isWorkflowClosed() && $scoped ? 'Semua butir selesai' : 'Belum ada tahap')
-            : app(ReviuTahapService::class)->label($stage, $butir);
+        $label = match (true) {
+            $plannedInitial => TahapProses::TanggapanAwal->label(),
+            $stage !== null => app(ReviuTahapService::class)->label($stage, $butir),
+            $scoped && $record->isWorkflowClosed() => 'Semua butir selesai',
+            default => 'Belum ada tahap',
+        };
 
         $today = today('Asia/Jakarta');
         $daysRemaining = $deadline !== null && $stage?->archived_at === null && ! $record->isWorkflowClosed()
